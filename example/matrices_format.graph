@@ -1,0 +1,55 @@
+# ------------------------------------------------------------
+# 1. format : présenter les nombres
+# ------------------------------------------------------------
+population = 68373433
+distance = 384400.5          # Terre - Lune, en km
+affiche("brut : ", population, " habitants")
+affiche("lisible : ", format(population {milliers: oui}), " habitants")
+affiche("Lune : ", format(distance {décimales: 1, milliers: oui, couleur: bleu}), " km")
+affiche("π ≈ ", format(π {décimales: 10}))
+affiche("à l'anglaise : ", format(distance {milliers: ","}))
+
+# ------------------------------------------------------------
+# 2. Un problème concret : le prix des viennoiseries
+#    2 croissants + 3 pains au chocolat = 7,10 €
+#    1 croissant  + 2 pains au chocolat = 4,30 €
+#    Combien coûte chaque viennoiserie ?   A * prix = total
+# ------------------------------------------------------------
+A = [2, 3;
+     1, 2]
+total = [7.10; 4.30]
+prix = inv(A) * total
+
+format {décimales: 2, couleur: vert}          # à partir d'ici : 2 décimales, en vert
+affiche("déterminant : ", det(A))
+affiche("croissant : ", prix[1], " €")
+affiche("pain au chocolat : ", prix[2], " €")
+affiche("vérification : ", A * prix)         # doit redonner le total
+format {}                                     # retour à l'affichage exact
+
+# ------------------------------------------------------------
+# 3. Rotation d'un point
+# ------------------------------------------------------------
+R(x) = [cos(x), -sin(x); sin(x), cos(x)]
+p = [1; 0]
+affiche("quart de tour : ", R(π/2) * p)
+affiche("huitième de tour : ", R(π/4) * p)
+affiche("longueur conservée : ", norme(R(π/4) * p))
+affiche("deux quarts = un demi : ", R(π/2) * R(π/2))
+
+# ------------------------------------------------------------
+# 4. Une courbe issue d'une matrice : f(x) = det([x, 1; 1, x]) = x^2 - 1
+# ------------------------------------------------------------
+f(x) = det([x, 1; 1, x])
+B = [1, 2; 3, 4]
+g(x) = x * B[2, 2] / 4                   # = x, car B[2, 2] vaut 4
+trace(f {couleur: rouge, légende: "det([x, 1; 1, x])"}, g {style: tirets})
+
+# ------------------------------------------------------------
+# 5. Erreurs à essayer (enlevez le # au début de la ligne)
+# ------------------------------------------------------------
+# affiche(A * [1, 2, 3])          # dimensions incompatibles
+# affiche(A[3, 1])                # indice hors de la matrice
+# affiche(inv([1, 2; 2, 4]))      # matrice non inversible
+# B = [1, 2; 3]                   # lignes de longueurs différentes
+# affiche(format(π {décimales: 20}))

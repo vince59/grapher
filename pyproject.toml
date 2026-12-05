@@ -24,5 +24,8 @@ grapher = "grapher.app:main"
 [tool.setuptools]
 packages = ["grapher"]
 
+[tool.setuptools.package-data]
+grapher = ["cours/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

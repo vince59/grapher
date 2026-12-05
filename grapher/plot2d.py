@@ -1,4 +1,5 @@
-"""Vue 2D : courbes y = f(x), recalculées à chaque zoom / déplacement."""
+"""Vue 2D : courbes y = f(x), recalculées à chaque zoom / déplacement, et courbes
+paramétrées c(t) = [x, y], avec leur point mobile et ses ombres sur les axes."""
 
 from __future__ import annotations
 
@@ -64,6 +65,10 @@ class Plot2D(pg.PlotWidget):
         self.addLegend(offset=(10, 10), labelTextColor="k", brush=(255, 255, 255, 200))
 
         self._curves: list[tuple[FunctionDef, pg.PlotDataItem]] = []
+        # Courbes paramétrées mobiles : (fonction, point, ombres [verticale, horizontale,
+        # points sur les axes] ou None).
+        self._mobiles: list[tuple[FunctionDef, pg.ScatterPlotItem, list | None]] = []
+        self._parametric_names: tuple[str, ...] = ()   # pour cadrer la vue à leur arrivée
         self.time = 0.0   # instant t des courbes animées
         self.getViewBox().sigRangeChanged.connect(self._refresh)
 
@@ -86,18 +91,86 @@ class Plot2D(pg.PlotWidget):
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for _, item in self._curves:
             self.removeItem(item)  # retire aussi l'entrée de la légende
-        self._curves = []
+        for _, point, shadows in self._mobiles:
+            for extra in [point, *(shadows or [])]:
+                self.removeItem(extra)
+        self._curves, self._mobiles = [], []
         for i, func in enumerate(functions):
             color = func.style.color or AUTO_COLORS[i % len(AUTO_COLORS)]
             pen = pg.mkPen(color, width=func.style.width, style=PEN_STYLES[func.style.line])
             item = self.plot(pen=pen, name=func.display_label, connect="finite")
             self._curves.append((func, item))
+            if func.expression.is_parametric:
+                self._add_parametric(func, item, color)
+        self._frame_parametric()
         self._refresh()
+
+    # --- courbes paramétrées ----------------------------------------------
+
+    def _add_parametric(self, func: FunctionDef, item: pg.PlotDataItem, color: str) -> None:
+        """La courbe entière (t de début à fin), puis son point mobile et ses ombres."""
+        t = np.linspace(func.style.start, func.style.end, SAMPLES)
+        item.setData(*func.expression.evaluate_xy(t))
+        if not func.style.mobile:
+            return
+        point = pg.ScatterPlotItem(size=12, brush=pg.mkBrush(color), pen=pg.mkPen("w", width=2))
+        point.setZValue(50)
+        self.addItem(point, ignoreBounds=True)
+        shadows = None
+        if func.style.shadows:
+            dashed = pg.mkPen(color, width=1.5, style=Qt.PenStyle.DashLine)
+            shadows = [pg.PlotDataItem(pen=dashed), pg.PlotDataItem(pen=dashed),
+                       pg.ScatterPlotItem(size=8, brush=pg.mkBrush(color), pen=None)]
+            for extra in shadows:
+                extra.setZValue(40)
+                self.addItem(extra, ignoreBounds=True)
+        self._mobiles.append((func, point, shadows))
+
+    def mobile_position(self, func: FunctionDef) -> tuple[float, float, float]:
+        """(t, x, y) du point mobile à l'instant de l'animation : il parcourt t de début
+        à fin, puis recommence."""
+        start, end = func.style.start, func.style.end
+        t = start + math.fmod(self.time, end - start)
+        xs, ys = func.expression.evaluate_xy(np.array([t]))
+        return t, float(xs[0]), float(ys[0])
+
+    def _update_mobiles(self) -> None:
+        for func, point, shadows in self._mobiles:
+            _, x, y = self.mobile_position(func)
+            defined = np.isfinite(x) and np.isfinite(y)
+            point.setData([x] if defined else [], [y] if defined else [])
+            if shadows:
+                vertical, horizontal, feet = shadows
+                if defined:   # ombre sur l'axe horizontal (x) et sur l'axe vertical (y)
+                    vertical.setData([x, x], [0, y])
+                    horizontal.setData([0, x], [y, y])
+                    feet.setData([x, 0], [0, y])
+                else:
+                    for extra in shadows:
+                        extra.setData([], [])
+
+    def _frame_parametric(self) -> None:
+        """Repère orthonormé (un cercle reste rond) dès qu'une courbe paramétrée est
+        tracée ; la vue est cadrée sur elles quand elles apparaissent."""
+        parametric = [(f, item) for f, item in self._curves if f.expression.is_parametric]
+        names = tuple(sorted(f.name for f, _ in parametric))
+        self.getViewBox().setAspectLocked(bool(parametric), ratio=1)
+        if names and names != self._parametric_names:
+            xs = np.concatenate([item.getData()[0] for _, item in parametric])
+            ys = np.concatenate([item.getData()[1] for _, item in parametric])
+            if np.isfinite(xs).any() and np.isfinite(ys).any():
+                # On garde l'origine en vue : les ombres tombent sur les axes.
+                left, right = min(np.nanmin(xs), 0), max(np.nanmax(xs), 0)
+                bottom, top = min(np.nanmin(ys), 0), max(np.nanmax(ys), 0)
+                self.getViewBox().setRange(xRange=(left, right), yRange=(bottom, top),
+                                           padding=0.15)
+        self._parametric_names = names
 
     def set_time(self, t: float) -> None:
         """Nouvel instant de l'animation : seules les courbes animées sont recalculées."""
         self.time = t
         self._refresh(only_animated=True)
+        self._update_mobiles()
         if self._last_scene_pos is not None:   # l'étiquette suit la courbe qui bouge
             self._on_mouse_moved(self._last_scene_pos)
 
@@ -157,9 +230,12 @@ class Plot2D(pg.PlotWidget):
             index, x, y = snapped
             func, item = self._curves[index]
             color = item.opts["pen"].color()
-            at = f"{format_coord(x, px)}, t = {self.time:.2f}" if func.expression.is_animated \
-                else format_coord(x, px)
-            text = f"{func.name}({at}) = {format_coord(y, py / 10)}"
+            if func.expression.is_parametric:
+                text = f"{func.name} : x = {format_coord(x, px / 10)} ; y = {format_coord(y, py / 10)}"
+            else:
+                at = (f"{format_coord(x, px)}, t = {self.time:.2f}" if func.expression.is_animated
+                      else format_coord(x, px))
+                text = f"{func.name}({at}) = {format_coord(y, py / 10)}"
             border = pg.mkPen(color, width=2)
             self._marker.setData([x], [y], brush=pg.mkBrush(color))
             self._marker.setVisible(True)
@@ -180,6 +256,8 @@ class Plot2D(pg.PlotWidget):
         (xmin, xmax), (ymin, ymax) = self.getViewBox().viewRange()
         x = np.linspace(xmin, xmax, SAMPLES)
         for func, item in self._curves:
+            if func.expression.is_parametric:
+                continue   # calculée une fois pour toutes (ne dépend pas de la vue)
             if only_animated and not func.expression.is_animated:
                 continue
             y = func.expression.evaluate(x, t=self.time)

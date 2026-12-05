@@ -1,0 +1,97 @@
+"""Courbes paramétrées c(t) = [x, y] : lecture, propriétés, dessin, point mobile."""
+
+import math
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+from grapher.app import MainWindow
+from grapher.document import parse_document
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def errors(text: str):
+    doc = parse_document(text)
+    lines = text.splitlines()
+    return dict(doc.errors), {n: lines[n - 1][s:e] for n, s, e in doc.error_spans}
+
+
+def test_courbe_parametree():
+    doc = parse_document("c(t) = [cos(t), sin(t)]\ntrace(c)\n")
+    assert doc.errors == []
+    (curve,) = doc.curves
+    assert curve.label == "c(t)" and curve.expression.is_parametric
+    assert not curve.expression.is_animated
+    xs, ys = curve.expression.evaluate_xy(np.array([0, math.pi / 2]))
+    assert np.allclose(xs, [1, 0]) and np.allclose(ys, [0, 1])
+    assert (curve.style.start, curve.style.end) == (0, 2 * math.pi)
+    assert doc.animation_duration is None          # rien ne bouge sans point mobile
+
+
+def test_proprietes():
+    doc = parse_document(
+        "g = 9.81\n"
+        "b(t) = [5t, 10t - g/2 t^2]\n"
+        "trace(b {début: 0, fin: 20/g, mobile: oui, couleur: rouge})\n"
+        "c(t) = [cos(t), sin(t)]\n"
+        "trace(c {ombres: oui, fin: π})\n"
+    )
+    assert doc.errors == []
+    b, c = doc.curves
+    assert b.style.mobile and not b.style.shadows and b.style.end == pytest.approx(20 / 9.81)
+    assert c.style.shadows and c.style.mobile and c.style.end == pytest.approx(math.pi)
+    assert doc.animation_duration == pytest.approx(math.pi)   # la plus longue boucle
+
+
+def test_vecteur_vitesse():
+    doc = parse_document("c(t) = [cos(t), sin(t)]\ntrace(c')\n")
+    assert doc.errors == [] and doc.curves[0].label == "c'(t)"
+    xs, ys = doc.curves[0].expression.evaluate_xy(np.array([0.0]))
+    assert np.allclose([xs[0], ys[0]], [0, 1])
+
+
+@pytest.mark.parametrize("text, line, message, mark", [
+    ("s(t) = 3\n", 1, "elle rend un point [x, y]", "3"),
+    ("m(t) = [1, 2; 3, 4]\n", 1, "pas une matrice 2×2", "[1, 2; 3, 4]"),
+    ("p(t, x) = x t\n", 1, "(t) pour une courbe paramétrée", "t"),
+    ("f(x) = x\ntrace(f {mobile: oui})\n", 2, "ne s'applique qu'aux courbes paramétrées", "mobile"),
+    ("c(t) = [t, t]\ntrace(c {début: 3, fin: 1})\n", 2, "début (3) doit être avant fin (1)", "c"),
+    ("c(t) = [t, t]\ntrace(c {fin: k})\n", 2, "fin : une valeur de t", "k"),
+    ("c(t) = [t, t]\ntrace(c {mobile: peut-être})\n", 2, "mobile : oui ou non", "peut-être"),
+    ("c(t) = [t, t]\ntrace(c {durée: 3})\n", 2, "réglez début et fin", "durée"),
+    ("R(x) = [x, 0; 0, x]\ntrace(R)\n", 2, "ne se dessine pas", "R"),
+])
+def test_erreurs(text, line, message, mark):
+    messages, marks = errors(text)
+    assert message in messages[line], messages
+    assert marks[line] == mark
+
+
+def test_dessin_point_mobile_et_ombres(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
+    window._set_text("c(t) = [cos(t), sin(t)]\ntrace(c {ombres: oui})\n", None)
+    plot = window.plot2d
+    func, item = plot._curves[0]
+    xs, ys = item.getData()
+    assert np.allclose(xs ** 2 + ys ** 2, 1)                       # le cercle entier
+    assert plot.getViewBox().state["aspectLocked"]                # repère orthonormé
+    plot.set_time(math.pi / 2)
+    _, point, (vertical, horizontal, feet) = plot._mobiles[0]
+    px, py = point.getData()
+    assert np.allclose([px[0], py[0]], [0, 1], atol=1e-9)        # un quart de tour
+    assert np.allclose(feet.getData()[1], [0, 1])                  # ombres : (x, 0) et (0, y)
+    plot.set_time(2 * math.pi + math.pi)                           # la boucle recommence
+    px, py = point.getData()
+    assert np.allclose([px[0], py[0]], [-1, 0], atol=1e-9)
+    assert window.animation.isVisible() or not window.isVisible()
+
+    window._set_text("f(x) = x\ntrace(f)\n", None)
+    assert not plot.getViewBox().state["aspectLocked"] and plot._mobiles == []
+    window.deleteLater()

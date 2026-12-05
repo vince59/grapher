@@ -45,7 +45,7 @@ _TRANSFORMS = standard_transformations + (
 VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y, "t": T}
 
 # Paramètres acceptés pour une fonction : courbe, surface, courbe animée.
-SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"))
+SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"), ("t",))
 
 CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E}
 
@@ -225,7 +225,7 @@ def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict)
 class Expression:
     text: str
     expr: sp.Expr
-    variables: tuple[sp.Symbol, ...]   # (X,), (X, Y) ou (X, T)
+    variables: tuple[sp.Symbol, ...]   # (X,), (X, Y), (X, T) ou (T,)
     _func: Callable[..., np.ndarray]
 
     @property
@@ -238,9 +238,28 @@ class Expression:
         return is_matrix(self.expr)
 
     @property
+    def is_parametric(self) -> bool:
+        """Courbe paramétrée : c(t) = [cos(t), sin(t)], un point (x, y) pour chaque t."""
+        return self.variables == (T,) and is_matrix(self.expr)
+
+    @property
     def is_animated(self) -> bool:
         """Courbe qui dépend du temps t : dessinée en 2D et animée."""
-        return T in self.variables
+        return T in self.variables and not self.is_parametric
+
+    def evaluate_xy(self, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Points (x, y) d'une courbe paramétrée pour les valeurs ``t`` (NaN si non définis)."""
+        t = np.asarray(t, dtype=float)
+        with np.errstate(all="ignore"):
+            coords = []
+            for values in self._func(t):
+                out = np.asarray(values)
+                if np.iscomplexobj(out):
+                    out = np.where(np.abs(out.imag) < 1e-12, out.real, np.nan)
+                out = np.broadcast_to(out.astype(float), t.shape).copy()
+                out[~np.isfinite(out)] = np.nan
+                coords.append(out)
+        return coords[0], coords[1]
 
     def evaluate(self, x: np.ndarray, y: np.ndarray | None = None,
                  t: float | np.ndarray | None = None) -> np.ndarray:
@@ -468,8 +487,26 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         raise ExpressionError(f"variable inconnue : {', '.join(unknown)}",
                               spans[0] if spans else whole)
 
+    if is_matrix(expr) and symbols == (T,):
+        # Courbe paramétrée : c(t) = [x(t), y(t)].
+        if len(expr) != 2 or 1 not in expr.shape:
+            rows, cols = expr.shape
+            raise ExpressionError(
+                f"une courbe paramétrée rend un point [x, y] (2 nombres), pas une matrice "
+                f"{rows}×{cols}", whole)
+        try:
+            func = sp.lambdify(symbols, list(expr), modules="numpy")
+            expression = Expression(text=text, expr=expr, variables=symbols, _func=func)
+            expression.evaluate_xy(np.linspace(-1.0, 1.0, 3))
+        except Exception as exc:
+            raise ExpressionError(f"impossible de calculer : {original}", whole) from exc
+        return expression
     if is_matrix(expr):   # une matrice ne se dessine pas : pas de version NumPy
         return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
+    if symbols == (T,):
+        raise ExpressionError(
+            "une fonction de t seul est une courbe paramétrée : elle rend un point [x, y], "
+            "ex. c(t) = [cos(t), sin(t)] ; pour une courbe animée, écrivez f(x, t)", whole)
 
     # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
     # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).

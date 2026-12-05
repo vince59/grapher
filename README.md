@@ -22,6 +22,10 @@ Double-cliquez sur `grapher.bat`, ou :
 L'aide complète du langage (fonctions, opérateurs, propriétés, exemples à copier)
 s'ouvre dans une fenêtre séparée avec **F1** ou le menu **Aide**.
 
+Le menu **Comprendre** (Ctrl+K) ouvre des fiches de cours : l'idée, des situations de la vie
+de tous les jours, des exemples à ouvrir dans l'éditeur. **Ctrl+clic** ou **F1** sur un mot
+(`det`…) ouvre sa fiche. Les fiches sont des fichiers Markdown dans `grapher/cours/`.
+
 L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
 
 Fichiers (menu **Fichier**, fichiers texte `.graph`) :
@@ -43,6 +47,9 @@ trace(h {palette: plasma})
 
 - `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D ; `nom(x, t) = …` : courbe animée
   (t = le temps, barre de lecture sous le graphique, propriété `durée`). Toute fonction a un nom.
+- `nom(t) = [x, y]` : courbe paramétrée (cercle `[cos(t), sin(t)]`, trajectoire…), tracée
+  pour t de `début` à `fin` (0 à 2π par défaut) ; `mobile: oui` fait avancer un point dessus,
+  `ombres: oui` ajoute ses ombres sur les axes. Repère orthonormé dès qu'il y en a une.
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
   dans les fonctions et les autres variables.
 - Lettres grecques autorisées dans les noms (`λ = 3`, `ω(x) = …`), `π` = `pi`.

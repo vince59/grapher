@@ -16,6 +16,7 @@ Seules les fonctions citées par ``trace`` sont dessinées : sans ``trace``, rie
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -113,6 +114,12 @@ class Style:
     palette: str = "viridis"     # surfaces 3D (si pas de couleur)
     duration: float = DEFAULT_DURATION   # courbes animées : t va de 0 à durée, en boucle
     legend: str | None = None    # explication ajoutée après le nom dans la légende
+    # Courbes paramétrées c(t) = [x, y] : t va de start à end ; un point mobile la parcourt
+    # (mobile), avec ses ombres sur les axes (shadows).
+    start: float = 0.0
+    end: float = 2 * math.pi
+    mobile: bool = False
+    shadows: bool = False
 
 
 @dataclass(frozen=True)
@@ -219,6 +226,8 @@ class Document:
         """Durée de la boucle d'animation (la plus longue des courbes animées
         affichées), None s'il n'y a rien à animer."""
         durations = [f.style.duration for f in self.curves if f.expression.is_animated]
+        durations += [f.style.end - f.style.start for f in self.curves
+                      if f.expression.is_parametric and f.style.mobile]
         return max(durations) if durations else None
 
 
@@ -503,7 +512,8 @@ def parse_document(text: str) -> Document:
             if variables not in SIGNATURES:
                 raise ExpressionError(
                     "variables acceptées : (x) pour une courbe, (x, y) pour une surface, "
-                    "(x, t) pour une courbe animée", _bad_parameter_span(definition)
+                    "(x, t) pour une courbe animée, (t) pour une courbe paramétrée",
+                    _bad_parameter_span(definition)
                 )
 
             offset = definition.start(3)
@@ -551,7 +561,9 @@ def _report(doc: Document, number: int, exc: ExpressionError) -> None:
 def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
     """Colonnes du premier paramètre refusé de « f(x, t) = … » (ici t)."""
     offset = header.start(2)
-    expected = (("x",), ("y", "t"))   # 1er paramètre x, 2e y ou t, pas de 3e
+    # (x) ou (t) seul ; à deux paramètres : x d'abord, puis y ou t.
+    single = "," not in header.group(2)
+    expected = (("x", "t"),) if single else (("x",), ("y", "t"))
     for index, part in enumerate(re.finditer(r"[^,]+", header.group(2))):
         param = part.group().strip()
         if index >= len(expected) or param not in expected[index]:
@@ -654,13 +666,25 @@ def _local_format(local: re.Match, at: int, number: int, doc: Document,
 def _number_format(fmt: NumberFormat, props, number: int, doc: Document) -> NumberFormat:
     """Applique les propriétés {décimales, milliers, virgule, couleur} ; une propriété
     fausse est signalée (soulignée) et ignorée."""
+    separators = None   # dernière propriété milliers / virgule : là où signaler un conflit
     for key, value, key_span, value_span in props:
         try:
-            fmt = _set_format_property(fmt, normalize(key), value.strip())
+            changed = _set_format_property(fmt, normalize(key), value.strip())
         except ExpressionError as exc:
             wrong_key = exc.span == "key" or not value.strip()
             exc.span = key_span if wrong_key else value_span
             _report(doc, number, exc)
+            continue
+        if (changed.thousands, changed.point) != (fmt.thousands, fmt.point):
+            separators = value_span
+        fmt = changed
+    if fmt.thousands == fmt.point:
+        # « milliers: "," » seul : la virgule décimale devient un point (1,234.5).
+        if fmt.point == "," and not any(normalize(k) in ("virgule", "decimal") for k, *_ in props):
+            return replace(fmt, point=".")
+        _report(doc, number, ExpressionError(
+            f"milliers et virgule utilisent le même séparateur « {fmt.point} »", separators))
+        return replace(fmt, thousands="")
     return fmt
 
 
@@ -686,20 +710,16 @@ def _set_format_property(fmt: NumberFormat, key: str, value: str) -> NumberForma
             separator = ""
         else:
             separator = _separator(value)
-            if len(separator) != 1 or separator not in " .'’_":
+            if len(separator) != 1 or separator not in " .,'’_":
                 raise ExpressionError(
-                    "milliers : oui, non, ou un séparateur entre guillemets : \" \", \".\", \"'\"")
-        if separator and separator == fmt.point:
-            raise ExpressionError(f"milliers : « {separator} » est déjà le séparateur décimal "
-                                  "(propriété virgule)")
+                    "milliers : oui, non, ou un séparateur entre guillemets : "
+                    "\" \", \".\", \",\", \"'\"")
         return replace(fmt, thousands=separator)
     if key in ("virgule", "decimal"):
         word = normalize(value)
         point = {"virgule": ",", "point": "."}.get(word, _separator(value))
         if point not in (",", "."):
             raise ExpressionError('virgule : "," ou "." (ou les mots virgule, point)')
-        if point == fmt.thousands:
-            raise ExpressionError(f"virgule : « {point} » est déjà le séparateur de milliers")
         return replace(fmt, point=point)
     if key in ("couleur", "color"):
         color = resolve_color(value)
@@ -766,18 +786,21 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             error = f"« {name} » est une variable, pas une fonction : elle ne se dessine pas"
         elif name not in by_name:
             error = f"« {name} » n'est pas définie"
-        elif by_name[name].expression.is_matrix:
+        elif by_name[name].expression.is_matrix and not by_name[name].expression.is_parametric:
             error = (f"« {name} » donne une matrice : elle ne se dessine pas, "
                      f"affichez-la avec affiche({name}(1))")
         elif arg == name:
             func = replace(by_name[name], style=Style())
         else:
+            # f' (courbe) ou c' (courbe paramétrée : le vecteur vitesse, fonction de t).
+            var = "t" if by_name[name].expression.is_parametric else "x"
             try:
-                expression = parse(f"{arg}(x)", ("x",), doc.lambdas)
+                expression = parse(f"{arg}({var})", (var,), doc.lambdas)
             except ExpressionError as exc:
                 error = str(exc)
             else:
-                func = FunctionDef(name=arg, label=f"{arg}(x)", expression=expression, line=number)
+                func = FunctionDef(name=arg, label=f"{arg}({var})", expression=expression,
+                                   line=number)
         if error:
             _report(doc, number, ExpressionError(f"trace : {error}", item.span))
             continue
@@ -785,9 +808,14 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
         seen[arg] = number
         for key, value, key_cols, value_cols in item.props:
             try:
-                _apply_property(func, key, value, key_cols, value_cols)
+                _apply_property(func, key, value, key_cols, value_cols, doc)
             except ExpressionError as exc:
                 _report(doc, number, exc)   # propriété ignorée, la fonction reste tracée
+        if func.style.start >= func.style.end:
+            _report(doc, number, ExpressionError(
+                f"trace : début ({func.style.start:g}) doit être avant fin ({func.style.end:g})",
+                item.span))
+            func.style.start, func.style.end = Style.start, Style.end
         traced.append(func)
     return traced
 
@@ -844,10 +872,11 @@ def _check_names(source, name, number, functions, constants, failed, declared) -
 
 
 def _apply_property(func: FunctionDef, key: str, value: str,
-                    key_span: tuple[int, int], value_span: tuple[int, int]) -> None:
+                    key_span: tuple[int, int], value_span: tuple[int, int],
+                    doc: Document | None = None) -> None:
     """Applique « clé: valeur » ; une erreur souligne la clé ou la valeur fautive."""
     try:
-        _set_property(func, normalize(key), value.strip())
+        _set_property(func, normalize(key), value.strip(), doc or Document())
     except ExpressionError as exc:
         # Propriété inconnue, ou qui ne s'applique pas à ce type : la clé est en cause.
         wrong_key = exc.span == "key" or not value.strip()
@@ -855,8 +884,40 @@ def _apply_property(func: FunctionDef, key: str, value: str,
         raise
 
 
-def _set_property(func: FunctionDef, key: str, value: str) -> None:
+def _yes_no(key: str, value: str) -> bool:
+    word = normalize(value)
+    if word in ("oui", "yes", "vrai", "true"):
+        return True
+    if word in ("non", "no", "faux", "false"):
+        return False
+    raise ExpressionError(f"{key} : oui ou non")
+
+
+def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> None:
     surface = func.expression.is_surface
+    parametric = func.expression.is_parametric
+
+    if key in ("debut", "fin", "start", "end", "mobile", "ombres", "shadows") and not parametric:
+        raise ExpressionError(
+            f"« {key} » ne s'applique qu'aux courbes paramétrées, ex. c(t) = [cos(t), sin(t)]",
+            "key")
+    if key in ("debut", "fin", "start", "end"):
+        try:
+            bound = float(sp.N(parse_constant(value, key, doc.lambdas, doc.constants)))
+        except (ExpressionError, TypeError) as exc:
+            raise ExpressionError(f"{key} : une valeur de t, ex. 0, 2π ou 3.5") from exc
+        if key in ("debut", "start"):
+            func.style.start = bound
+        else:
+            func.style.end = bound
+        return
+    if key == "mobile":
+        func.style.mobile = _yes_no("mobile", value)
+        return
+    if key in ("ombres", "shadows"):
+        func.style.shadows = _yes_no("ombres", value)
+        func.style.mobile = func.style.mobile or func.style.shadows   # les ombres d'un point
+        return
 
     if key in ("couleur", "color"):
         color = resolve_color(value)
@@ -886,6 +947,10 @@ def _set_property(func: FunctionDef, key: str, value: str) -> None:
             raise ExpressionError(f"palette : {', '.join(PALETTES)}")
         func.style.palette = normalize(value)
     elif key in ("duree", "duration"):
+        if parametric:
+            raise ExpressionError(
+                "« durée » : le point mobile d'une courbe paramétrée parcourt t de début à fin, "
+                "en fin - début secondes ; réglez début et fin", "key")
         if not func.expression.is_animated:
             raise ExpressionError(
                 "« durée » ne s'applique qu'aux courbes animées, définies avec (x, t)", "key"
@@ -911,6 +976,6 @@ def _set_property(func: FunctionDef, key: str, value: str) -> None:
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, début, fin, mobile, ombres)",
             "key",
         )

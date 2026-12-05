@@ -212,6 +212,8 @@ class Editor(QPlainTextEdit):
 
         # Infobulle au survol d'un nom : la fenêtre fournit la formule calculée.
         self.describe: Callable[[str], str | None] = lambda word: None
+        # Ctrl+clic sur un mot : la fenêtre ouvre sa fiche (renvoie False s'il n'y en a pas).
+        self.open_word: Callable[[str | None], bool] = lambda word: False
 
         # Résultats de affiche(…) : {numéro de ligne: texte}, dessinés au bout de la ligne.
         self.annotations: dict[int, str] = {}
@@ -278,6 +280,15 @@ class Editor(QPlainTextEdit):
             if match.start() <= column <= match.end():
                 return match.group()
         return None
+
+    def mouseReleaseEvent(self, event) -> None:
+        if (event.button() == Qt.MouseButton.LeftButton
+                and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            word = self.word_at(self.cursorForPosition(event.position().toPoint()))
+            if self.open_word(word):
+                event.accept()
+                return
+        super().mouseReleaseEvent(event)
 
     def viewportEvent(self, event) -> bool:
         # Les infobulles du texte arrivent par la zone d'affichage (viewport).

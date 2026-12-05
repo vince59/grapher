@@ -38,6 +38,7 @@ from grapher.document import (
     split_top_level,
     strip_comment,
 )
+from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
 from grapher.editor import Editor
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
@@ -91,10 +92,12 @@ class MainWindow(QMainWindow):
         self.path: Path | None = None   # None : document sans nom (brouillon)
         self._help: HelpWindow | None = None
         self._greek: GreekWindow | None = None
+        self._cours: CoursWindow | None = None
 
         self.doc = Document()
         self.editor = Editor()
-        self.editor.describe = lambda word: self.doc.describe(word)
+        self.editor.describe = self.describe
+        self.editor.open_word = self.open_fiche_for   # Ctrl+clic sur un mot
 
         # Formule calculée de la fonction sous le curseur (dérivées développées).
         self.formula = QLabel()
@@ -210,9 +213,16 @@ class MainWindow(QMainWindow):
         insert_menu = self.menuBar().addMenu("&Insertion")
         insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
 
+        cours_menu = self.menuBar().addMenu("&Comprendre")
+        cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"), self.show_cours)
+        cours_menu.addSeparator()
+        for fiche in ordered_fiches():
+            cours_menu.addAction(f"{fiche.theme} › {fiche.title}",
+                                 lambda f=fiche.id: self.show_cours(f))
+
         help_menu = self.menuBar().addMenu("&Aide")
-        help_menu.addAction("&Aide du langage", QKeySequence.StandardKey.HelpContents,
-                            self.show_help)
+        help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
+                            QKeySequence.StandardKey.HelpContents, self.contextual_help)
 
     def show_greek(self) -> None:
         if self._greek is None:
@@ -225,6 +235,49 @@ class MainWindow(QMainWindow):
         """Insère au curseur de l'éditeur (depuis la fenêtre des lettres grecques)."""
         self.editor.insertPlainText(text)
         self.editor.setFocus()
+
+    def describe(self, word: str) -> str | None:
+        """Info-bulle d'un mot : sa valeur ou sa formule, et le sens de sa fiche."""
+        lines = [text for text in [self.doc.describe(word)] if text]
+        if fiche := fiche_for_word(word):
+            name = word.rstrip("'")
+            lines.append(f"{name} : {fiche.summary}")
+            lines.append("Ctrl+clic : comprendre")
+        return "\n".join(lines) or None
+
+    def open_fiche_for(self, word: str | None) -> bool:
+        """Ouvre la fiche du mot ; False s'il n'en a pas."""
+        fiche = fiche_for_word(word)
+        if fiche is None:
+            return False
+        self.show_cours(fiche.id)
+        return True
+
+    def contextual_help(self) -> None:
+        """F1 : la fiche du mot sous le curseur, sinon l'aide du langage."""
+        if not self.open_fiche_for(self.editor.word_at(self.editor.textCursor())):
+            self.show_help()
+
+    def show_cours(self, fiche_id: str | None = None) -> None:
+        if self._cours is None:
+            self._cours = CoursWindow(self.open_example, self)
+        if fiche_id:
+            self._cours.show_fiche(fiche_id)
+        self._cours.show()
+        self._cours.raise_()
+        self._cours.activateWindow()
+
+    def open_example(self, code: str) -> None:
+        """« Ouvrir dans l'éditeur » : l'exemple devient un nouveau brouillon
+        (le document en cours est d'abord enregistré, comme pour Fichier › Nouveau)."""
+        if not self._leave_current():
+            return
+        self._set_text(code, path=None)
+        self.settings.setValue("last_file", "")
+        self.editor.document().setModified(True)   # le brouillon sera enregistré
+        self.autosave()
+        self.raise_()
+        self.activateWindow()
 
     def show_help(self) -> None:
         if self._help is None:
@@ -425,7 +478,8 @@ class MainWindow(QMainWindow):
         doc = self.doc = parse_document(self.editor.toPlainText())
         self._update_formula()
 
-        drawable = [f for f in doc.functions if not f.expression.is_matrix]
+        drawable = [f for f in doc.functions
+                    if not f.expression.is_matrix or f.expression.is_parametric]
         if doc.traced is None and drawable:
             names = ", ".join(f.name for f in drawable[:3])
             self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "

@@ -64,6 +64,13 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("légende", "2D et 3D",
      'texte ajouté après le nom dans la légende du dessin, entre guillemets "…" ou « … » '
      "s'il contient des virgules", "aucune"),
+    ("début", "courbes paramétrées (t)", "première valeur de t (un nombre ou une formule : π/2)",
+     "0"),
+    ("fin", "courbes paramétrées (t)", "dernière valeur de t", "2π"),
+    ("mobile", "courbes paramétrées (t)",
+     "oui : un point parcourt la courbe, de début à fin, en fin - début secondes", "non"),
+    ("ombres", "courbes paramétrées (t)",
+     "oui : le point mobile et ses ombres sur les deux axes (pointillés)", "non"),
 ]
 
 EXAMPLES: list[tuple[str, str]] = [
@@ -228,7 +235,7 @@ def _code(text: str) -> str:
 # Propriétés de format(…) : (clé, valeurs, défaut).
 FORMAT_PROPERTIES = [
     ("décimales", "chiffres après la virgule, de 0 à 15", "jusqu'à 6, sans zéros inutiles"),
-    ("milliers", 'oui (espace), non, ou un séparateur entre guillemets : ".", "\'"', "non"),
+    ("milliers", 'oui (espace), non, ou un séparateur entre guillemets : ".", "\'", "," (la virgule décimale devient alors un point)', "non"),
     ("virgule", 'séparateur décimal : "," ou "."', '","'),
     ("couleur", "comme dans trace : rouge, bleu… ou #rrggbb (colore le nombre seul)",
      "couleur du texte"),
@@ -280,6 +287,7 @@ def help_html() -> str:
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#affiche">affiche</a> · <a href="#matrices">Matrices</a> ·
+<a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
@@ -303,7 +311,8 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 ''')}
 <ul>
 <li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
-<b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>).</li>
+<b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
+<b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
 <code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>derive</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
@@ -483,6 +492,28 @@ affiche(R(π/2) * [1; 0])       # ⟶ [0; 1]
 <p>Les calculs sont exacts (<code>1/3</code>, <code>sqrt(2)/2</code>) ; <code>format</code>
 s'applique à chaque élément. La transposée s'écrit <code>transpose(A)</code> : <code>A'</code>
 est réservé aux dérivées.</p>
+
+<h2 id="parametrees"><a name="parametrees"></a>Courbes paramétrées</h2>
+<p>Une fonction de <b>t seul</b> qui rend un point <code>[x, y]</code> décrit une courbe
+parcourue par ce point quand t avance : cercles, ellipses, spirales, trajectoires. Elle peut
+faire ce qu'une courbe <code>y = f(x)</code> ne sait pas faire : revenir en arrière, se croiser,
+boucler.</p>
+{code_html('''c(t) = [cos(t), sin(t)]                 # un cercle de rayon 1
+spirale(t) = [t cos(t), t sin(t)]
+balle(t) = [5t, 10t - 4.9 t^2]           # une balle lancée : x et y selon le temps
+trace(c {ombres: oui})                   # un point tourne, avec ses ombres sur les axes
+trace(spirale {début: 0, fin: 6π})
+trace(balle {début: 0, fin: 2.04, mobile: oui})
+''')}
+<ul>
+<li>t va de <code>début</code> à <code>fin</code> (par défaut de 0 à 2π, un tour).</li>
+<li><code>mobile: oui</code> : un point parcourt la courbe, de début à fin, en fin − début
+secondes, puis recommence (barre de lecture sous le graphique). <code>ombres: oui</code> ajoute
+ses ombres sur les deux axes : pour le cercle, le cosinus et le sinus.</li>
+<li>Le repère devient orthonormé (un cercle reste rond) et la vue se cadre sur la courbe
+quand elle apparaît.</li>
+<li><code>c'</code> est le vecteur vitesse : <code>trace(c')</code> le dessine.</li>
+</ul>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>
 <p>Une fonction de <code>(x, t)</code> est une <b>courbe animée</b> : <code>t</code> est le

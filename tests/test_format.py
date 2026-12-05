@@ -42,6 +42,7 @@ def test_format_local():
         "affiche(format(d))\n"
         "affiche(format(d {milliers: \"'\", virgule: \".\", décimales: 1}))\n"
         "affiche(d)\n"
+        'affiche(format(d {milliers: ","}))\n'          # à l'anglaise : le point décimal suit
     )
     assert result == {
         2: "distance : 1 234 567,89 km",
@@ -49,6 +50,7 @@ def test_format_local():
         4: "1234567,891",
         5: "1'234'567.9",
         6: "1234567.891",                     # sans format : inchangé
+        7: "1,234,567.891",
     }
 
 
@@ -101,7 +103,7 @@ def test_erreurs():
     assert "seul dans affiche" in messages[6] and marks[6] == "format"
     assert "sur sa ligne" in messages[7]
     assert "couleur inconnue" in messages[8] and marks[8] == "bof"
-    assert "séparateur de milliers" in messages[9] and marks[9] == '"."'
+    assert "même séparateur" in messages[9] and marks[9] == '"."'
     assert "mot du langage" in messages[10]
     # Une propriété fausse est ignorée : la valeur reste affichée.
     assert dict(doc.outputs)[1] == "2"

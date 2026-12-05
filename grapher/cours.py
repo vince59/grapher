@@ -1,0 +1,336 @@
+"""Fiches « Comprendre » : des cours courts qui expliquent les mathématiques.
+
+Chaque fiche est un fichier Markdown de ``grapher/cours/`` :
+
+    ---
+    titre: Le déterminant
+    theme: Matrices
+    mots: det                   # mots du langage qui mènent à la fiche (Ctrl+clic, F1)
+    resume: une phrase, montrée au survol du mot
+    voir: matrice, inverse      # fiches liées (une fiche pas encore écrite est « à venir »)
+    ordre: 8                    # rang dans l'ordre de lecture (menus, sommaire)
+    ---
+    # Titre
+    texte… et des exemples à lancer :
+
+    ```grapher
+    A = [2, 3; 1, 2]
+    affiche(det(A))
+    ```
+
+Chaque bloc ``grapher`` reçoit un lien « Ouvrir dans l'éditeur ».
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+from html import escape
+from pathlib import Path
+from typing import Callable
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QSplitter,
+    QTextBrowser,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+COURS_DIR = Path(__file__).resolve().parent / "cours"
+EXAMPLE_LANGUAGE = "grapher"
+
+
+@dataclass
+class Fiche:
+    id: str                       # nom du fichier sans .md : « determinant »
+    title: str
+    theme: str
+    words: list[str]
+    summary: str
+    see: list[str]
+    body: str                     # Markdown, sans l'en-tête
+    examples: list[str] = field(default_factory=list)   # blocs ```grapher, dans l'ordre
+    order: int = 999              # ordre de lecture conseillé
+
+
+def parse_fiche(fiche_id: str, text: str) -> Fiche:
+    """Lit l'en-tête (entre deux lignes « --- ») et le corps d'une fiche."""
+    match = re.match(r"\A---\s*\n(.*?)\n---\s*\n(.*)\Z", text, re.S)
+    if not match:
+        raise ValueError(f"{fiche_id} : en-tête --- … --- manquant")
+    header: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        if line.strip():
+            key, _, value = line.partition(":")
+            header[key.strip()] = value.strip()
+    missing = {"titre", "theme", "resume"} - header.keys()
+    if missing:
+        raise ValueError(f"{fiche_id} : il manque {', '.join(sorted(missing))}")
+
+    def listing(key: str) -> list[str]:
+        return [item.strip() for item in header.get(key, "").split(",") if item.strip()]
+
+    body = match.group(2)
+    examples = re.findall(rf"^```{EXAMPLE_LANGUAGE}\s*\n(.*?)^```\s*$", body, re.S | re.M)
+    order = int(header["ordre"]) if header.get("ordre", "").isdigit() else 999
+    return Fiche(fiche_id, header["titre"], header["theme"], listing("mots"),
+                 header["resume"], listing("voir"), body, examples, order)
+
+
+@lru_cache(maxsize=1)
+def load_fiches() -> dict[str, Fiche]:
+    """Toutes les fiches, par identifiant (chargées une fois)."""
+    return {path.stem: parse_fiche(path.stem, path.read_text(encoding="utf-8"))
+            for path in sorted(COURS_DIR.glob("*.md"))}
+
+
+def ordered_fiches() -> list[Fiche]:
+    """Les fiches dans l'ordre de lecture : par thème (le thème de la première fiche
+    à lire d'abord), puis par rang."""
+    fiches = list(load_fiches().values())
+    first = {}
+    for fiche in fiches:
+        first[fiche.theme] = min(first.get(fiche.theme, fiche.order), fiche.order)
+    return sorted(fiches, key=lambda f: (first[f.theme], f.theme, f.order, f.title))
+
+
+def fiche_for_word(word: str | None) -> Fiche | None:
+    """La fiche d'un mot du langage (« det »), None s'il n'en a pas."""
+    if not word:
+        return None
+    word = word.rstrip("'")
+    return next((f for f in load_fiches().values() if word in f.words), None)
+
+
+# --- Markdown -> HTML ---------------------------------------------------------
+
+def _inline(text: str) -> str:
+    """**gras**, *italique*, `code`, [texte](fiche:id)."""
+    from grapher.help import code_html   # import tardif : help importe l'éditeur
+
+    # Le code est mis de côté (marques \x00n\x00) : le gras peut ainsi l'entourer.
+    codes: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        html = code_html(match.group(1)).replace("<pre>", "<code>").replace("</pre>", "</code>")
+        codes.append(html)
+        return f"\x00{len(codes) - 1}\x00"
+
+    text = escape(re.sub(r"`([^`]+)`", keep, text), quote=False)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])", r"<i>\1</i>", text)
+    text = re.sub(r"\[(.+?)\]\((.+?)\)", r'<a href="\2">\1</a>', text)
+    return re.sub("\x00(\\d+)\x00", lambda m: codes[int(m.group(1))], text)
+
+
+def markdown_html(body: str) -> str:
+    """Le petit Markdown des fiches : titres, paragraphes, listes, code, exemples."""
+    from grapher.help import code_html
+
+    html: list[str] = []
+    paragraph: list[str] = []
+    items: list[str] = []
+    example = 0
+
+    def flush() -> None:
+        if paragraph:
+            html.append(f"<p>{_inline(' '.join(paragraph))}</p>")
+            paragraph.clear()
+        if items:
+            html.append("<ul>" + "".join(f"<li>{_inline(i)}</li>" for i in items) + "</ul>")
+            items.clear()
+
+    lines = body.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            flush()
+            language = stripped[3:].strip()
+            block = []
+            i += 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                block.append(lines[i])
+                i += 1
+            code = "\n".join(block) + "\n"
+            html.append(f'<div class="example">{code_html(code)}</div>')
+            if language == EXAMPLE_LANGUAGE:
+                html.append(f'<p class="try"><a href="essayer:{example}">'
+                            "▶ Ouvrir dans l'éditeur</a></p>")
+                example += 1
+        elif stripped.startswith("|"):   # tableau : | a | b |, la 2e ligne est |---|---|
+            flush()
+            rows = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                if not all(re.fullmatch(r":?-+:?", c) for c in cells):
+                    rows.append(cells)
+                i += 1
+            i -= 1
+            table = ['<table cellspacing="0" cellpadding="5" border="1" '
+                     'style="border-style: solid; border-color: #c8d3dd">']
+            for number, cells in enumerate(rows):
+                tag = "th" if number == 0 else "td"
+                table.append("<tr>" + "".join(f"<{tag}>{_inline(c)}</{tag}>" for c in cells)
+                             + "</tr>")
+            html.append("".join(table) + "</table>")
+        elif heading := re.match(r"(#{1,3})\s+(.*)", stripped):
+            flush()
+            level = len(heading.group(1))
+            html.append(f"<h{level}>{_inline(heading.group(2))}</h{level}>")
+        elif stripped.startswith("- "):
+            if paragraph:
+                flush()
+            items.append(stripped[2:])
+        elif items and stripped and line.startswith("  "):   # suite d'un élément de liste
+            items[-1] += " " + stripped
+        elif not stripped:
+            flush()
+        else:
+            if items:
+                flush()
+            paragraph.append(stripped)
+        i += 1
+    flush()
+    return "\n".join(html)
+
+
+STYLE = """
+<style>
+h1 { color: #1f3b57; }
+h2 { color: #1f3b57; margin-top: 18px; }
+h3 { color: #2e5c8a; }
+pre { background: #f6f8fa; padding: 8px; }
+p.try { margin-top: 2px; }
+td.resume { color: #4a5d70; font-style: italic; }
+</style>
+"""
+
+
+def fiche_html(fiche: Fiche) -> str:
+    fiches = load_fiches()
+    links = []
+    for other in fiche.see:
+        if other in fiches:
+            links.append(f'<a href="fiche:{other}">{escape(fiches[other].title)}</a>')
+        else:
+            links.append(f"{escape(other.replace('-', ' '))} <i>(à venir)</i>")
+    see = f"<h2>Voir aussi</h2><p>{' · '.join(links)}</p>" if links else ""
+    header = (f'<p style="color:#7a8a99">{escape(fiche.theme)} · '
+              f'<i>{escape(fiche.summary)}</i></p>')
+    body = markdown_html(fiche.body)
+    # Le thème et le résumé juste sous le titre principal.
+    body = body.replace("</h1>", "</h1>" + header, 1)
+    return STYLE + body + see
+
+
+def index_html() -> str:
+    """Page d'accueil : les fiches, par thème."""
+    by_theme: dict[str, list[Fiche]] = {}
+    for fiche in ordered_fiches():
+        by_theme.setdefault(fiche.theme, []).append(fiche)
+    parts = [STYLE, "<h1>Comprendre</h1>",
+             "<p>Des fiches courtes pour comprendre les notions mathématiques, avec des "
+             "situations de la vie de tous les jours et des exemples à lancer dans "
+             "l'éditeur.</p><p>Dans l'éditeur : <b>Ctrl+clic</b> ou <b>F1</b> sur un mot "
+             "(par exemple <code>det</code>) ouvre sa fiche.</p>"]
+    for theme in by_theme:
+        parts.append(f"<h2>{escape(theme)}</h2><table>")
+        for fiche in by_theme[theme]:
+            parts.append(f'<tr><td><a href="fiche:{fiche.id}">{escape(fiche.title)}</a></td>'
+                         f'<td class="resume">{escape(fiche.summary)}</td></tr>')
+        parts.append("</table>")
+    return "".join(parts)
+
+
+# --- fenêtre ----------------------------------------------------------------
+
+class CoursWindow(QWidget):
+    """Fenêtre « Comprendre » : liste des fiches à gauche, fiche à droite.
+
+    ``open_example(code)`` est appelée par « Ouvrir dans l'éditeur ».
+    """
+
+    def __init__(self, open_example: Callable[[str], None], parent=None):
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setWindowTitle("Comprendre — Grapher")
+        self.resize(980, 760)
+        self.open_example = open_example
+        self.current: Fiche | None = None
+
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.itemClicked.connect(self._on_item)
+
+        self.browser = QTextBrowser()
+        self.browser.setOpenLinks(False)
+        self.browser.anchorClicked.connect(self._on_link)
+        font = self.browser.font()
+        font.setPointSize(font.pointSize() + 1)
+        self.browser.setFont(font)
+
+        splitter = QSplitter()
+        splitter.addWidget(self.tree)
+        splitter.addWidget(self.browser)
+        splitter.setSizes([220, 760])
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(splitter)
+        QShortcut(QKeySequence("Esc"), self, self.close)
+
+        self._fill_tree()
+        self.show_index()
+
+    def _fill_tree(self) -> None:
+        home = QTreeWidgetItem(["Accueil"])
+        home.setData(0, Qt.ItemDataRole.UserRole, None)
+        self.tree.addTopLevelItem(home)
+        themes: dict[str, QTreeWidgetItem] = {}
+        for fiche in ordered_fiches():
+            if fiche.theme not in themes:
+                themes[fiche.theme] = QTreeWidgetItem([fiche.theme])
+                themes[fiche.theme].setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.tree.addTopLevelItem(themes[fiche.theme])
+            item = QTreeWidgetItem([fiche.title])
+            item.setData(0, Qt.ItemDataRole.UserRole, fiche.id)
+            themes[fiche.theme].addChild(item)
+        self.tree.expandAll()
+
+    def _on_item(self, item: QTreeWidgetItem) -> None:
+        fiche_id = item.data(0, Qt.ItemDataRole.UserRole)
+        if fiche_id:
+            self.show_fiche(fiche_id)
+        elif item.text(0) == "Accueil":
+            self.show_index()
+
+    def show_index(self) -> None:
+        self.current = None
+        self.browser.setHtml(index_html())
+
+    def show_fiche(self, fiche_id: str) -> None:
+        fiche = load_fiches()[fiche_id]
+        self.current = fiche
+        self.browser.setHtml(fiche_html(fiche))
+        self.setWindowTitle(f"{fiche.title} — Comprendre — Grapher")
+        self._select(fiche_id)
+
+    def _select(self, fiche_id: str) -> None:
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            for j in range(top.childCount()):
+                if top.child(j).data(0, Qt.ItemDataRole.UserRole) == fiche_id:
+                    self.tree.setCurrentItem(top.child(j))
+
+    def _on_link(self, url: QUrl) -> None:
+        link = url.toString()
+        scheme, _, target = link.partition(":")
+        if scheme == "fiche" and target in load_fiches():
+            self.show_fiche(target)
+        elif scheme == "essayer" and self.current is not None:
+            self.open_example(self.current.examples[int(target)])

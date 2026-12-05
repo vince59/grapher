@@ -122,3 +122,13 @@ def test_info_bulle():
     doc = parse_document("A = [1, 2; 3, 4]\nR(x) = [x, 0; 0, x]\n")
     assert doc.describe("A") == "A = [1, 2; 3, 4]"
     assert doc.describe("R") == "R(x) = [x, 0; 0, x]"
+
+
+def test_exemple_matrices_format():
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "example" / "matrices_format.graph"
+    doc = parse_document(path.read_text(encoding="utf-8"))
+    assert doc.errors == []
+    outputs = dict(doc.outputs)
+    assert outputs[25] == "croissant : 1,30 €" and outputs[26] == "pain au chocolat : 1,50 €"
+    assert [f.name for f in doc.curves] == ["f", "g"]
