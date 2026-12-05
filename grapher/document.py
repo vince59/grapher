@@ -3,7 +3,8 @@
 Format ::
 
     # commentaire
-    f(x) = sin(x)
+    lgt = 2          # variable : un nombre, utilisable dans les formules
+    f(x) = sin(x) + lgt
         couleur: rouge
         épaisseur: 3
         style: tirets
@@ -11,10 +12,10 @@ Format ::
     h(x, y) = sin(x) * cos(y)
         palette: plasma
 
-    trace(h, f)      # facultatif : seules ces fonctions sont tracées, dans cet ordre
+    trace(h, f)      # les fonctions dessinées, dans cet ordre
 
 Chaque ligne ``propriété: valeur`` s'applique à la dernière fonction définie.
-Sans ``trace``, toutes les fonctions sont tracées (sauf ``visible: non``).
+Seules les fonctions citées par ``trace`` sont dessinées : sans ``trace``, rien ne l'est.
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher.expression import (
-    CALL,
     CONSTANTS,
     FUNCTIONS,
     SPECIAL_FUNCTIONS,
@@ -37,16 +37,20 @@ from grapher.expression import (
     as_function,
     derivative,
     format_formula,
+    format_value,
     parse,
+    parse_constant,
 )
 
 KEYWORDS = {"trace"}
 RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
             | VARIABLES.keys() | KEYWORDS)
 
-HEADER = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=(.*)$")
+HEADER = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
+VARDEF = re.compile(r"^\s*([A-Za-z_]\w*)\s*=(.*)$")                   # a = …
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
 _TRACE_ARG = re.compile(r"([A-Za-z_]\w*)('*)")   # f, f', f''…
+_NAME_USE = re.compile(r"(?<![A-Za-z_])([A-Za-z_]\w*)")   # noms utilisés dans une formule
 PROPERTY = re.compile(r"^\s*([^\W\d]\w*)\s*:(.*)$")
 _INLINE_COMMENT = re.compile(r"\s#(?=\s|$)")
 
@@ -94,7 +98,6 @@ class Style:
     width: float = 2.0           # courbes 2D
     line: str = "plein"          # courbes 2D
     palette: str = "viridis"     # surfaces 3D (si pas de couleur)
-    visible: bool = True         # « visible: non » pour une fonction intermédiaire
 
 
 @dataclass
@@ -114,19 +117,24 @@ class Document:
     traced: list[FunctionDef] | None = None
     # Forme symbolique de chaque fonction valide, pour describe().
     lambdas: dict[str, sp.Lambda] = field(default_factory=dict)
+    # Variables « a = 2 » : valeur exacte.
+    constants: dict[str, sp.Expr] = field(default_factory=dict)
 
     @property
     def names(self) -> set[str]:
         return {f.name for f in self.functions}
 
     def displayed(self) -> list[FunctionDef]:
-        """Fonctions à tracer : celles de trace(...) dans leur ordre, sinon les visibles."""
-        if self.traced is None:
-            return [f for f in self.functions if f.style.visible]
-        return list(self.traced)
+        """Fonctions à dessiner : celles de trace(...), dans leur ordre (aucune sans trace)."""
+        return list(self.traced or [])
 
     def describe(self, token: str) -> str | None:
-        """Formule calculée de « f » ou « f' » : « f'(x) = 3x^2/4 - 3 », None si inconnue."""
+        """Formule calculée de « f » ou « f' » : « f'(x) = 3x^2/4 - 3 », None si inconnue.
+
+        Pour une variable : sa valeur, « a = 2pi ≈ 6.28319 ».
+        """
+        if token in self.constants:
+            return f"{token} = {format_value(self.constants[token])}"
         match = _TRACE_ARG.fullmatch(token)
         if not match or match.group(1) not in self.lambdas:
             return None
@@ -151,8 +159,9 @@ class Document:
         return [f for f in self.displayed() if f.expression.is_surface]
 
 
-_SKIP = object()   # propriétés d'une fonction en erreur : ignorées
-_TRACE = object()  # propriétés placées sous un trace(...) : erreur
+_SKIP = object()      # propriétés d'une fonction en erreur : ignorées
+_TRACE = object()     # propriétés placées sous un trace(...) : erreur
+_VARIABLE = object()  # propriétés placées sous une variable : erreur
 
 
 def strip_comment(raw: str) -> str:
@@ -164,14 +173,16 @@ def parse_document(text: str) -> Document:
     doc = Document()
     lines = [strip_comment(raw) for raw in text.splitlines()]
 
-    # Toutes les fonctions déclarées (pour signaler « définie plus bas »).
+    # Toutes les fonctions et variables déclarées (pour signaler « définie plus bas »).
     declared: dict[str, int] = {}
     for number, line in enumerate(lines, start=1):
-        if (header := HEADER.match(line)) and header.group(1) not in RESERVED:
-            declared.setdefault(header.group(1), number)
+        definition = HEADER.match(line) or VARDEF.match(line)
+        if definition and definition.group(1) not in RESERVED:
+            declared.setdefault(definition.group(1), number)
 
     functions: dict[str, sp.Lambda] = {}   # fonctions utilisables par la suite
-    failed: dict[str, int] = {}            # fonctions en erreur -> ligne
+    constants: dict[str, sp.Expr] = {}     # variables utilisables par la suite
+    failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
     traces: list[tuple[int, str]] = []     # (ligne, argument) de chaque trace(...)
     current: FunctionDef | object | None = None
 
@@ -188,6 +199,10 @@ def parse_document(text: str) -> Document:
                     raise ExpressionError(
                         "propriété sous trace(…) : placez-la sous la fonction concernée"
                     )
+                if current is _VARIABLE:
+                    raise ExpressionError(
+                        "propriété sous une variable : les propriétés s'appliquent aux fonctions"
+                    )
                 if current is not _SKIP:
                     _apply_property(current, prop.group(1), prop.group(2))
                 continue
@@ -201,21 +216,30 @@ def parse_document(text: str) -> Document:
                 continue
 
             current = _SKIP
-            header = HEADER.match(line)
-            if not header:
-                raise ExpressionError(_unnamed_hint(line))
-            name, params, source = header.groups()
-            if name in RESERVED:
-                raise ExpressionError(f"« {name} » est un nom réservé")
-            if name in functions or name in failed:
-                name, duplicate = None, name   # ne pas marquer l'original en erreur
-                raise ExpressionError(f"« {duplicate} » est déjà définie")
+            definition = HEADER.match(line) or VARDEF.match(line)
+            if not definition or (definition.re is VARDEF and definition.group(1) == "y"):
+                raise ExpressionError(_unnamed_hint(line))   # formule sans nom, « y = … »
+            new_name = definition.group(1)
+            if new_name in RESERVED:
+                raise ExpressionError(f"« {new_name} » est un nom réservé")
+            if new_name in functions or new_name in constants or new_name in failed:
+                raise ExpressionError(f"« {new_name} » est déjà définie")
+            name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »
+
+            if definition.re is VARDEF:
+                current = _VARIABLE
+                source = definition.group(2)
+                _check_names(source, name, number, functions, constants, failed, declared)
+                constants[name] = parse_constant(source, name, functions, constants)
+                continue
+
+            _, params, source = definition.groups()
             variables = tuple(p.strip() for p in params.split(","))
             if variables not in (("x",), ("x", "y")):
                 raise ExpressionError("variables acceptées : (x) ou (x, y)")
 
-            _check_calls(source, name, number, functions, failed, declared)
-            expression = parse(source, variables, functions)
+            _check_names(source, name, number, functions, constants, failed, declared)
+            expression = parse(source, variables, functions, constants)
             functions[name] = as_function(expression)
 
             label = f"{name}({', '.join(variables)})"
@@ -227,6 +251,7 @@ def parse_document(text: str) -> Document:
                 failed[name] = number
 
     doc.lambdas = functions
+    doc.constants = constants
     if traces:
         doc.traced = _resolve_traces(traces, doc, failed)
     doc.errors.sort(key=lambda e: e[0])
@@ -262,6 +287,8 @@ def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
             error = f"« {arg} » est déjà cité (ligne {seen[arg]})"
         elif name in failed:
             error = f"« {name} » est en erreur (ligne {failed[name]})"
+        elif name in doc.constants:
+            error = f"« {name} » est une variable, pas une fonction : elle ne se dessine pas"
         elif name not in by_name:
             error = f"« {name} » n'est pas définie"
         elif arg == name:
@@ -281,16 +308,17 @@ def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
     return traced
 
 
-def _check_calls(source, name, number, functions, failed, declared) -> None:
-    """Messages clairs pour les appels à des fonctions de l'utilisateur."""
-    for called in dict.fromkeys(m.group(1) for m in CALL.finditer(source)):
-        if called == name:
-            raise ExpressionError(f"« {name} » ne peut pas s'appeler elle-même")
-        if called in failed:
-            raise ExpressionError(f"« {called} » est en erreur (ligne {failed[called]})")
-        if called not in functions and declared.get(called, 0) > number:
+def _check_names(source, name, number, functions, constants, failed, declared) -> None:
+    """Messages clairs pour les fonctions et variables de l'utilisateur utilisées
+    dans une formule : auto-référence, nom en erreur, nom défini plus bas."""
+    for used in dict.fromkeys(m.group(1) for m in _NAME_USE.finditer(source)):
+        if used == name:
+            raise ExpressionError(f"« {name} » ne peut pas s'utiliser elle-même")
+        if used in failed:
+            raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})")
+        if used not in functions and used not in constants and declared.get(used, 0) > number:
             raise ExpressionError(
-                f"« {called} » est définie plus bas (ligne {declared[called]}) : "
+                f"« {used} » est définie plus bas (ligne {declared[used]}) : "
                 "définissez-la avant de l'utiliser"
             )
 
@@ -327,11 +355,10 @@ def _apply_property(func: FunctionDef, key: str, value: str) -> None:
             raise ExpressionError(f"palette : {', '.join(PALETTES)}")
         func.style.palette = normalize(value)
     elif key == "visible":
-        answer = normalize(value)
-        if answer not in ("oui", "non", "yes", "no", "true", "false"):
-            raise ExpressionError("visible : oui ou non")
-        func.style.visible = answer in ("oui", "yes", "true")
+        raise ExpressionError(
+            "« visible » n'existe plus : seules les fonctions citées dans trace(…) sont dessinées"
+        )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, visible)"
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette)"
         )

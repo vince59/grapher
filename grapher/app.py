@@ -32,6 +32,7 @@ from grapher.document import (
     HEADER,
     PROPERTY,
     TRACE,
+    VARDEF,
     Document,
     parse_document,
     strip_comment,
@@ -60,6 +61,9 @@ g(x) = x^2 / 4 - 2
 # Deux variables : surface 3D.
 h(x, y) = sin(x) * cos(y)
     palette: viridis
+
+# Seules les fonctions citées ici sont dessinées.
+trace(f, g, h)
 """
 
 
@@ -96,11 +100,18 @@ class MainWindow(QMainWindow):
         self.errors.setStyleSheet("color: #c00;")
         self.errors.setWordWrap(True)
 
+        # Rappel quand aucune fonction n'est citée dans trace(…).
+        self.hint = QLabel()
+        self.hint.setStyleSheet("color: #8a5a00; background: #fff6e0; padding: 3px 6px;")
+        self.hint.setWordWrap(True)
+        self.hint.hide()
+
         left = QWidget()
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor, stretch=1)
         layout.addWidget(self.formula)
+        layout.addWidget(self.hint)
         layout.addWidget(self.errors)
 
         self.plot2d = Plot2D()
@@ -353,8 +364,8 @@ class MainWindow(QMainWindow):
             block = block.previous()
         line = strip_comment(block.text()) if block.isValid() else ""
 
-        if header := HEADER.match(line):
-            words = [header.group(1)]
+        if definition := HEADER.match(line) or VARDEF.match(line):
+            words = [definition.group(1)]
         elif trace := TRACE.match(line):
             words = [w.strip() for w in trace.group(2).split(",")]
         else:
@@ -367,9 +378,15 @@ class MainWindow(QMainWindow):
         doc = self.doc = parse_document(self.editor.toPlainText())
         self._update_formula()
 
+        if doc.traced is None and doc.functions:
+            names = ", ".join(f.name for f in doc.functions[:3])
+            self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "
+                              f"par exemple  trace({names})")
+        self.hint.setVisible(doc.traced is None and bool(doc.functions))
+
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
         self.editor.mark_errors([n for n, _ in doc.errors])
-        self.editor.highlighter.set_user_functions(doc.names)
+        self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
 
         curves, surfaces = doc.curves, doc.surfaces
         self.plot2d.set_functions(curves)

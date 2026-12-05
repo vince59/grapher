@@ -7,6 +7,7 @@ from grapher.document import comment_start, parse_document
 def test_exemple_par_defaut_sans_erreur():
     doc = parse_document(EXAMPLE)
     assert doc.errors == []
+    assert doc.traced is not None, "l'exemple de départ doit contenir un trace"
     assert [f.label for f in doc.curves] == ["f(x)", "g(x)"]
     assert [f.label for f in doc.surfaces] == ["h(x, y)"]
 
@@ -37,10 +38,76 @@ def test_formules_sans_nom_refusees_avec_suggestion():
     messages = dict(doc.errors)
     assert messages[1] == "donnez un nom à la fonction : f(x) = sin(x) / x"
     assert messages[2] == "donnez un nom à la fonction : f(x) = 2x + 1"
-    assert messages[3] == "donnez un nom à la fonction : f(x, y) = x * y"
+    # « z = … » ressemble à une variable : on propose d'en faire une fonction z(x, y).
+    assert messages[3] == "« z » dépend de x, y : pour une fonction, écrivez z(x, y) = x * y"
     assert messages[4] == "donnez un nom à la fonction : f(x, y) = sqrt(x^2 + y^2)"
-    assert "ligne non reconnue" in messages[5]
-    assert doc.functions == []
+    assert 5 in messages
+    assert doc.functions == [] and doc.constants == {}
+
+
+def test_variables():
+    doc = parse_document(
+        "lgt = 2\n"
+        "f(x) = sin(x) + lgt\n"
+        "a = 2 pi\n"
+        "b = a^2 / lgt + f(0)\n"     # une variable peut utiliser variables et fonctions
+        "g(x) = a x + b\n"
+        "\n"
+        "trace(f, g)\n"
+    )
+    assert doc.errors == []
+    x = np.array([0.0, 1.0])
+    np.testing.assert_allclose(_values(doc, "f(x)", x), np.sin(x) + 2)
+    b = (2 * np.pi) ** 2 / 2 + 2
+    np.testing.assert_allclose(_values(doc, "g(x)", x), 2 * np.pi * x + b)
+    assert set(doc.constants) == {"lgt", "a", "b"}
+    assert [f.name for f in doc.curves] == ["f", "g"]
+
+
+def test_variable_constante_pour_les_derivees():
+    doc = parse_document("k = 3\nf(x) = k x^2 + k\nd(x) = f'(x)\n")
+    assert doc.errors == []
+    np.testing.assert_allclose(_values(doc, "d(x)", [2.0]), [12.0])
+
+
+def test_describe_variable():
+    doc = parse_document("lgt = 2\na = 2 pi\nr = 1/3\nd = 2.5\n")
+    assert doc.describe("lgt") == "lgt = 2"
+    assert doc.describe("a") == "a = 2pi ≈ 6.28319"
+    assert doc.describe("r") == "r = 1/3 ≈ 0.333333"
+    assert doc.describe("d") == "d = 2.50000000000000"
+
+
+def test_erreurs_de_variables():
+    doc = parse_document(
+        "a = b + 1\n"            # 1 : b définie plus bas
+        "b = 2\n"
+        "c = x + 1\n"            # 3 : dépend de x
+        "d = log(-1)\n"          # 4 : pas de valeur réelle
+        "e2 = 1 / 0\n"           # 5 : pas de valeur réelle
+        "b = 3\n"                # 6 : déjà définie
+        "f(x) = x\n"
+        "f = 2\n"                # 8 : déjà définie (fonction)
+        "pi = 3\n"               # 9 : réservé
+        "g = 1\n"
+        "    couleur: rouge\n"   # 11 : propriété sous une variable
+        "h = h + 1\n"            # 12 : s'utilise elle-même
+        "k = sin(\n"             # 13
+        "m(x) = k x\n"           # 14 : k en erreur
+        "trace(b)\n"             # 15 : variable, pas fonction
+    )
+    messages = dict(doc.errors)
+    assert "définie plus bas (ligne 2)" in messages[1]
+    assert "c(x) = x + 1" in messages[3]
+    assert "pas de valeur réelle" in messages[4]
+    assert "impossible de calculer : 1 / 0" in messages[5]
+    assert "déjà définie" in messages[6] and "déjà définie" in messages[8]
+    assert "réservé" in messages[9]
+    assert "propriété sous une variable" in messages[11]
+    assert "elle-même" in messages[12]
+    assert "en erreur (ligne 13)" in messages[14]
+    assert "est une variable" in messages[15]
+    assert doc.constants["b"] == 2          # la première définition reste valable
 
 
 def test_trace_choisit_et_ordonne():
@@ -73,11 +140,6 @@ def test_trace_en_haut_et_sur_plusieurs_lignes():
     doc = parse_document("trace(h)\nf(x) = x\ng(x) = 2x\nh(x) = 3x\ntrace(f)\n")
     assert doc.errors == []
     assert [f.name for f in doc.curves] == ["h", "f"]
-
-
-def test_trace_l_emporte_sur_visible():
-    doc = parse_document("f(x) = x\n    visible: non\ng(x) = 2x\ntrace(f)\n")
-    assert [f.name for f in doc.curves] == ["f"]
 
 
 def test_erreurs_de_trace():
@@ -140,9 +202,10 @@ def test_composition_de_fonctions():
 
 
 def test_composition_2d_vers_3d():
-    doc = parse_document("f(x) = x^2\ns(x, y) = f(x) + f(y)\nd(x) = s(x, 2x)\n")
+    doc = parse_document("f(x) = x^2\ns(x, y) = f(x) + f(y)\nd(x) = s(x, 2x)\ntrace(s, d)\n")
     assert doc.errors == []
     assert [f.label for f in doc.surfaces] == ["s(x, y)"]
+    assert [f.label for f in doc.curves] == ["d(x)"]
     np.testing.assert_allclose(_values(doc, "d(x)", [1.0]), [5.0])
 
 
@@ -165,10 +228,18 @@ def test_erreurs_de_composition():
     assert sorted(messages) == [1, 3, 4, 5, 6, 7]
 
 
-def test_fonction_masquee():
-    doc = parse_document("f(x) = sin(x)\n    visible: non\ng(x) = 2 f(x)\n")
+def test_sans_trace_rien_n_est_dessine():
+    doc = parse_document("f(x) = sin(x)\ns(x, y) = x y\n")
     assert doc.errors == []
-    assert [f.label for f in doc.curves] == ["g(x)"]
+    assert len(doc.functions) == 2      # les fonctions existent…
+    assert doc.traced is None
+    assert doc.curves == [] and doc.surfaces == []   # …mais rien n'est dessiné
+
+
+def test_propriete_visible_retiree():
+    doc = parse_document("f(x) = sin(x)\n    visible: non\ntrace(f)\n")
+    assert "n'existe plus" in dict(doc.errors)[2]
+    assert [f.name for f in doc.curves] == ["f"]
 
 
 def test_derivees_notation_prime():

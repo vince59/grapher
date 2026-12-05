@@ -40,11 +40,16 @@ f(x) = sin(x)
 
 h(x, y) = sin(x) * cos(y)
     palette: plasma
+
+trace(f, h)
 ```
 
 - `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D. Toute fonction a un nom.
+- `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
+  dans les fonctions et les autres variables.
 - Les lignes `propriété: valeur` s'appliquent à la fonction au-dessus.
-- `trace(h, f)` : seules ces fonctions sont tracées, dans cet ordre (sans `trace`, toutes le sont).
+- `trace(h, f)` : les fonctions à dessiner, dans cet ordre. **Sans `trace`, rien n'est dessiné** ;
+  les fonctions non citées servent seulement à en définir d'autres.
   Il peut être placé n'importe où, en général à la fin.
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
@@ -65,8 +70,6 @@ h(x, y) = sin(x) * cos(y)
 | `épaisseur` | 2D | nombre (défaut 2) |
 | `style` | 2D | `plein`, `tirets`, `pointillés` |
 | `palette` | 3D | `viridis plasma inferno magma cividis turbo` (ignorée si `couleur` est donnée) |
-| `visible` | 2D et 3D | `oui` / `non` : `non` masque une fonction intermédiaire sans l'empêcher d'être utilisée |
-
 Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil`,
 constantes `pi` et `e`. `^` = puissance, `2x` = `2*x`.
 

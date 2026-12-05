@@ -1,9 +1,7 @@
 # Une fonction : nom(x) = formule
 # puis ses propriétés (facultatives).
 
-f(x) = sin(x)
-g(x) = cos(x)
-s(x, y) = f(x) * g(y)       # surface construite à partir de f et g
-    couleur: orange
+lgt=2
+f(x) = sin(x) + lgt
 
-draw(f,s)
+trace(f)

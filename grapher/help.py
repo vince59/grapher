@@ -53,9 +53,6 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("style", "courbes 2D", ", ".join(LINE_STYLES).replace("pointilles", "pointillés"), "plein"),
     ("palette", "surfaces 3D",
      ", ".join(PALETTES) + " (ignorée si une couleur est donnée)", "viridis"),
-    ("visible", "2D et 3D",
-     "oui / non — « non » masque une fonction qui sert à en définir d'autres "
-     "(sans effet quand trace(…) est utilisé)", "oui"),
 ]
 
 EXAMPLES: list[tuple[str, str]] = [
@@ -67,6 +64,18 @@ g(x) = cos(x)
 h(x) = f(x) + g(x)
     couleur: vert
     épaisseur: 4
+
+trace(f, g, h)
+"""),
+    ("Variables : une onde réglable", """\
+amplitude = 2
+frequence = 3
+phase = pi / 4
+
+onde(x) = amplitude sin(frequence x + phase)
+    épaisseur: 3
+
+trace(onde)
 """),
     ("Polynôme, dérivée et tangente", """\
 p(x) = x^3 / 4 - 3x
@@ -75,6 +84,8 @@ dp(x) = p'(x)                      # dérivée, calculée exactement
     style: tirets
 t(x) = p(1) + p'(1) (x - 1)        # tangente en x = 1
     couleur: gris
+
+trace(p, dp, t)
 """),
     ("Dérivées partielles", """\
 s(x, y) = sin(x) * cos(y)
@@ -89,9 +100,11 @@ f(x) = 1 / x
 g(x) = tan(x)
     couleur: violet
     style: pointillés
+
+trace(f, g)
 """),
-    ("Choisir ce qui est tracé", """\
-# a sert à définir b et c, mais seules b et c sont tracées
+    ("Fonction intermédiaire", """\
+# a sert à définir b et c, mais n'est pas citée dans trace : elle n'est pas dessinée
 a(x) = exp(-x^2 / 4)
 b(x) = a(x) * cos(4x)
 c(x) = a(x)
@@ -103,12 +116,15 @@ trace(b, c)
     ("Surfaces 3D", """\
 selle(x, y) = (x^2 - y^2) / 5
     palette: plasma
+
+trace(selle)
 """),
     ("Ondes circulaires", """\
-r(x, y) = sqrt(x^2 + y^2)
-    visible: non
+r(x, y) = sqrt(x^2 + y^2)          # distance au centre, sert seulement au calcul
 onde(x, y) = sin(2 r(x, y)) / (1 + r(x, y))
     palette: turbo
+
+trace(onde)
 """),
     ("Des courbes vers une surface", """\
 f(x) = sin(x)
@@ -133,11 +149,12 @@ SHORTCUTS: list[tuple[str, str]] = [
 
 def code_html(text: str) -> str:
     """Bloc de code coloré comme dans l'éditeur."""
-    names = parse_document(text).names
+    doc = parse_document(text)
+    names, variables = doc.names, set(doc.constants)
     lines = []
     for line in text.rstrip("\n").split("\n"):
         out, pos = [], 0
-        for start, length, kind in sorted(classify_line(line, names)):
+        for start, length, kind in sorted(classify_line(line, names, variables)):
             if start < pos:
                 continue
             out.append(escape(line[pos:start]))
@@ -206,6 +223,7 @@ def help_html() -> str:
 <h1>Aide de Grapher</h1>
 <p>Sommaire : <a href="#syntaxe">Syntaxe</a> · <a href="#operateurs">Opérateurs</a> ·
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
+<a href="#variables">Variables</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
@@ -213,17 +231,22 @@ def help_html() -> str:
 <a href="#fichiers">Fichiers</a> · <a href="#raccourcis">Raccourcis</a></p>
 
 <h2 id="syntaxe"><a name="syntaxe"></a>Syntaxe</h2>
-<p>Une fonction par ligne, sous la forme <code>nom(variables) = formule</code>,
-suivie si besoin de ses propriétés de rendu (une par ligne, indentées).
-Toute fonction doit avoir un nom. Le tracé se met à jour pendant la frappe ;
-une ligne en erreur est surlignée en rose et l'erreur est expliquée sous l'éditeur.</p>
+<p>Un programme <b>définit</b> des variables et des fonctions, puis <b>choisit</b> celles
+à dessiner avec <code>trace(…)</code>. Une variable s'écrit <code>nom = valeur</code>
+(voir <a href="#variables">Variables</a>). Une fonction par ligne, sous la forme
+<code>nom(variables) = formule</code>, suivie si besoin de ses propriétés de rendu
+(une par ligne, indentées). Toute fonction doit avoir un nom.
+Le tracé se met à jour pendant la frappe ; une ligne en erreur est surlignée en rose
+et l'erreur est expliquée sous l'éditeur.</p>
 {code_html('''f(x) = x^2 - 1          # courbe 2D (onglet 2D)
     couleur: rouge
 h(x, y) = x * y / 5      # surface 3D (onglet 3D)
+
+trace(f, h)              # sans trace, rien n'est dessiné
 ''')}
 <ul>
 <li>Variables : <b>x</b> pour une courbe, <b>x</b> et <b>y</b> pour une surface.</li>
-<li>Nom d'une fonction : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
+<li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
 <code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>derive</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
@@ -242,6 +265,27 @@ Attention : <code>-x^2</code> vaut <code>-(x^2)</code>.</p>
 {_table(["Nom", "Valeur"], [[_code("pi"), "π ≈ 3,14159"], [_code("e"), "e ≈ 2,71828"]])}
 <p>Les nombres s'écrivent avec un point : <code>3.14</code>, <code>0.5</code>,
 <code>1e-3</code> (= 0,001).</p>
+
+<h2 id="variables"><a name="variables"></a>Variables</h2>
+<p>Une ligne <code>nom = valeur</code> définit une variable, utilisable ensuite dans les
+fonctions et les autres variables. Changer sa valeur met à jour tout ce qui l'utilise.</p>
+{code_html('''lgt = 2
+a = 2 pi
+b = a^2 / lgt + 1         # calcul à partir d'autres variables
+f(x) = sin(x) + lgt
+
+trace(f)
+''')}
+<ul>
+<li>La valeur est un nombre : elle peut utiliser les variables et les fonctions définies
+plus haut (<code>c = f(1)</code>), mais pas <code>x</code> ni <code>y</code>
+(pour cela, écrivez une fonction).</li>
+<li>Pour les dérivées, une variable est une constante : avec <code>k = 3</code>,
+la dérivée de <code>k x^2</code> est <code>6x</code>.</li>
+<li>Une variable se définit avant d'être utilisée, n'a pas de propriétés de rendu
+et ne se cite pas dans <code>trace</code>.</li>
+<li>Sa valeur s'affiche sous l'éditeur (curseur sur sa ligne) et au survol de son nom.</li>
+</ul>
 
 <h2 id="composition"><a name="composition"></a>Utiliser ses propres fonctions</h2>
 <p>Une fonction peut appeler les fonctions définies <b>plus haut</b> dans le texte,
@@ -285,10 +329,10 @@ celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, aff
 aussi sa formule.</li>
 </ul>
 
-<h2 id="trace"><a name="trace"></a>Choisir ce qui est tracé : trace</h2>
-<p>Sans instruction <code>trace</code>, toutes les fonctions sont tracées.
-Avec <code>trace(…)</code>, <b>seules les fonctions citées</b> sont tracées, et la légende
-suit l'ordre de la liste. Les autres servent seulement à définir celles-ci.</p>
+<h2 id="trace"><a name="trace"></a>Choisir ce qui est dessiné : trace</h2>
+<p><b>Seules les fonctions citées dans <code>trace(…)</code> sont dessinées</b>, et la
+légende suit l'ordre de la liste. Sans <code>trace</code>, rien n'est dessiné (un rappel
+s'affiche sous l'éditeur). Les fonctions non citées servent seulement à en définir d'autres.</p>
 {code_html('''f(x) = sin(x)
 g(x) = cos(x)
 s(x, y) = f(x) * g(y)
@@ -303,7 +347,6 @@ pas <code>trace(f(x))</code>. Les dérivées s'y citent aussi : <code>trace(f, f
 <code>fp(x) = f'(x)</code>).</li>
 <li><code>trace</code> peut être placé n'importe où (en général à la fin) et peut citer des
 fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent.</li>
-<li>Quand <code>trace</code> est utilisé, la propriété <code>visible</code> n'a plus d'effet.</li>
 </ul>
 
 <h2 id="proprietes"><a name="proprietes"></a>Propriétés de rendu</h2>

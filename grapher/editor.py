@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
-from grapher.document import HEADER, PROPERTY, TRACE, comment_start, resolve_color
+from grapher.document import HEADER, PROPERTY, TRACE, VARDEF, comment_start, resolve_color
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
 
 _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[A-Za-z_]\w*'*)")
@@ -34,13 +34,18 @@ STYLES: dict[str, tuple[str, bool, bool]] = {
     "variable": ("#c41a16", False, True),    # x, y
     "name": ("#000000", True, False),        # f dans f(x) = …
     "user": ("#00897b", True, False),        # appel à f dans h(x) = f(x) + 1
+    "uservar": ("#7b4fbf", False, False),    # variable « a » définie par a = 2
     "property": ("#067d17", False, False),   # couleur:, épaisseur:…
     "keyword": ("#c2185b", True, False),     # trace
     "comment": ("#8c8c8c", False, True),
 }
 
 
-def classify_line(text: str, user_functions: set[str] = frozenset()) -> list[tuple[int, int, str]]:
+def classify_line(
+    text: str,
+    user_functions: set[str] = frozenset(),
+    user_variables: set[str] = frozenset(),
+) -> list[tuple[int, int, str]]:
     """Découpe une ligne en zones colorées : (début, longueur, catégorie).
 
     La catégorie est une clé de STYLES, ou « swatch:#rrggbb » pour la valeur
@@ -68,6 +73,7 @@ def classify_line(text: str, user_functions: set[str] = frozenset()) -> list[tup
                 word = match.group().rstrip("'")   # f' est colorée comme f
                 kind = ("function" if word in FUNCTIONS or word in SPECIAL_FUNCTIONS else
                         "user" if word in user_functions else
+                        "uservar" if word in user_variables else
                         "constant" if word in CONSTANTS else
                         "variable" if word in VARIABLES else None)
             if kind:
@@ -83,6 +89,9 @@ def classify_line(text: str, user_functions: set[str] = frozenset()) -> list[tup
         spans.append((header.start(1), len(header.group(1)), "name"))
         tokens(header.group(2), header.start(2))
         offset = header.start(3)
+    elif vardef := VARDEF.match(text):
+        spans.append((vardef.start(1), len(vardef.group(1)), "name"))
+        offset = vardef.start(2)
     tokens(text[offset:], offset)
     return spans
 
@@ -106,14 +115,16 @@ class Highlighter(QSyntaxHighlighter):
     def __init__(self, document):
         super().__init__(document)
         self.user_functions: set[str] = set()
+        self.user_variables: set[str] = set()
 
-    def set_user_functions(self, names: set[str]) -> None:
-        if names != self.user_functions:
-            self.user_functions = set(names)
+    def set_user_names(self, functions: set[str], variables: set[str]) -> None:
+        """Noms définis par l'utilisateur ; recolore seulement s'ils ont changé."""
+        if set(functions) != self.user_functions or set(variables) != self.user_variables:
+            self.user_functions, self.user_variables = set(functions), set(variables)
             self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:
-        for start, length, kind in classify_line(text, self.user_functions):
+        for start, length, kind in classify_line(text, self.user_functions, self.user_variables):
             self.setFormat(start, length, _char_format(kind))
 
 

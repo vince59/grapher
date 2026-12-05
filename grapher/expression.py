@@ -102,10 +102,14 @@ def format_formula(expr: sp.Expr) -> str:
     text = re.sub(r"\bE\b", "e", text)
     text = re.sub(r"\bAbs\(", "abs(", text)
     text = re.sub(r"\bceiling\(", "ceil(", text)
-    # 3*x -> 3x, 2*sin(x) -> 2 sin(x) : multiplication implicite après un coefficient
-    # (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
-    text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[A-Za-z(])",
-                  lambda m: m.group(1) + ("" if m.string[m.end()] in "xy(" else " "), text)
+    # 3*x -> 3x, 2*pi -> 2pi, 2*sin(x) -> 2 sin(x) : multiplication implicite après
+    # un coefficient (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
+    def implicit(match: re.Match) -> str:
+        rest = match.string[match.end():]
+        spaced = re.match(r"[A-Za-z_]\w*\(|e\b", rest)   # fonction, ou e (≠ notation 2e3)
+        return match.group(1) + (" " if spaced else "")
+
+    text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[A-Za-z(])", implicit, text)
     return text
 
 
@@ -163,10 +167,43 @@ def as_function(expression: Expression) -> sp.Lambda:
     return sp.Lambda((X, Y) if expression.is_surface else (X,), expression.expr)
 
 
+def parse_constant(
+    text: str,
+    name: str,
+    functions: Mapping[str, sp.Lambda] | None = None,
+    constants: Mapping[str, sp.Expr] | None = None,
+) -> sp.Expr:
+    """Valeur d'une variable « nom = formule » : un nombre réel, sans x ni y."""
+    source = text.strip()
+    expr = parse(source, ("x", "y"), functions, constants).expr
+    if expr.free_symbols:
+        params = "x, y" if Y in expr.free_symbols else "x"
+        depends = ", ".join(sorted(str(s) for s in expr.free_symbols))
+        raise ExpressionError(
+            f"« {name} » dépend de {depends} : pour une fonction, écrivez {name}({params}) = {source}"
+        )
+    try:
+        value = complex(sp.N(expr))
+    except (TypeError, ValueError):
+        value = complex("nan")
+    if not np.isfinite(value) or abs(value.imag) > 1e-12:
+        raise ExpressionError(f"« {name} » n'a pas de valeur réelle : {source}")
+    return expr
+
+
+def format_value(value: sp.Expr) -> str:
+    """« 2pi ≈ 6.28319 » ; les entiers et décimaux restent tels quels."""
+    exact = format_formula(value)
+    if value.is_Integer or value.is_Float:
+        return exact
+    return f"{exact} ≈ {float(sp.N(value)):.6g}"
+
+
 def parse(
     text: str,
     variables: Sequence[str] | None = None,
     functions: Mapping[str, sp.Lambda] | None = None,
+    constants: Mapping[str, sp.Expr] | None = None,
 ) -> Expression:
     """Analyse une formule.
 
@@ -175,7 +212,8 @@ def parse(
     et une partie gauche ``y =`` / ``z =`` est acceptée.
 
     ``functions`` : fonctions définies plus haut par l'utilisateur, utilisables
-    dans la formule (voir ``as_function``).
+    dans la formule (voir ``as_function``). ``constants`` : variables définies
+    plus haut (``a = 2``), remplacées par leur valeur exacte.
     """
     source = text.strip()
     force_surface = False
@@ -192,7 +230,7 @@ def parse(
         raise ExpressionError("expression vide")
 
     functions = dict(functions or {})
-    names = {**_NAMES, **functions}
+    names = {**_NAMES, **(constants or {}), **functions}
 
     # Sans ce contrôle, SymPy lirait « foo(x) » comme f*o*o*(x).
     called = {m.group(1) for m in CALL.finditer(source)}
@@ -233,11 +271,11 @@ def parse(
     if unknown:
         raise ExpressionError(f"variable inconnue : {', '.join(unknown)}")
 
-    func = sp.lambdify((X, Y) if is_surface else (X,), expr, modules="numpy")
-    expression = Expression(text=text, expr=expr, is_surface=is_surface, _func=func)
-
-    # Essai de calcul : détecte les fonctions SymPy que NumPy ne sait pas évaluer.
+    # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
+    # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).
     try:
+        func = sp.lambdify((X, Y) if is_surface else (X,), expr, modules="numpy")
+        expression = Expression(text=text, expr=expr, is_surface=is_surface, _func=func)
         sample = np.linspace(-1.0, 1.0, 3)
         expression.evaluate(sample, sample if is_surface else None)
     except Exception as exc:

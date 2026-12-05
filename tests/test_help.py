@@ -24,7 +24,7 @@ def test_toutes_les_proprietes_sont_documentees():
 def test_exemples_valides(title, text):
     doc = parse_document(text)
     assert doc.errors == []
-    assert doc.functions
+    assert doc.displayed(), "l'exemple doit dessiner quelque chose (trace manquant ?)"
 
 
 def _as_function(formula: str) -> str:
