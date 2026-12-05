@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 import sympy as sp
 from PySide6.QtGui import QColor
 
+from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
+
 from grapher.expression import (
     CALL,
     CONSTANTS,
@@ -45,13 +47,13 @@ from grapher.expression import (
 
 KEYWORDS = {"trace"}
 RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
-            | VARIABLES.keys() | KEYWORDS)
+            | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
-HEADER = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
-VARDEF = re.compile(r"^\s*([A-Za-z_]\w*)\s*=(.*)$")                   # a = …
+HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
+VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(.*)$")                   # a = …
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
-_TRACE_ARG = re.compile(r"([A-Za-z_]\w*)('*)")   # f, f', f''…
-_NAME_USE = re.compile(r"(?<![A-Za-z_])([A-Za-z_]\w*)")   # noms utilisés dans une formule
+_TRACE_ARG = re.compile(r"([^\W\d]\w*)('*)")   # f, f', f''…
+_NAME_USE = re.compile(r"(?<![^\W\d])([^\W\d]\w*)")   # noms utilisés dans une formule
 PROPERTY = re.compile(r"^\s*([^\W\d]\w*)\s*:(.*)$")
 _INLINE_COMMENT = re.compile(r"\s#(?=\s|$)")
 
@@ -319,6 +321,11 @@ def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
 
 
 def _reserved_message(name: str) -> str:
+    if name in PYTHON_KEYWORDS:
+        greek = SHORTCUTS.get(name)   # « lambda » : la lettre existe
+        advice = (f"écrivez {greek} (tapez \\{name} puis espace)" if greek
+                  else "choisissez un autre nom")
+        return f"« {name} » est un mot réservé de Python, le langage du programme : {advice}"
     if name in CONSTANTS:
         kind = "une constante prédéfinie"
     elif name in KEYWORDS or name in SPECIAL_FUNCTIONS:
@@ -332,7 +339,7 @@ def _reserved_message(name: str) -> str:
 
 def _uses(source: str, variable: str) -> bool:
     """La formule utilise-t-elle x (ou y) ? Vrai pour « 2x », faux pour « x2 » ou « max »."""
-    return re.search(rf"(?<![A-Za-z_]){variable}(?!\w)", source) is not None
+    return re.search(rf"(?<![^\W\d]){variable}(?!\w)", source) is not None
 
 
 def _check_names(source, name, number, functions, constants, failed, declared) -> None:

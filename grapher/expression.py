@@ -33,7 +33,7 @@ _TRANSFORMS = standard_transformations + (
 
 VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y}
 
-CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "e": sp.E}
+CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E}
 
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
@@ -44,8 +44,8 @@ FUNCTIONS: dict[str, object] = {
     "floor": sp.floor, "ceil": sp.ceiling,
 }
 
-CALL = re.compile(r"\b([A-Za-z_]\w*)'*\s*\(")   # « f( » ou « f'( » -> f
-PRIME = re.compile(r"\b([A-Za-z_]\w*)('+)")      # f', f''…
+CALL = re.compile(r"\b([^\W\d]\w*)'*\s*\(")   # « f( » ou « f'( » -> f
+PRIME = re.compile(r"\b([^\W\d]\w*)('+)")      # f', f''…
 
 
 class ExpressionError(ValueError):
@@ -106,10 +106,10 @@ def format_formula(expr: sp.Expr) -> str:
     # un coefficient (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
     def implicit(match: re.Match) -> str:
         rest = match.string[match.end():]
-        spaced = re.match(r"[A-Za-z_]\w*\(|e\b", rest)   # fonction, ou e (≠ notation 2e3)
+        spaced = re.match(r"[^\W\d]\w*\(|e\b", rest)   # fonction, ou e (≠ notation 2e3)
         return match.group(1) + (" " if spaced else "")
 
-    text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[A-Za-z(])", implicit, text)
+    text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[^\W\d]|\()", implicit, text)
     return text
 
 

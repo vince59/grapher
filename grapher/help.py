@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QLabel, QTextBrowser, QVBoxLayout, QWidget
 from grapher.document import COLORS, LINE_STYLES, PALETTES, parse_document
 from grapher.editor import BACKGROUNDS, STYLES, classify_line
 from grapher.expression import FUNCTIONS
+from grapher.greek import GREEK
 
 # Description et exemple de chaque fonction prédéfinie.
 FUNCTION_HELP: dict[str, tuple[str, str]] = {
@@ -66,6 +67,18 @@ h(x) = f(x) + g(x)
     épaisseur: 4
 
 trace(f, g, h)
+"""),
+    ("Sinusoïde avec lettres grecques", """\
+# Tapez \\lambda puis espace pour λ, \\phi pour φ, \\pi pour π (ou menu Insertion, Ctrl+G)
+A = 2            # amplitude
+λ = 3            # longueur d'onde
+φ = π / 4        # phase
+B = 1            # décalage vertical
+
+onde(x) = A * sin(2π * x / λ + φ) + B
+    épaisseur: 3
+
+trace(onde)
 """),
     ("Variables : une onde réglable", """\
 amplitude = 2
@@ -140,6 +153,8 @@ SHORTCUTS: list[tuple[str, str]] = [
     ("Ctrl+N / Ctrl+O", "nouveau document / ouvrir un fichier"),
     ("Ctrl+S / Ctrl+Maj+S", "enregistrer tout de suite / enregistrer sous"),
     ("F1", "cette aide"),
+    ("Ctrl+G", "fenêtre des lettres grecques (cliquer pour insérer)"),
+    ("\\lambda puis espace", "insère λ (\\Lambda : Λ) ; de même \\phi, \\omega, \\Delta…"),
     ("Molette", "zoom (2D et 3D)"),
     ("Glisser", "2D : déplacer la vue — 3D : tourner autour de la surface"),
     ("Clic droit (2D)", "menu de la vue : recadrer, exporter une image…"),
@@ -203,7 +218,13 @@ def help_html() -> str:
         [[f"<code>{name}</code>", target, values, default]
          for name, target, values, default in PROPERTIES],
     )
-    shortcuts = _table(["Touche", "Action"], [[f"<b>{k}</b>", a] for k, a in SHORTCUTS])
+    shortcuts = _table(["Touche", "Action"], [[f"<b>{escape(k)}</b>", a] for k, a in SHORTCUTS])
+    greek_table = _table(
+        ["Lettre", "Nom", "Raccourci", "Signification usuelle"],
+        [[f'<span style="font-size:14pt">{g.lower}&nbsp;&nbsp;{g.upper}</span>', g.name,
+          f"<code>\\{g.key}</code> <code>\\{g.key.capitalize()}</code>", escape(g.meaning)]
+         for g in GREEK],
+    )
     examples = "".join(
         f'<h3>{escape(title)} <a href="copy:{i}">Copier</a></h3>{code_html(text)}'
         for i, (title, text) in enumerate(EXAMPLES)
@@ -225,7 +246,7 @@ def help_html() -> str:
 <h1>Aide de Grapher</h1>
 <p>Sommaire : <a href="#syntaxe">Syntaxe</a> · <a href="#operateurs">Opérateurs</a> ·
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
-<a href="#variables">Variables</a> ·
+<a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
@@ -293,6 +314,24 @@ fonction : écrivez <code>a x</code> ou <code>a*(x + 1)</code>, pas <code>a(x + 
 violet sur fond violet pâle, de leur définition à chacune de leurs utilisations.</li>
 <li>Sa valeur s'affiche sous l'éditeur (curseur sur sa ligne) et au survol de son nom.</li>
 </ul>
+
+<h2 id="grec"><a name="grec"></a>Lettres grecques</h2>
+<p>Les lettres grecques peuvent nommer variables et fonctions (<code>λ = 3</code>,
+<code>ω(x) = …</code>) ; <code>π</code> est prédéfini comme <code>pi</code>.
+Pour les saisir : tapez le raccourci puis espace (<code>\\lambda</code> → λ,
+<code>\\Lambda</code> → Λ), ou ouvrez <b>Insertion › Lettres grecques</b> (Ctrl+G)
+et cliquez sur la lettre.</p>
+{code_html('''A = 2
+λ = 3
+φ = π / 4
+onde(x) = A * sin(2π * x / λ + φ)
+trace(onde)
+''')}
+<p>Les majuscules identiques à une lettre latine (Α, Β, Ε, Ζ, Η, Ι, Κ, Μ, Ν, Ο, Ρ, Τ, Υ, Χ)
+sont remplacées par la lettre latine, pour éviter deux noms d'aspect identique mais
+différents. Le mot <code>lambda</code> ne peut pas servir de nom (mot réservé de Python) :
+écrivez <code>λ</code>.</p>
+{greek_table}
 
 <h2 id="composition"><a name="composition"></a>Utiliser ses propres fonctions</h2>
 <p>Une fonction peut appeler les fonctions définies <b>plus haut</b> dans le texte,

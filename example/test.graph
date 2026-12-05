@@ -1,7 +1,9 @@
 # Une fonction : nom(x) = formule
 # puis ses propriétés (facultatives).
 
-lgt=2
-f(x) = sin(x) + lgt
+longueur_onde=2
+amplitude=2
+h(x) = sin(x)
+f(x) = sin(x+amplitude) + longueur_onde
 
-trace(f)
+trace(h,f)

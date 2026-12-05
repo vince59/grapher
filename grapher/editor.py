@@ -20,9 +20,11 @@ from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
 from grapher.document import HEADER, PROPERTY, TRACE, VARDEF, comment_start, resolve_color
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
+from grapher.greek import SHORTCUTS
 
-_TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[A-Za-z_]\w*'*)")
-_WORD = re.compile(r"[A-Za-z_]\w*'*")   # nom éventuellement suivi de primes : f, f', f''
+_TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w*'*)")
+_GREEK_SHORTCUT = re.compile(r"\\([A-Za-z]+)$")   # « \lambda » juste avant le curseur
+_WORD = re.compile(r"[^\W\d]\w*'*")   # nom éventuellement suivi de primes : f, f', f''
 
 
 # Style de chaque catégorie : (couleur, gras, italique). Partagé par l'éditeur
@@ -253,7 +255,30 @@ class Editor(QPlainTextEdit):
             selections.append(sel)
         self.setExtraSelections(selections)
 
+    def expand_greek_shortcut(self) -> bool:
+        """Remplace « \\lambda » juste avant le curseur par « λ ». Vrai si remplacé."""
+        cursor = self.textCursor()
+        before = cursor.block().text()[: cursor.positionInBlock()]
+        match = _GREEK_SHORTCUT.search(before)
+        if not match or match.group(1) not in SHORTCUTS:
+            return False
+        cursor.movePosition(QTextCursor.MoveOperation.Left,
+                            QTextCursor.MoveMode.KeepAnchor, len(match.group(0)))
+        cursor.insertText(SHORTCUTS[match.group(1)])
+        self.setTextCursor(cursor)
+        return True
+
     def keyPressEvent(self, event) -> None:
+        # « \lambda » suivi d'une espace, d'une ponctuation, de Tab ou d'Entrée
+        # devient « λ » ; le caractère tapé est ensuite inséré normalement
+        # (sauf Tab, qui sert seulement à valider le raccourci).
+        typed = event.text()
+        validating_key = event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        separator = typed.isprintable() and typed and not typed.isalnum() and typed != "\\"
+        if validating_key or separator:
+            if self.expand_greek_shortcut() and event.key() == Qt.Key.Key_Tab:
+                return
+
         # Tab insère des espaces ; Entrée garde l'indentation, et indente
         # automatiquement après une ligne « f(x) = … ».
         if event.key() == Qt.Key.Key_Tab:

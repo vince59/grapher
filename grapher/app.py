@@ -38,6 +38,7 @@ from grapher.document import (
     strip_comment,
 )
 from grapher.editor import Editor
+from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
 from grapher.plot2d import Plot2D
 from grapher.plot3d import Plot3D
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         ) / "brouillon.graph"
         self.path: Path | None = None   # None : document sans nom (brouillon)
         self._help: HelpWindow | None = None
+        self._greek: GreekWindow | None = None
 
         self.doc = Document()
         self.editor = Editor()
@@ -175,9 +177,24 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("&Quitter", QKeySequence.StandardKey.Quit, self.close)
 
+        insert_menu = self.menuBar().addMenu("&Insertion")
+        insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
+
         help_menu = self.menuBar().addMenu("&Aide")
         help_menu.addAction("&Aide du langage", QKeySequence.StandardKey.HelpContents,
                             self.show_help)
+
+    def show_greek(self) -> None:
+        if self._greek is None:
+            self._greek = GreekWindow(self.insert_text, self)
+        self._greek.show()
+        self._greek.raise_()
+        self._greek.activateWindow()
+
+    def insert_text(self, text: str) -> None:
+        """Insère au curseur de l'éditeur (depuis la fenêtre des lettres grecques)."""
+        self.editor.insertPlainText(text)
+        self.editor.setFocus()
 
     def show_help(self) -> None:
         if self._help is None:

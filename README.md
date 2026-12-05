@@ -47,6 +47,8 @@ trace(f, h)
 - `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D. Toute fonction a un nom.
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
   dans les fonctions et les autres variables.
+- Lettres grecques autorisées dans les noms (`λ = 3`, `ω(x) = …`), `π` = `pi`.
+  Saisie : `\lambda` puis espace → `λ`, ou **Insertion › Lettres grecques** (Ctrl+G).
 - Les lignes `propriété: valeur` s'appliquent à la fonction au-dessus.
 - `trace(h, f)` : les fonctions à dessiner, dans cet ordre. **Sans `trace`, rien n'est dessiné** ;
   les fonctions non citées servent seulement à en définir d'autres.
