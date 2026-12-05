@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from html import escape
+
 import numpy as np
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QLabel
 
 from grapher.document import FunctionDef
 
@@ -30,12 +33,35 @@ class Plot3D(gl.GLViewWidget):
 
         self._surfaces: list[gl.GLSurfacePlotItem] = []
 
+        # Légende en surimpression (en haut à gauche), comme dans la vue 2D.
+        self.legend = QLabel(self)
+        self.legend.setStyleSheet(
+            "background: rgba(255, 255, 255, 215); border: 1px solid #ccc;"
+            "padding: 4px 8px; color: black;"
+        )
+        self.legend.move(10, 10)
+        self.legend.hide()
+
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for item in self._surfaces:
             self.removeItem(item)
         self._surfaces = [self._make_surface(f) for f in functions]
         for item in self._surfaces:
             self.addItem(item)
+        self._update_legend(functions)
+
+    def _update_legend(self, functions: list[FunctionDef]) -> None:
+        rows = []
+        for func in functions:
+            if func.style.color:
+                swatch = func.style.color
+            else:   # palette : on montre sa teinte dominante
+                swatch = pg.colormap.get(func.style.palette).map(0.7, mode="qcolor").name()
+            rows.append(f'<span style="color:{swatch}; font-size:14pt">■</span>&nbsp;'
+                        f"{escape(func.display_label)}")
+        self.legend.setText("<br>".join(rows))
+        self.legend.adjustSize()
+        self.legend.setVisible(bool(rows))
 
     @staticmethod
     def _make_surface(func: FunctionDef) -> gl.GLSurfacePlotItem:

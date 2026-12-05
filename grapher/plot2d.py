@@ -64,6 +64,7 @@ class Plot2D(pg.PlotWidget):
         self.addLegend(offset=(10, 10), labelTextColor="k", brush=(255, 255, 255, 200))
 
         self._curves: list[tuple[FunctionDef, pg.PlotDataItem]] = []
+        self.time = 0.0   # instant t des courbes animées
         self.getViewBox().sigRangeChanged.connect(self._refresh)
 
         # Réticule et coordonnées sous la souris (le pointeur est masqué).
@@ -89,9 +90,16 @@ class Plot2D(pg.PlotWidget):
         for i, func in enumerate(functions):
             color = func.style.color or AUTO_COLORS[i % len(AUTO_COLORS)]
             pen = pg.mkPen(color, width=func.style.width, style=PEN_STYLES[func.style.line])
-            item = self.plot(pen=pen, name=func.label, connect="finite")
+            item = self.plot(pen=pen, name=func.display_label, connect="finite")
             self._curves.append((func, item))
         self._refresh()
+
+    def set_time(self, t: float) -> None:
+        """Nouvel instant de l'animation : seules les courbes animées sont recalculées."""
+        self.time = t
+        self._refresh(only_animated=True)
+        if self._last_scene_pos is not None:   # l'étiquette suit la courbe qui bouge
+            self._on_mouse_moved(self._last_scene_pos)
 
     # --- coordonnées sous la souris -----------------------------------------
 
@@ -149,7 +157,9 @@ class Plot2D(pg.PlotWidget):
             index, x, y = snapped
             func, item = self._curves[index]
             color = item.opts["pen"].color()
-            text = f"{func.name}({format_coord(x, px)}) = {format_coord(y, py / 10)}"
+            at = f"{format_coord(x, px)}, t = {self.time:.2f}" if func.expression.is_animated \
+                else format_coord(x, px)
+            text = f"{func.name}({at}) = {format_coord(y, py / 10)}"
             border = pg.mkPen(color, width=2)
             self._marker.setData([x], [y], brush=pg.mkBrush(color))
             self._marker.setVisible(True)
@@ -166,11 +176,13 @@ class Plot2D(pg.PlotWidget):
         self._coords.setPos(x, y)
         self._show_cursor(True)
 
-    def _refresh(self, *_):
+    def _refresh(self, *_, only_animated: bool = False):
         (xmin, xmax), (ymin, ymax) = self.getViewBox().viewRange()
         x = np.linspace(xmin, xmax, SAMPLES)
         for func, item in self._curves:
-            y = func.expression.evaluate(x)
+            if only_animated and not func.expression.is_animated:
+                continue
+            y = func.expression.evaluate(x, t=self.time)
             # Coupe la courbe aux asymptotes (tan(x), 1/x…) : entre deux points
             # voisins, elle change de signe en traversant tout l'écran.
             with np.errstate(invalid="ignore"):

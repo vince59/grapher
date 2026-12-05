@@ -1,0 +1,3 @@
+ p(x, t) = sin(x - t)
+ v(x, t) = derive(p(x, t), t)          # = -cos(t - x)
+ trace(p, v {style: tirets})

@@ -18,11 +18,22 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
-from grapher.document import HEADER, PROPERTY, TRACE, VARDEF, comment_start, resolve_color
+from grapher.document import (
+    PROPERTY,
+    HEADER,
+    TRACE,
+    VARDEF,
+    comment_start,
+    normalize,
+    resolve_color,
+)
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
 from grapher.greek import SHORTCUTS
 
 _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w*'*)")
+_BRACE_PROPERTY = re.compile(   # dans trace : « {clé: valeur, légende: "texte, libre"} »
+    r'[{,]\s*(?P<key>[^\W\d]\w*)(?P<colon>\s*:)\s*(?P<value>"[^"]*"?|«[^»]*»?|[^,}]*)'
+)
 _GREEK_SHORTCUT = re.compile(r"\\([A-Za-z]+)$")   # « \lambda » juste avant le curseur
 _WORD = re.compile(r"[^\W\d]\w*'*")   # nom éventuellement suivi de primes : f, f', f''
 
@@ -38,6 +49,7 @@ STYLES: dict[str, tuple[str, bool, bool]] = {
     "uservar": ("#6a3fb5", False, False),    # vos variables : a dans a = 2 et f(x) = a x
     "property": ("#067d17", False, False),   # couleur:, épaisseur:…
     "keyword": ("#c2185b", True, False),     # trace
+    "string": ("#8b4513", False, False),     # texte libre : légende: "compteur de vitesse"
     "comment": ("#8c8c8c", False, True),
 }
 # Fond coloré, en plus : les variables ressortent comme des étiquettes.
@@ -85,6 +97,16 @@ def classify_line(
     if trace := TRACE.match(text):
         spans.append((trace.start(1), len(trace.group(1)), "keyword"))
         tokens(trace.group(2), trace.start(2))
+        # Propriétés entre accolades : « {couleur: rouge, épaisseur: 2} ».
+        for prop in _BRACE_PROPERTY.finditer(trace.group(2)):
+            offset = trace.start(2)
+            spans.append((offset + prop.start("key"), prop.end("colon") - prop.start("key"),
+                          "property"))
+            value = prop.group("value").strip()
+            if value[:1] in ('"', "«"):   # texte entre guillemets : une seule couleur
+                spans.append((offset + prop.start("value"), len(value), "string"))
+            elif normalize(prop.group("key")) in ("couleur", "color") and (color := resolve_color(value)):
+                spans.append((offset + prop.start("value"), len(value), f"swatch:{color}"))
         return spans
 
     offset = 0
@@ -239,8 +261,10 @@ class Editor(QPlainTextEdit):
 
     # --- erreurs ----------------------------------------------------------
 
-    def mark_errors(self, lines: list[int]) -> None:
-        """Surligne en rouge pâle les lignes (numérotées à partir de 1)."""
+    def mark_errors(self, lines: list[int],
+                    spans: list[tuple[int, int, int]] = ()) -> None:
+        """Surligne en rouge pâle les lignes en erreur (numérotées à partir de 1) et
+        souligne d'une vague rouge la partie fautive : (ligne, début, fin) en colonnes."""
         self._error_lines = set(lines)
         self._numbers.update()
         selections = []
@@ -252,6 +276,22 @@ class Editor(QPlainTextEdit):
             sel.format.setBackground(QColor("#fde2e2"))
             sel.format.setProperty(QTextFormat.Property.FullWidthSelection, True)
             sel.cursor = QTextCursor(block)
+            selections.append(sel)
+        for number, start, end in spans:
+            block = self.document().findBlockByNumber(number - 1)
+            if not block.isValid():
+                continue
+            end = min(end, len(block.text()))
+            if end <= start:
+                continue
+            cursor = QTextCursor(block)
+            cursor.setPosition(block.position() + start)
+            cursor.setPosition(block.position() + end, QTextCursor.MoveMode.KeepAnchor)
+            sel = QTextEdit.ExtraSelection()
+            sel.format.setBackground(QColor("#f7b6b6"))
+            sel.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+            sel.format.setUnderlineColor(QColor("#d00000"))
+            sel.cursor = cursor
             selections.append(sel)
         self.setExtraSelections(selections)
 
@@ -279,16 +319,13 @@ class Editor(QPlainTextEdit):
             if self.expand_greek_shortcut() and event.key() == Qt.Key.Key_Tab:
                 return
 
-        # Tab insère des espaces ; Entrée garde l'indentation, et indente
-        # automatiquement après une ligne « f(x) = … ».
+        # Tab insère des espaces ; Entrée garde l'indentation de la ligne.
         if event.key() == Qt.Key.Key_Tab:
             self.insertPlainText(self.INDENT)
             return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             line = self.textCursor().block().text()
             indent = line[: len(line) - len(line.lstrip())]
-            if HEADER.match(line):
-                indent += self.INDENT
             super().keyPressEvent(event)
             self.insertPlainText(indent)
             return

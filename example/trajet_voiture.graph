@@ -1,0 +1,19 @@
+# Un trajet en voiture de 10 minutes en ville, avec un feu rouge à mi-parcours.
+# Axe horizontal x : le temps écoulé, en minutes.
+# Axe vertical     : des kilomètres (courbe bleue) ou des km/min (courbe rouge).
+
+vmax = 1        # vitesse maximale : 1 km/min = 60 km/h
+cycle = 5       # minutes entre deux arrêts : départ (0), feu rouge (5), arrivée (10)
+
+# Le compteur kilométrique : la distance parcourue depuis le départ.
+distance(x) = vmax / 2 * (x - cycle / (2π) * sin(2π * x / cycle))
+
+# Le compteur de vitesse, c'est sa dérivée : distance'
+# (placez le curseur sur la ligne trace pour voir sa formule sous l'éditeur).
+
+# La tangente à l'instant t : sa pente, c'est la vitesse à cet instant.
+tangente(x, t) = distance(t) + distance'(t) * (x - t)
+
+trace(distance {épaisseur: 3, légende: "compteur kilométrique (km)"})
+trace(distance' {couleur: rouge, légende: "compteur de vitesse, sa dérivée (1 = 60 km/h)"})
+trace(tangente {couleur: gris, style: tirets, durée: 10, légende: "si je gardais ma vitesse"})

@@ -32,27 +32,27 @@ Fichiers (menu **Fichier**, fichiers texte `.graph`) :
 - **Fichier > Récents** : les 10 derniers fichiers ouverts.
 
 ```
-# commentaire
+# définitions : les mathématiques
 f(x) = sin(x)
-    couleur: rouge
-    épaisseur: 3
-    style: tirets
-
 h(x, y) = sin(x) * cos(y)
-    palette: plasma
 
-trace(f, h)
+# trace : ce qui est dessiné, et comment
+trace(f {couleur: rouge, épaisseur: 3, style: tirets})
+trace(h {palette: plasma})
 ```
 
-- `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D. Toute fonction a un nom.
+- `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D ; `nom(x, t) = …` : courbe animée
+  (t = le temps, barre de lecture sous le graphique, propriété `durée`). Toute fonction a un nom.
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
   dans les fonctions et les autres variables.
 - Lettres grecques autorisées dans les noms (`λ = 3`, `ω(x) = …`), `π` = `pi`.
   Saisie : `\lambda` puis espace → `λ`, ou **Insertion › Lettres grecques** (Ctrl+G).
-- Les lignes `propriété: valeur` s'appliquent à la fonction au-dessus.
 - `trace(h, f)` : les fonctions à dessiner, dans cet ordre. **Sans `trace`, rien n'est dessiné** ;
   les fonctions non citées servent seulement à en définir d'autres.
-  Il peut être placé n'importe où, en général à la fin.
+  Il peut être placé n'importe où, en général à la fin ; plusieurs lignes `trace` s'additionnent.
+- Le rendu se règle dans `trace`, entre accolades après le nom :
+  `trace(f {couleur: rouge, épaisseur: 2.5}, f' {style: tirets})`.
+  `légende: "texte"` ajoute une explication après le nom dans la légende (2D et 3D).
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
   La formule développée s'affiche sous l'éditeur et au survol d'un nom.

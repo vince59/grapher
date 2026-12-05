@@ -15,7 +15,7 @@ def test_toutes_les_fonctions_sont_documentees():
 
 def test_toutes_les_proprietes_sont_documentees():
     # Une propriété inconnue donne un message listant les propriétés acceptées.
-    message = dict(parse_document("f(x) = x\n    inconnue: 1\n").errors)[2]
+    message = dict(parse_document("f(x) = x\ntrace(f {inconnue: 1})\n").errors)[2]
     accepted = re.search(r"\((.*)\)", message).group(1).split(", ")
     assert [name for name, *_ in PROPERTIES] == accepted
 

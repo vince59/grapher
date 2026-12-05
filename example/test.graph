@@ -1,9 +1,14 @@
-# Une fonction : nom(x) = formule
-# puis ses propriétés (facultatives).
+# Tapez \lambda puis espace pour λ, \phi pour φ, \pi pour π (ou menu Insertion, Ctrl+G)
+A = 2            # amplitude (hauteur de l'onde)
+λ = 2π           # longueur d'onde
+f = 4            # fréquence
+φ = 1            # phase (décalage horizontal)
+B = 2            # décalage vertical
 
-longueur_onde=2
-amplitude=2
-h(x) = sin(x)
-f(x) = sin(x+amplitude) + longueur_onde
+base(x)=sin(x)
+p(x, t) = A * sin(2π * (x / λ - f * t) + φ) + B
+           
+onde(x) = A * sin(2π * x / λ + φ) + B
 
-trace(h,f)
+trace(base, onde)
+trace(p {durée: 5}) # t va de 0 à 5, puis recommence

@@ -12,19 +12,54 @@ def test_exemple_par_defaut_sans_erreur():
     assert [f.label for f in doc.surfaces] == ["h(x, y)"]
 
 
-def test_proprietes():
+def test_proprietes_dans_trace():
     doc = parse_document(
         "f(x) = sin(x)\n"
-        "    Couleur: rouge\n"
-        "    épaisseur: 3,5\n"
-        "    style: Pointillés\n"
         "g(x, y) = x y\n"
-        "    couleur: #00ff00\n"
+        "trace(f {Couleur: rouge, épaisseur: 3.5, style: Pointillés}, g {couleur: #00ff00})\n"
     )
     assert doc.errors == []
-    f, g = doc.functions
+    f, g = doc.traced
     assert (f.style.color, f.style.width, f.style.line) == ("#d62728", 3.5, "pointilles")
     assert g.style.color == "#00ff00"
+
+
+def test_proprietes_sur_plusieurs_traces_et_derivees():
+    doc = parse_document(
+        "f(x) = x^2\n"
+        "trace(f {épaisseur: 3})\n"
+        "trace(f' {style: tirets, couleur: gris})\n"
+    )
+    assert doc.errors == []
+    f, fp = doc.curves
+    assert f.style.width == 3 and f.style.line == "plein"
+    assert fp.label == "f'(x)" and fp.style.line == "tirets" and fp.style.color == "#7f7f7f"
+    # La définition elle-même ne porte aucun style.
+    assert doc.functions[0].style.width == 2
+
+
+def test_ancienne_ecriture_des_proprietes():
+    doc = parse_document("a = 2\nf(x) = sin(x)\n    couleur: rouge\ntrace(f)\n    épaisseur: 2\n")
+    messages = dict(doc.errors)
+    assert messages[3] == "les propriétés se placent dans trace : trace(f {couleur: rouge})"
+    assert messages[5] == "les propriétés se placent dans trace : trace(f {épaisseur: 2})"
+    assert [f.name for f in doc.curves] == ["f"]
+
+
+def test_erreurs_dans_les_accolades():
+    doc = parse_document(
+        "f(x) = x\ng(x) = 2x\nh(x) = 3x\n"
+        "trace(f {épaisseur: 3,5})\n"          # 4 : virgule décimale
+        "trace(g {épaisseur 2})\n"             # 5 : deux-points manquant
+        "trace(h {couleur: rouge)\n"           # 6 : accolade non fermée
+    )
+    messages = dict(doc.errors)
+    assert "décimales avec un point" in messages[4]
+    assert "écrivez clé: valeur" in messages[5]
+    assert "accolade « { » jamais fermée" in messages[6]
+    # f et g restent tracées (seule la propriété fautive est ignorée) ; h non.
+    assert [f.name for f in doc.curves] == ["f", "g"]
+    assert doc.curves[0].style.width == 3
 
 
 def test_commentaires():
@@ -105,7 +140,7 @@ def test_describe_variable():
     assert doc.describe("lgt") == "lgt = 2"
     assert doc.describe("a") == "a = 2pi ≈ 6.28319"
     assert doc.describe("r") == "r = 1/3 ≈ 0.333333"
-    assert doc.describe("d") == "d = 2.50000000000000"
+    assert doc.describe("d") == "d = 2.5"
 
 
 def test_erreurs_de_variables():
@@ -120,7 +155,7 @@ def test_erreurs_de_variables():
         "f = 2\n"                # 8 : déjà définie (fonction)
         "pi = 3\n"               # 9 : réservé
         "g = 1\n"
-        "    couleur: rouge\n"   # 11 : propriété sous une variable
+        "trace(g {couleur: rouge})\n"   # 11 : une variable ne se trace pas
         "h = h + 1\n"            # 12 : s'utilise elle-même
         "k = sin(\n"             # 13
         "m(x) = k x\n"           # 14 : k en erreur
@@ -133,7 +168,7 @@ def test_erreurs_de_variables():
     assert "impossible de calculer : 1 / 0" in messages[5]
     assert "déjà définie" in messages[6] and "déjà définie" in messages[8]
     assert "réservé" in messages[9]
-    assert "propriété sous une variable" in messages[11]
+    assert "est une variable" in messages[11]
     assert "elle-même" in messages[12]
     assert "en erreur (ligne 13)" in messages[14]
     assert "est une variable" in messages[15]
@@ -145,9 +180,8 @@ def test_trace_choisit_et_ordonne():
         "f(x) = sin(x)\n"
         "g(x) = cos(x)\n"
         "s(x, y) = f(x) * g(y)       # surface construite à partir de f et g\n"
-        "    couleur: orange\n"
         "\n"
-        "trace(g,f , s)\n"
+        "trace(g,f , s {couleur: orange})\n"
     )
     assert doc.errors == []
     assert [f.name for f in doc.traced] == ["g", "f", "s"]
@@ -159,7 +193,7 @@ def test_exemple_de_l_utilisateur():
     doc = parse_document(
         "f(x) = sin(x)\ng(x) = cos(x)\n"
         "s(x, y) = f(x) * g(y)       # surface construite à partir de f et g\n"
-        "    couleur: orange\n\ntrace(f,s)\n"
+        "\ntrace(f,s {couleur: orange})\n"
     )
     assert doc.errors == []
     assert [f.name for f in doc.curves] == ["f"]
@@ -177,7 +211,7 @@ def test_erreurs_de_trace():
         "f(x) = x\n"
         "g(x) = sin(\n"                  # 2
         "trace(f, k, g, f, f(x))\n"      # 3 : k inconnue, g en erreur, f en double, f(x)
-        "    couleur: rouge\n"           # 4 : propriété sous trace
+        "    couleur: rouge\n"           # 4 : ancienne écriture des propriétés
         "trace()\n"                      # 5
         "trace(x) = x\n"                 # 6 : nom réservé
     )
@@ -187,7 +221,7 @@ def test_erreurs_de_trace():
     assert any("« f » est déjà cité" in m for m in messages)
     assert any("pas trace(f(x))" in m for m in messages)
     other = dict((n, m) for n, m in doc.errors if n != 3)
-    assert "sous trace" in other[4]
+    assert "se placent dans trace" in other[4]
     assert "au moins une fonction" in other[5]
     assert "réservé" in other[6]
     assert [n for n, _ in doc.errors] == sorted(n for n, _ in doc.errors)
@@ -196,19 +230,16 @@ def test_erreurs_de_trace():
 
 def test_erreurs_avec_numero_de_ligne():
     doc = parse_document(
-        "    couleur: rouge\n"   # 1 : pas de fonction au-dessus
-        "f(x) = sin(\n"           # 2 : formule invalide
-        "    couleur: rouge\n"    # 3 : ignorée (fonction en erreur)
-        "g(t) = t\n"              # 4 : variable non acceptée
+        "f(x) = sin(\n"                   # 1 : formule invalide
+        "g(t) = t\n"                      # 2 : variable non acceptée
         "h(x) = x\n"
-        "    couleur: chartreuse-fluo\n"  # 6
-        "    palette: plasma\n"           # 7 : palette sur une courbe
-        "    taille: 2\n"                 # 8
-        "h(x) = 2x\n"                     # 9 : déjà définie
-        "sin(x) = x\n"                    # 10 : nom réservé
+        "h(x) = 2x\n"                     # 4 : déjà définie
+        "sin(x) = x\n"                    # 5 : nom réservé
+        "trace(h {couleur: chartreuse-fluo, palette: plasma, taille: 2})\n"   # 6 (×3)
     )
-    assert [n for n, _ in doc.errors] == [1, 2, 4, 6, 7, 8, 9, 10]
+    assert [n for n, _ in doc.errors] == [1, 2, 4, 5, 6, 6, 6]
     assert [f.label for f in doc.functions] == ["h(x)"]
+    assert [f.name for f in doc.curves] == ["h"]   # tracée malgré ses propriétés fautives
 
 
 def _values(doc, label, x):
@@ -267,7 +298,7 @@ def test_sans_trace_rien_n_est_dessine():
 
 
 def test_propriete_visible_retiree():
-    doc = parse_document("f(x) = sin(x)\n    visible: non\ntrace(f)\n")
+    doc = parse_document("f(x) = sin(x)\ntrace(f {visible: non})\n")
     assert "n'existe plus" in dict(doc.errors)[2]
     assert [f.name for f in doc.curves] == ["f"]
 
@@ -277,13 +308,13 @@ def test_derivees_notation_prime():
         "f(x) = x^3 / 4 - 3x\n"
         "fp(x) = f'(x)\n"
         "fs(x) = f''(x)\n"
-        "t(x) = f(1) + f'(1) (x - 1)\n"     # tangente en 1
+        "tg(x) = f(1) + f'(1) (x - 1)\n"    # tangente en 1
     )
     assert doc.errors == []
     x = np.array([-1.0, 0.5, 2.0])
     np.testing.assert_allclose(_values(doc, "fp(x)", x), 3 * x**2 / 4 - 3)
     np.testing.assert_allclose(_values(doc, "fs(x)", x), 1.5 * x)
-    np.testing.assert_allclose(_values(doc, "t(x)", x), -2.75 - 2.25 * (x - 1))
+    np.testing.assert_allclose(_values(doc, "tg(x)", x), -2.75 - 2.25 * (x - 1))
 
 
 def test_derive_et_derivees_partielles():

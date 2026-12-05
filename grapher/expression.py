@@ -24,14 +24,17 @@ from sympy.parsing.sympy_parser import (
     standard_transformations,
 )
 
-X, Y = sp.symbols("x y", real=True)
+X, Y, T = sp.symbols("x y t", real=True)   # T : le temps des animations
 
 _TRANSFORMS = standard_transformations + (
     implicit_multiplication_application,  # "2x", "sin x"
     convert_xor,                          # "x^2" -> x**2
 )
 
-VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y}
+VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y, "t": T}
+
+# Paramètres acceptés pour une fonction : courbe, surface, courbe animée.
+SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"))
 
 CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E}
 
@@ -49,7 +52,62 @@ PRIME = re.compile(r"\b([^\W\d]\w*)('+)")      # f', f''…
 
 
 class ExpressionError(ValueError):
-    """Le texte saisi n'est pas une expression valide."""
+    """Le texte saisi n'est pas une expression valide.
+
+    ``span`` : (début, fin) de la partie fautive dans le texte analysé, pour la
+    souligner dans l'éditeur ; None si l'erreur ne se localise pas.
+    """
+
+    def __init__(self, message: str, span: tuple[int, int] | None = None):
+        super().__init__(message)
+        self.span = span
+
+    def shifted(self, offset: int) -> "ExpressionError":
+        """Décale la position (formule extraite d'une ligne -> colonne dans la ligne)."""
+        if self.span is not None:
+            self.span = (self.span[0] + offset, self.span[1] + offset)
+        return self
+
+
+def name_span(source: str, name: str) -> tuple[int, int] | None:
+    """Position du nom ``name`` (mot entier) dans ``source``."""
+    match = re.search(rf"(?<![^\W\d]){re.escape(name)}(?!\w)", source)
+    return match.span() if match else None
+
+
+# Caractères permis dans une formule : lettres (tout alphabet), chiffres 0-9, _, espaces
+# et opérateurs. « ² » n'en fait pas partie (Python le range parmi les caractères de mot).
+_OPERATOR_CHARS = set("0123456789_+-*/^().,' \t")
+
+
+def _allowed_char(char: str) -> bool:
+    return char.isalpha() or char in _OPERATOR_CHARS
+_CHAR_HINTS = {
+    "·": "utilisez * pour multiplier", "×": "utilisez * pour multiplier",
+    "÷": "utilisez / pour diviser", "−": "utilisez - pour soustraire",
+    "–": "utilisez - pour soustraire", "²": "utilisez ^2", "³": "utilisez ^3",
+    "[": "utilisez des parenthèses ( )", "]": "utilisez des parenthèses ( )",
+    "{": "utilisez des parenthèses ( )", "}": "utilisez des parenthèses ( )",
+    "=": "une formule ne contient qu'un seul =",
+}
+
+
+def _check_characters(source: str) -> None:
+    """Caractère inconnu, parenthèse non fermée ou en trop : erreur localisée."""
+    for i, char in enumerate(source):
+        if not _allowed_char(char):
+            hint = _CHAR_HINTS.get(char, "caractère non accepté dans une formule")
+            raise ExpressionError(f"caractère « {char} » non reconnu : {hint}", (i, i + 1))
+    opened: list[int] = []
+    for i, char in enumerate(source):
+        if char == "(":
+            opened.append(i)
+        elif char == ")":
+            if not opened:
+                raise ExpressionError("parenthèse « ) » sans « ( » correspondante", (i, i + 1))
+            opened.pop()
+    if opened:
+        raise ExpressionError("parenthèse « ( » jamais fermée", (opened[-1], opened[-1] + 1))
 
 
 def _clean(expr: sp.Expr) -> sp.Expr:
@@ -69,7 +127,7 @@ def derive(expr, *spec):
         raise ExpressionError(f"derive : indiquez la variable, ex. {usage}")
     args = []
     for item in spec:
-        if item in (X, Y):
+        if item in (X, Y, T):
             args.append(item)
         elif isinstance(item, (int, sp.Integer)) and int(item) >= 1 and args:
             args.append(int(item))
@@ -87,9 +145,10 @@ def derivative(function: sp.Lambda, order: int, name: str = "f") -> sp.Lambda:
     """Dérivée d'ordre ``order`` d'une fonction d'une variable : f -> f'."""
     if len(function.variables) != 1:
         primed = name + "'" * order
+        params = ", ".join(str(v) for v in function.variables)
         raise ExpressionError(
             f"« {primed} » : {name} a deux variables, précisez laquelle "
-            f"avec derive({name}(x, y), x)"
+            f"avec derive({name}({params}), x)"
         )
     (var,) = function.variables
     return sp.Lambda(var, _clean(sp.diff(function.expr, var, order)))
@@ -97,7 +156,11 @@ def derivative(function: sp.Lambda, order: int, name: str = "f") -> sp.Lambda:
 
 def format_formula(expr: sp.Expr) -> str:
     """Écrit une expression SymPy dans la syntaxe de Grapher : 3*x**2/4 -> 3x^2/4."""
-    text = sp.sstr(expr)
+    # Décimaux lisibles : 0.5 (et non 0.500000000000000), -1.0 devient -1.
+    # (SymPy considère Float(-1.0) != -1 : on teste la valeur flottante.)
+    expr = expr.replace(lambda e: e.is_Float and float(e).is_integer(),
+                        lambda e: sp.Integer(int(e)))
+    text = sp.sstr(expr, full_prec=False)
     text = text.replace("**", "^")
     text = re.sub(r"\bE\b", "e", text)
     text = re.sub(r"\bAbs\(", "abs(", text)
@@ -121,12 +184,16 @@ def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict)
         if name in FUNCTIONS or name in SPECIAL_FUNCTIONS:
             raise ExpressionError(
                 f"« {name}' » : la notation prime s'applique à vos fonctions ; "
-                f"écrivez derive({name}(x), x)"
+                f"écrivez derive({name}(x), x)", match.span()
             )
         if name not in functions:
-            raise ExpressionError(f"fonction inconnue : {name}")
+            raise ExpressionError(f"fonction inconnue : {name}", match.span())
         internal = f"{name}__d{order}"
-        names[internal] = derivative(functions[name], order, name)
+        try:
+            names[internal] = derivative(functions[name], order, name)
+        except ExpressionError as exc:
+            exc.span = match.span()
+            raise
         return internal
 
     return PRIME.sub(replace, source)
@@ -136,17 +203,31 @@ def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict)
 class Expression:
     text: str
     expr: sp.Expr
-    is_surface: bool
+    variables: tuple[sp.Symbol, ...]   # (X,), (X, Y) ou (X, T)
     _func: Callable[..., np.ndarray]
 
-    def evaluate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
-        """Évalue la fonction. Les points non définis (log(-1), 1/0…) valent NaN."""
-        if self.is_surface:
-            if y is None:
-                raise ValueError("une surface a besoin de x et de y")
-            args, shape = (x, y), np.broadcast(x, y).shape
-        else:
-            args, shape = (x,), np.shape(x)
+    @property
+    def is_surface(self) -> bool:
+        return Y in self.variables
+
+    @property
+    def is_animated(self) -> bool:
+        """Courbe qui dépend du temps t : dessinée en 2D et animée."""
+        return T in self.variables
+
+    def evaluate(self, x: np.ndarray, y: np.ndarray | None = None,
+                 t: float | np.ndarray | None = None) -> np.ndarray:
+        """Évalue la fonction. Les points non définis (log(-1), 1/0…) valent NaN.
+
+        ``y`` sert aux surfaces, ``t`` (un instant, ou un tableau) aux animations.
+        """
+        given = {X: x, Y: y, T: t}
+        args = []
+        for variable in self.variables:
+            if given[variable] is None:
+                raise ValueError(f"il manque la valeur de {variable}")
+            args.append(np.asarray(given[variable], dtype=float))
+        shape = np.broadcast(*args).shape
 
         with np.errstate(all="ignore"):
             out = np.asarray(self._func(*args))
@@ -164,7 +245,7 @@ def _arguments(nargs: sp.FiniteSet) -> str:
 
 def as_function(expression: Expression) -> sp.Lambda:
     """Rend une expression appelable dans d'autres formules : f(2x), f(x) + g(x)…"""
-    return sp.Lambda((X, Y) if expression.is_surface else (X,), expression.expr)
+    return sp.Lambda(expression.variables, expression.expr)
 
 
 def parse_constant(
@@ -175,19 +256,24 @@ def parse_constant(
 ) -> sp.Expr:
     """Valeur d'une variable « nom = formule » : un nombre réel, sans x ni y."""
     source = text.strip()
-    expr = parse(source, ("x", "y"), functions, constants).expr
+    lead = len(text) - len(text.lstrip())
+    expr = parse(text, ("x", "y", "t"), functions, constants).expr
     if expr.free_symbols:
-        params = "x, y" if Y in expr.free_symbols else "x"
-        depends = ", ".join(sorted(str(s) for s in expr.free_symbols))
+        params = ("x, y" if Y in expr.free_symbols
+                  else "x, t" if T in expr.free_symbols else "x")
+        depends = sorted(str(s) for s in expr.free_symbols)
         raise ExpressionError(
-            f"« {name} » dépend de {depends} : pour une fonction, écrivez {name}({params}) = {source}"
+            f"« {name} » dépend de {', '.join(depends)} : pour une fonction, "
+            f"écrivez {name}({params}) = {source}",
+            name_span(text, depends[0]),
         )
     try:
         value = complex(sp.N(expr))
     except (TypeError, ValueError):
         value = complex("nan")
     if not np.isfinite(value) or abs(value.imag) > 1e-12:
-        raise ExpressionError(f"« {name} » n'a pas de valeur réelle : {source}")
+        raise ExpressionError(f"« {name} » n'a pas de valeur réelle : {source}",
+                              (lead, lead + len(source)))
     return expr
 
 
@@ -229,55 +315,77 @@ def parse(
     if not source:
         raise ExpressionError("expression vide")
 
+    # Les positions d'erreur se rapportent à ``text`` (espaces de tête comprises).
+    lead = len(text) - len(text.lstrip())
+    original = source
+    whole = (0, len(source))
+
+    try:
+        return _parse(source, original, text, variables, functions, constants, force_surface, whole)
+    except ExpressionError as exc:
+        if exc.span is None:
+            exc.span = whole   # erreur non localisée : toute la formule
+        raise exc.shifted(lead)
+
+
+def _parse(source, original, text, variables, functions, constants, force_surface, whole):
+    _check_characters(source)
+
     functions = dict(functions or {})
     names = {**_NAMES, **(constants or {}), **functions}
 
     # Sans ce contrôle, SymPy lirait « foo(x) » comme f*o*o*(x).
-    called = {m.group(1) for m in CALL.finditer(source)}
-    unknown_calls = sorted(called - names.keys())
+    calls = {m.group(1): m.span(1) for m in reversed(list(CALL.finditer(source)))}
+    unknown_calls = [name for name in calls if name not in names]
     if unknown_calls:
-        raise ExpressionError(f"fonction inconnue : {', '.join(unknown_calls)}")
+        first = min(unknown_calls, key=lambda n: calls[n][0])
+        raise ExpressionError(f"fonction inconnue : {first}", calls[first])
 
     source = _expand_primes(source, functions, names)
 
     try:
         expr = parse_expr(source, local_dict=names, transformations=_TRANSFORMS)
-    except ExpressionError:
-        raise  # message précis venant de derive(…)
+    except ExpressionError as exc:
+        # Message précis venant de derive(…) : on souligne « derive ».
+        exc.span = exc.span or name_span(original, "derive")
+        raise
     except BadArgumentsError as exc:
-        expected = ", ".join(
-            f"{name} attend {_arguments(functions[name].nargs)}"
-            for name in sorted(called & functions.keys())
-        )
-        raise ExpressionError(f"nombre d'arguments incorrect ({expected})") from exc
+        user_calls = sorted(calls.keys() & functions.keys(), key=lambda n: calls[n][0])
+        expected = ", ".join(f"{n} attend {_arguments(functions[n].nargs)}" for n in user_calls)
+        span = calls[user_calls[0]] if user_calls else None
+        raise ExpressionError(f"nombre d'arguments incorrect ({expected})", span) from exc
     except Exception as exc:  # SyntaxError, TypeError, TokenError…
-        raise ExpressionError(f"expression invalide : {source}") from exc
+        raise ExpressionError(f"expression invalide : {original}", whole) from exc
 
     if not isinstance(expr, sp.Expr):
-        raise ExpressionError(f"expression invalide : {source}")
+        raise ExpressionError(f"expression invalide : {original}", whole)
 
     undefined = sorted({f.func.__name__ for f in expr.atoms(AppliedUndef)})
     if undefined:
-        raise ExpressionError(f"fonction inconnue : {', '.join(undefined)}")
+        raise ExpressionError(f"fonction inconnue : {undefined[0]}",
+                              name_span(original, undefined[0]))
 
     if variables is None:
         allowed = {X, Y}
-        is_surface = force_surface or Y in expr.free_symbols
+        symbols = (X, Y) if force_surface or Y in expr.free_symbols else (X,)
     else:
-        allowed = {VARIABLES[v] for v in variables}
-        is_surface = "y" in variables
+        symbols = tuple(VARIABLES[v] for v in variables)
+        allowed = set(symbols)
 
     unknown = sorted(str(s) for s in expr.free_symbols - allowed)
     if unknown:
-        raise ExpressionError(f"variable inconnue : {', '.join(unknown)}")
+        # On souligne le premier nom inconnu trouvé tel quel dans la formule.
+        spans = sorted(s for s in (name_span(original, n) for n in unknown) if s)
+        raise ExpressionError(f"variable inconnue : {', '.join(unknown)}",
+                              spans[0] if spans else whole)
 
     # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
     # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).
     try:
-        func = sp.lambdify((X, Y) if is_surface else (X,), expr, modules="numpy")
-        expression = Expression(text=text, expr=expr, is_surface=is_surface, _func=func)
+        func = sp.lambdify(symbols, expr, modules="numpy")
+        expression = Expression(text=text, expr=expr, variables=symbols, _func=func)
         sample = np.linspace(-1.0, 1.0, 3)
-        expression.evaluate(sample, sample if is_surface else None)
+        expression.evaluate(sample, sample, sample)
     except Exception as exc:
-        raise ExpressionError(f"impossible de calculer : {source}") from exc
+        raise ExpressionError(f"impossible de calculer : {original}", whole) from exc
     return expression

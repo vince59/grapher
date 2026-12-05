@@ -30,16 +30,17 @@ from PySide6.QtWidgets import (
 
 from grapher.document import (
     HEADER,
-    PROPERTY,
     TRACE,
     VARDEF,
     Document,
     parse_document,
+    split_top_level,
     strip_comment,
 )
 from grapher.editor import Editor
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
+from grapher.animation import AnimationBar
 from grapher.plot2d import Plot2D
 from grapher.plot3d import Plot3D
 
@@ -48,23 +49,15 @@ MAX_RECENT = 10
 AUTOSAVE_DELAY_MS = 1000
 
 EXAMPLE = """\
-# Une fonction : nom(x) = formule
-# puis ses propriétés (facultatives).
-
+# Définitions : nom(x) = formule (deux variables : surface 3D)
 f(x) = sin(x)
-    couleur: bleu
-    épaisseur: 3
-
 g(x) = x^2 / 4 - 2
-    couleur: orange
-    style: tirets
-
-# Deux variables : surface 3D.
 h(x, y) = sin(x) * cos(y)
-    palette: viridis
 
-# Seules les fonctions citées ici sont dessinées.
-trace(f, g, h)
+# Ce qui est dessiné, et comment (propriétés facultatives entre accolades)
+trace(f {couleur: bleu, épaisseur: 3})
+trace(g {couleur: orange, style: tirets})
+trace(h {palette: viridis})
 """
 
 
@@ -116,10 +109,21 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.hint)
         layout.addWidget(self.errors)
 
+        # Onglet 2D : le graphique et, dessous, la barre d'animation (cachée
+        # tant qu'aucune courbe animée f(x, t) n'est tracée).
         self.plot2d = Plot2D()
+        self.animation = AnimationBar()
+        self.animation.timeChanged.connect(self.plot2d.set_time)
+        self.view2d = QWidget()
+        view2d_layout = QVBoxLayout(self.view2d)
+        view2d_layout.setContentsMargins(0, 0, 0, 0)
+        view2d_layout.setSpacing(0)
+        view2d_layout.addWidget(self.plot2d, stretch=1)
+        view2d_layout.addWidget(self.animation)
+
         self.plot3d = Plot3D()
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.plot2d, "2D")
+        self.tabs.addTab(self.view2d, "2D")
         self.tabs.addTab(self.plot3d, "3D")
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -371,20 +375,15 @@ class MainWindow(QMainWindow):
             self._autosave_timer.start()
 
     def _update_formula(self) -> None:
-        """Affiche la formule calculée de la fonction de la ligne courante.
-
-        Sur une ligne de propriété, c'est la fonction au-dessus ; sur une ligne
-        trace(…), ce sont les fonctions citées (pratique pour voir f', f'').
-        """
-        block = self.editor.textCursor().block()
-        while block.isValid() and PROPERTY.match(strip_comment(block.text())):
-            block = block.previous()
-        line = strip_comment(block.text()) if block.isValid() else ""
-
+        """Affiche la formule calculée de la fonction (ou la valeur de la variable)
+        de la ligne courante ; sur une ligne trace(…), celles des fonctions citées
+        (pratique pour voir f', f'')."""
+        line = strip_comment(self.editor.textCursor().block().text())
         if definition := HEADER.match(line) or VARDEF.match(line):
             words = [definition.group(1)]
         elif trace := TRACE.match(line):
-            words = [w.strip() for w in trace.group(2).split(",")]
+            # « f {couleur: rouge} » -> « f » : on ne garde que le nom de chaque argument.
+            words = [piece.split("{")[0].strip() for piece, _ in split_top_level(trace.group(2))]
         else:
             words = []
         formulas = [f for f in map(self.doc.describe, words) if f]
@@ -402,12 +401,14 @@ class MainWindow(QMainWindow):
         self.hint.setVisible(doc.traced is None and bool(doc.functions))
 
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
-        self.editor.mark_errors([n for n, _ in doc.errors])
+        self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
         self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
 
         curves, surfaces = doc.curves, doc.surfaces
         self.plot2d.set_functions(curves)
         self.plot3d.set_functions(surfaces)
+        self.animation.set_duration(doc.animation_duration)
+        self.plot2d.set_time(self.animation.time if doc.animation_duration else 0.0)
         self.tabs.setTabText(0, f"2D ({len(curves)})")
         self.tabs.setTabText(1, f"3D ({len(surfaces)})")
 
@@ -415,7 +416,7 @@ class MainWindow(QMainWindow):
         if surfaces and not curves:
             self.tabs.setCurrentWidget(self.plot3d)
         elif curves and not surfaces:
-            self.tabs.setCurrentWidget(self.plot2d)
+            self.tabs.setCurrentWidget(self.view2d)
 
 
 def main() -> None:

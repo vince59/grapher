@@ -54,19 +54,21 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("style", "courbes 2D", ", ".join(LINE_STYLES).replace("pointilles", "pointillés"), "plein"),
     ("palette", "surfaces 3D",
      ", ".join(PALETTES) + " (ignorée si une couleur est donnée)", "viridis"),
+    ("durée", "courbes animées (x, t)",
+     "durée d'une boucle : t va de 0 à durée puis recommence (la plus longue l'emporte)", "10"),
+    ("légende", "2D et 3D",
+     'texte ajouté après le nom dans la légende du dessin, entre guillemets "…" ou « … » '
+     "s'il contient des virgules", "aucune"),
 ]
 
 EXAMPLES: list[tuple[str, str]] = [
     ("Trigonométrie", """\
 f(x) = sin(x)
-    couleur: bleu
 g(x) = cos(x)
-    couleur: orange
 h(x) = f(x) + g(x)
-    couleur: vert
-    épaisseur: 4
 
-trace(f, g, h)
+trace(f {couleur: bleu}, g {couleur: orange})
+trace(h {couleur: vert, épaisseur: 4})
 """),
     ("Sinusoïde avec lettres grecques", """\
 # Tapez \\lambda puis espace pour λ, \\phi pour φ, \\pi pour π (ou menu Insertion, Ctrl+G)
@@ -76,9 +78,21 @@ A = 2            # amplitude
 B = 1            # décalage vertical
 
 onde(x) = A * sin(2π * x / λ + φ) + B
-    épaisseur: 3
 
-trace(onde)
+trace(onde {épaisseur: 3})
+"""),
+    ("Onde progressive (animation)", """\
+# t est le temps : p(x, t) est une courbe animée (barre de lecture sous le graphique)
+A = 1            # amplitude
+λ = 2π           # longueur d'onde
+f = 0.5          # fréquence
+φ = 0            # phase
+
+p(x, t) = A * sin(2π * (x / λ - f * t) + φ)
+base(x) = A * sin(2π * x / λ + φ)
+
+trace(base {style: tirets})
+trace(p {épaisseur: 3, durée: 4})     # t va de 0 à 4, puis recommence
 """),
     ("Variables : une onde réglable", """\
 amplitude = 2
@@ -86,66 +100,65 @@ frequence = 3
 phase = pi / 4
 
 onde(x) = amplitude sin(frequence x + phase)
-    épaisseur: 3
 
-trace(onde)
+trace(onde {épaisseur: 3})
+"""),
+    ("Trajet en voiture : une fonction et sa dérivée", """\
+# x = temps écoulé (minutes). Trajet en ville avec un feu rouge à 5 min.
+vmax = 1        # vitesse maximale : 1 km/min = 60 km/h
+cycle = 5       # minutes entre deux arrêts : départ (0), feu rouge (5), arrivée (10)
+
+distance(x) = vmax / 2 * (x - cycle / (2π) * sin(2π * x / cycle))
+tangente(x, t) = distance(t) + distance'(t) * (x - t)
+
+trace(distance {épaisseur: 3, légende: "compteur kilométrique (km)"})
+trace(distance' {couleur: rouge, légende: "compteur de vitesse, sa dérivée (1 = 60 km/h)"})
+trace(tangente {couleur: gris, style: tirets, durée: 10, légende: "si je gardais ma vitesse"})
 """),
     ("Polynôme, dérivée et tangente", """\
 p(x) = x^3 / 4 - 3x
-    épaisseur: 3
-dp(x) = p'(x)                      # dérivée, calculée exactement
-    style: tirets
-t(x) = p(1) + p'(1) (x - 1)        # tangente en x = 1
-    couleur: gris
+tg(x) = p(1) + p'(1) (x - 1)       # tangente en x = 1
 
-trace(p, dp, t)
+# p' : dérivée calculée exactement, tracée directement
+trace(p {épaisseur: 3}, p' {style: tirets}, tg {couleur: gris})
 """),
     ("Dérivées partielles", """\
 s(x, y) = sin(x) * cos(y)
 sx(x, y) = derive(s(x, y), x)      # ∂s/∂x
-    palette: plasma
 
-trace(sx)
+trace(sx {palette: plasma})
 """),
     ("Asymptotes", """\
 f(x) = 1 / x
-    couleur: rouge
 g(x) = tan(x)
-    couleur: violet
-    style: pointillés
 
-trace(f, g)
+trace(f {couleur: rouge}, g {couleur: violet, style: pointillés})
 """),
     ("Fonction intermédiaire", """\
 # a sert à définir b et c, mais n'est pas citée dans trace : elle n'est pas dessinée
 a(x) = exp(-x^2 / 4)
 b(x) = a(x) * cos(4x)
 c(x) = a(x)
-    couleur: gris
-    style: tirets
 
-trace(b, c)
+trace(b, c {couleur: gris, style: tirets})
 """),
     ("Surfaces 3D", """\
 selle(x, y) = (x^2 - y^2) / 5
-    palette: plasma
 
-trace(selle)
+trace(selle {palette: plasma})
 """),
     ("Ondes circulaires", """\
 r(x, y) = sqrt(x^2 + y^2)          # distance au centre, sert seulement au calcul
 onde(x, y) = sin(2 r(x, y)) / (1 + r(x, y))
-    palette: turbo
 
-trace(onde)
+trace(onde {palette: turbo})
 """),
     ("Des courbes vers une surface", """\
 f(x) = sin(x)
 g(x) = cos(x)
 s(x, y) = f(x) * g(y)       # surface construite à partir de f et g
-    couleur: orange
 
-trace(f, s)
+trace(f, s {couleur: orange})
 """),
 ]
 
@@ -248,6 +261,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
+<a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
@@ -257,18 +271,20 @@ def help_html() -> str:
 <p>Un programme <b>définit</b> des variables et des fonctions, puis <b>choisit</b> celles
 à dessiner avec <code>trace(…)</code>. Une variable s'écrit <code>nom = valeur</code>
 (voir <a href="#variables">Variables</a>). Une fonction par ligne, sous la forme
-<code>nom(variables) = formule</code>, suivie si besoin de ses propriétés de rendu
-(une par ligne, indentées). Toute fonction doit avoir un nom.
-Le tracé se met à jour pendant la frappe ; une ligne en erreur est surlignée en rose
-et l'erreur est expliquée sous l'éditeur.</p>
+<code>nom(variables) = formule</code>. Toute fonction doit avoir un nom.
+<b>Les définitions décrivent les mathématiques ; <code>trace</code> décrit ce qu'on
+montre et comment</b> (couleur, épaisseur… entre accolades).
+Le tracé se met à jour pendant la frappe ; une ligne en erreur est surlignée en rose,
+<b>la partie fautive est soulignée d'une vague rouge</b>, et l'erreur est expliquée
+sous l'éditeur.</p>
 {code_html('''f(x) = x^2 - 1          # courbe 2D (onglet 2D)
-    couleur: rouge
 h(x, y) = x * y / 5      # surface 3D (onglet 3D)
 
-trace(f, h)              # sans trace, rien n'est dessiné
+trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 ''')}
 <ul>
-<li>Variables : <b>x</b> pour une courbe, <b>x</b> et <b>y</b> pour une surface.</li>
+<li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
+<b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
 <code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>derive</code>,
 fonctions et constantes ci-dessous).</li>
@@ -353,8 +369,8 @@ Deux écritures :</p>
 <code>f</code>, avec n'importe quel argument, et aussi dans <code>trace</code>.</p>
 {code_html('''f(x) = x^3 / 4 - 3x
 fp(x) = f'(x)
-t(x) = f(1) + f'(1) (x - 1)     # tangente en x = 1
-trace(f, f', f'', t)
+tg(x) = f(1) + f'(1) (x - 1)    # tangente en x = 1
+trace(f, f', f'', tg)
 ''')}
 <p><b><code>derive(formule, variable…)</code></b>, pour dériver n'importe quelle
 formule, faire des dérivées partielles ou d'ordre supérieur :</p>
@@ -375,29 +391,59 @@ celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, aff
 aussi sa formule.</li>
 </ul>
 
+<h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>
+<p>Une fonction de <code>(x, t)</code> est une <b>courbe animée</b> : <code>t</code> est le
+temps. Elle se dessine dans l'onglet 2D, et une barre apparaît sous le graphique :
+lecture / pause, retour à t = 0, curseur pour choisir l'instant, valeur de t et vitesse
+(×0.25 à ×4). À vitesse ×1, une seconde réelle vaut une unité de t.</p>
+{code_html('''λ = 2π
+f = 0.5
+p(x, t) = sin(2π * (x / λ - f * t))   # onde qui avance vers la droite
+trace(p {durée: 4})                   # t va de 0 à 4, puis recommence
+''')}
+<ul>
+<li><code>durée</code> fixe la longueur de la boucle (10 par défaut). Avec plusieurs courbes
+animées, la plus longue durée l'emporte.</li>
+<li>Courbes fixes et animées se mélangent dans un même <code>trace</code>.</li>
+<li><code>t</code> s'utilise partout : variables et fonctions définies plus haut, dérivées
+(<code>derive(p(x, t), t)</code> donne la vitesse de chaque point).
+<code>t</code> ne peut pas recevoir de valeur ni servir de nom.</li>
+<li>En mode aimant (Maj), l'étiquette indique aussi l'instant : <code>p(1.2, t = 0.75) = …</code>.</li>
+</ul>
+
 <h2 id="trace"><a name="trace"></a>Choisir ce qui est dessiné : trace</h2>
 <p><b>Seules les fonctions citées dans <code>trace(…)</code> sont dessinées</b>, et la
 légende suit l'ordre de la liste. Sans <code>trace</code>, rien n'est dessiné (un rappel
-s'affiche sous l'éditeur). Les fonctions non citées servent seulement à en définir d'autres.</p>
+s'affiche sous l'éditeur). Les fonctions non citées servent seulement à en définir d'autres.
+Le rendu de chaque fonction se règle entre accolades, juste après son nom.</p>
 {code_html('''f(x) = sin(x)
 g(x) = cos(x)
 s(x, y) = f(x) * g(y)
-    couleur: orange
 
-trace(f, s)               # g n'est pas tracée
+trace(f {épaisseur: 3}, f' {style: tirets})    # g n'est pas tracée
+trace(s {couleur: orange})
 ''')}
 <ul>
 <li>On cite des noms, sans parenthèses ni variables : <code>trace(f, s)</code>,
-pas <code>trace(f(x))</code>. Les dérivées s'y citent aussi : <code>trace(f, f')</code>
-(style par défaut ; pour choisir couleur ou épaisseur, nommez-la :
-<code>fp(x) = f'(x)</code>).</li>
+pas <code>trace(f(x))</code>. Les dérivées s'y citent aussi, avec leur propre rendu :
+<code>trace(f' {{style: tirets}})</code>.</li>
 <li><code>trace</code> peut être placé n'importe où (en général à la fin) et peut citer des
-fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent.</li>
+fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent : une ligne
+par fonction reste lisible quand les propriétés sont nombreuses.</li>
 </ul>
 
 <h2 id="proprietes"><a name="proprietes"></a>Propriétés de rendu</h2>
-<p>Lignes <code>propriété: valeur</code> placées sous la fonction concernée.
-Majuscules et accents sont facultatifs (<code>epaisseur</code> = <code>Épaisseur</code>).</p>
+<p>Entre accolades après le nom, dans <code>trace</code> :
+<code>trace(f {{couleur: rouge, épaisseur: 2}})</code>. Chaque propriété s'écrit
+<code>clé: valeur</code>, séparées par des virgules ; les décimales s'écrivent avec un point
+(<code>épaisseur: 2.5</code>). Majuscules et accents sont facultatifs
+(<code>epaisseur</code> = <code>Épaisseur</code>).</p>
+<p><b>Légende</b> : un texte libre, ajouté après le nom dans la légende du dessin (2D et 3D)
+pour expliquer ce que représente la courbe. Mettez-le entre guillemets s'il contient
+des virgules :</p>
+{code_html('''v(x) = 3x^2
+trace(v {couleur: rouge, légende: "vitesse, en km/h"})    # affiche : v(x) — vitesse, en km/h
+''')}
 {properties}
 
 <h2 id="commentaires"><a name="commentaires"></a>Commentaires</h2>

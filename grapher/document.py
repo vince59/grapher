@@ -1,20 +1,16 @@
-"""Lecture du texte de l'éditeur : fonctions nommées, propriétés, instruction trace.
+"""Lecture du texte de l'éditeur : variables, fonctions, instruction trace.
 
 Format ::
 
     # commentaire
     lgt = 2          # variable : un nombre, utilisable dans les formules
     f(x) = sin(x) + lgt
-        couleur: rouge
-        épaisseur: 3
-        style: tirets
-
     h(x, y) = sin(x) * cos(y)
-        palette: plasma
 
-    trace(h, f)      # les fonctions dessinées, dans cet ordre
+    # les fonctions dessinées, dans cet ordre, avec leur rendu entre accolades
+    trace(h {palette: plasma}, f {couleur: rouge, épaisseur: 3})
 
-Chaque ligne ``propriété: valeur`` s'applique à la dernière fonction définie.
+Les définitions décrivent les mathématiques ; trace décrit ce qu'on montre et comment.
 Seules les fonctions citées par ``trace`` sont dessinées : sans ``trace``, rien ne l'est.
 """
 
@@ -22,7 +18,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import sympy as sp
 from PySide6.QtGui import QColor
@@ -33,6 +29,7 @@ from grapher.expression import (
     CALL,
     CONSTANTS,
     FUNCTIONS,
+    SIGNATURES,
     SPECIAL_FUNCTIONS,
     VARIABLES,
     Expression,
@@ -46,6 +43,12 @@ from grapher.expression import (
 )
 
 KEYWORDS = {"trace"}
+VARIABLE_ROLES = {
+    "x": "la variable des fonctions",
+    "y": "la deuxième variable des surfaces",
+    "t": "la variable du temps (animations)",
+}
+DEFAULT_DURATION = 10.0   # durée d'une boucle d'animation, en unités de t
 RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
             | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
@@ -101,21 +104,30 @@ class Style:
     width: float = 2.0           # courbes 2D
     line: str = "plein"          # courbes 2D
     palette: str = "viridis"     # surfaces 3D (si pas de couleur)
+    duration: float = DEFAULT_DURATION   # courbes animées : t va de 0 à durée, en boucle
+    legend: str | None = None    # explication ajoutée après le nom dans la légende
 
 
 @dataclass
 class FunctionDef:
     name: str
-    label: str                   # « f(x) », « s(x, y) » : texte de la légende
+    label: str                   # « f(x) », « s(x, y) » : nom affiché dans la légende
     expression: Expression
     line: int                    # numéro de ligne (à partir de 1)
     style: Style = field(default_factory=Style)
+
+    @property
+    def display_label(self) -> str:
+        """Texte de la légende : « f'(x) — compteur de vitesse »."""
+        return f"{self.label} — {self.style.legend}" if self.style.legend else self.label
 
 
 @dataclass
 class Document:
     functions: list[FunctionDef] = field(default_factory=list)
     errors: list[tuple[int, str]] = field(default_factory=list)
+    # Partie fautive de chaque erreur localisée : (ligne, colonne de début, colonne de fin).
+    error_spans: list[tuple[int, int, int]] = field(default_factory=list)
     # Fonctions citées par trace(...) — y compris f', f''… —, None sans trace.
     traced: list[FunctionDef] | None = None
     # Forme symbolique de chaque fonction valide, pour describe().
@@ -161,15 +173,139 @@ class Document:
         """Surfaces 3D à afficher."""
         return [f for f in self.displayed() if f.expression.is_surface]
 
+    @property
+    def animation_duration(self) -> float | None:
+        """Durée de la boucle d'animation (la plus longue des courbes animées
+        affichées), None s'il n'y a rien à animer."""
+        durations = [f.style.duration for f in self.curves if f.expression.is_animated]
+        return max(durations) if durations else None
 
-_SKIP = object()      # propriétés d'une fonction en erreur : ignorées
-_TRACE = object()     # propriétés placées sous un trace(...) : erreur
-_VARIABLE = object()  # propriétés placées sous une variable : erreur
+
+@dataclass
+class TraceItem:
+    """Une fonction citée par trace(...), avec ses propriétés de rendu entre accolades."""
+    line: int
+    name: str                                  # « f », « f' »…
+    span: tuple[int, int]                      # colonnes du nom dans la ligne
+    # (clé, valeur, colonnes de la clé, colonnes de la valeur)
+    props: list[tuple[str, str, tuple[int, int], tuple[int, int]]] = field(default_factory=list)
+
+
+_TRACE_ITEM = re.compile(r"\s*([^\W\d]\w*'*)\s*(?:\{(.*)\})?\s*", re.S)   # f {…}
+_PROP_ITEM = re.compile(r"\s*([^\W\d]\w*)\s*:\s*(.*?)\s*", re.S)         # clé: valeur
+
+
+QUOTES = {'"': '"', "«": "»"}   # textes : "…" ou « … »
+
+
+def split_top_level(text: str) -> list[tuple[str, int]]:
+    """Découpe aux virgules hors accolades, parenthèses et textes entre guillemets :
+    [(morceau, position)]."""
+    pieces, depth, start, closing = [], 0, 0, None
+    for i, char in enumerate(text):
+        if closing:                       # dans un texte : on attend le guillemet fermant
+            if char == closing:
+                closing = None
+        elif char in QUOTES:
+            closing = QUOTES[char]
+        elif char in "{(":
+            depth += 1
+        elif char in "})":
+            depth -= 1
+        elif char == "," and depth == 0:
+            pieces.append((text[start:i], start))
+            start = i + 1
+    pieces.append((text[start:], start))
+    return pieces
+
+
+def unquote(value: str) -> str:
+    """« "compteur, en km" » -> « compteur, en km » ; un texte sans guillemets reste tel quel."""
+    value = value.strip()
+    if len(value) >= 2 and QUOTES.get(value[0]) == value[-1]:
+        return value[1:-1].strip()
+    return value
+
+
+def _parse_trace(trace: re.Match, number: int, doc: Document) -> list[TraceItem]:
+    """Lit « trace(f {couleur: rouge, épaisseur: 2}, g) » ; signale chaque erreur
+    à sa place et garde tout ce qui est lisible."""
+    content, base = trace.group(2), trace.start(2)
+
+    # Guillemets fermés et accolades équilibrées ? (le texte entre guillemets ne compte pas)
+    depth, closing, quote_at = 0, None, 0
+    for i, char in enumerate(content):
+        if closing:
+            if char == closing:
+                closing = None
+        elif char in QUOTES:
+            closing, quote_at = QUOTES[char], i
+        elif char == "{":
+            depth += 1
+            opened = i
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                _report(doc, number, ExpressionError(
+                    "accolade « } » sans « { » correspondante", (base + i, base + i + 1)))
+                return []
+    if closing:
+        _report(doc, number, ExpressionError(
+            f"guillemet {content[quote_at]} jamais fermé (il manque {closing})",
+            (base + quote_at, base + quote_at + 1)))
+        return []
+    if depth > 0:
+        _report(doc, number, ExpressionError(
+            "accolade « { » jamais fermée", (base + opened, base + opened + 1)))
+        return []
+
+    items = []
+    for piece, start in split_top_level(content):
+        if not piece.strip():
+            continue
+        at = base + start
+        match = _TRACE_ITEM.fullmatch(piece)
+        if not match:
+            text = piece.strip()
+            begin = at + len(piece) - len(piece.lstrip())
+            _report(doc, number, ExpressionError(
+                f"trace : « {text} » n'est pas un nom de fonction "
+                "(écrivez trace(f), pas trace(f(x)))", (begin, begin + len(text))))
+            continue
+        item = TraceItem(number, match.group(1), (at + match.start(1), at + match.end(1)))
+        if match.group(2) is not None:
+            inner = at + match.start(2)
+            for prop, pstart in split_top_level(match.group(2)):
+                if not prop.strip():
+                    continue
+                pmatch = _PROP_ITEM.fullmatch(prop)
+                if not pmatch:
+                    text = prop.strip()
+                    begin = inner + pstart + len(prop) - len(prop.lstrip())
+                    if text.isdigit():   # « épaisseur: 3,5 » coupé à la virgule
+                        message = (f"« {text} » : écrivez les décimales avec un point (3.5), "
+                                   "la virgule sépare les propriétés")
+                    else:
+                        message = f"propriété « {text} » : écrivez clé: valeur, ex. épaisseur: 2"
+                    _report(doc, number, ExpressionError(message, (begin, begin + len(text))))
+                    continue
+                key_cols = (inner + pstart + pmatch.start(1), inner + pstart + pmatch.end(1))
+                value_cols = (inner + pstart + pmatch.start(2), inner + pstart + pmatch.end(2))
+                item.props.append((pmatch.group(1), pmatch.group(2), key_cols, value_cols))
+        items.append(item)
+    return items
 
 
 def strip_comment(raw: str) -> str:
     cut = comment_start(raw)
     return (raw if cut is None else raw[:cut]).rstrip()
+
+
+def _content_span(match: re.Match, group: int) -> tuple[int, int]:
+    """Colonnes du groupe ``group`` sans ses espaces de début et de fin."""
+    text = match.group(group)
+    start = match.start(group) + len(text) - len(text.lstrip())
+    return start, start + len(text.strip())
 
 
 def parse_document(text: str) -> Document:
@@ -186,8 +322,8 @@ def parse_document(text: str) -> Document:
     functions: dict[str, sp.Lambda] = {}   # fonctions utilisables par la suite
     constants: dict[str, sp.Expr] = {}     # variables utilisables par la suite
     failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
-    traces: list[tuple[int, str]] = []     # (ligne, argument) de chaque trace(...)
-    current: FunctionDef | object | None = None
+    traces: list[TraceItem] = []           # chaque fonction citée par trace(...)
+    last_function: str | None = None       # pour suggérer où placer une propriété
 
     for number, line in enumerate(lines, start=1):
         if not line.strip():
@@ -196,69 +332,75 @@ def parse_document(text: str) -> Document:
         name = None
         try:
             if prop := PROPERTY.match(line):
-                if current is None:
-                    raise ExpressionError("propriété sans fonction au-dessus")
-                if current is _TRACE:
-                    raise ExpressionError(
-                        "propriété sous trace(…) : placez-la sous la fonction concernée"
-                    )
-                if current is _VARIABLE:
-                    raise ExpressionError(
-                        "propriété sous une variable : les propriétés s'appliquent aux fonctions"
-                    )
-                if current is not _SKIP:
-                    _apply_property(current, prop.group(1), prop.group(2))
-                continue
+                # Ancienne écriture : les propriétés se donnent maintenant dans trace.
+                key, value = prop.group(1), prop.group(2).strip()
+                example = last_function or "f"
+                raise ExpressionError(
+                    f"les propriétés se placent dans trace : "
+                    f"trace({example} {{{key}: {value}}})",
+                    (prop.start(1), len(line)),
+                )
 
             if trace := TRACE.match(line):
-                current = _TRACE
-                args = [a.strip() for a in trace.group(2).split(",")]
-                if args == [""]:
-                    raise ExpressionError("trace : indiquez au moins une fonction, ex. trace(f, g)")
-                traces.extend((number, arg) for arg in args)
+                if not trace.group(2).strip():
+                    raise ExpressionError("trace : indiquez au moins une fonction, ex. trace(f, g)",
+                                          (trace.start(1), len(line)))
+                traces.extend(_parse_trace(trace, number, doc))
                 continue
 
-            current = _SKIP
             definition = HEADER.match(line) or VARDEF.match(line)
             if not definition:
-                raise ExpressionError(_unnamed_hint(line))   # formule sans nom
+                content = len(line) - len(line.lstrip())
+                raise ExpressionError(_unnamed_hint(line), (content, len(line)))   # sans nom
             new_name = definition.group(1)
+            name_cols = definition.span(1)
             if definition.re is VARDEF and new_name in VARIABLES:
                 # « y = 2x + 1 » : une fonction sans nom ; « x = 2 » : x ne prend pas de valeur.
                 source = definition.group(2).strip()
-                if _uses(source, "x") or _uses(source, "y"):
-                    raise ExpressionError(_unnamed_hint(source))
+                if any(_uses(source, v) for v in VARIABLES):
+                    raise ExpressionError(_unnamed_hint(source), name_cols)
                 raise ExpressionError(
-                    f"« {new_name} » est la variable des fonctions, elle ne peut pas recevoir "
-                    f"de valeur : choisissez un autre nom, ex. {new_name}0 = {source}"
+                    f"« {new_name} » est {VARIABLE_ROLES[new_name]}, elle ne peut pas recevoir "
+                    f"de valeur : choisissez un autre nom, ex. {new_name}0 = {source}", name_cols
                 )
             if new_name in RESERVED:
-                raise ExpressionError(_reserved_message(new_name))
+                raise ExpressionError(_reserved_message(new_name), name_cols)
             if new_name in functions or new_name in constants or new_name in failed:
-                raise ExpressionError(f"« {new_name} » est déjà définie")
+                raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
             name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »
 
             if definition.re is VARDEF:
-                current = _VARIABLE
-                source = definition.group(2)
-                _check_names(source, name, number, functions, constants, failed, declared)
-                constants[name] = parse_constant(source, name, functions, constants)
+                source, offset = definition.group(2), definition.start(2)
+                try:
+                    _check_names(source, name, number, functions, constants, failed, declared)
+                    constants[name] = parse_constant(source, name, functions, constants)
+                except ExpressionError as exc:
+                    raise exc.shifted(offset)
                 continue
 
+            last_function = name
             _, params, source = definition.groups()
             variables = tuple(p.strip() for p in params.split(","))
-            if variables not in (("x",), ("x", "y")):
-                raise ExpressionError("variables acceptées : (x) ou (x, y)")
+            if variables not in SIGNATURES:
+                raise ExpressionError(
+                    "variables acceptées : (x) pour une courbe, (x, y) pour une surface, "
+                    "(x, t) pour une courbe animée", _bad_parameter_span(definition)
+                )
 
-            _check_names(source, name, number, functions, constants, failed, declared)
-            expression = parse(source, variables, functions, constants)
+            offset = definition.start(3)
+            try:
+                _check_names(source, name, number, functions, constants, failed, declared)
+                expression = parse(source, variables, functions, constants)
+            except ExpressionError as exc:
+                raise exc.shifted(offset)
             functions[name] = as_function(expression)
 
             label = f"{name}({', '.join(variables)})"
-            current = FunctionDef(name=name, label=label, expression=expression, line=number)
-            doc.functions.append(current)
+            doc.functions.append(
+                FunctionDef(name=name, label=label, expression=expression, line=number)
+            )
         except ExpressionError as exc:
-            doc.errors.append((number, str(exc)))
+            _report(doc, number, exc)
             if name:
                 failed[name] = number
 
@@ -270,32 +412,49 @@ def parse_document(text: str) -> Document:
     return doc
 
 
+def _report(doc: Document, number: int, exc: ExpressionError) -> None:
+    doc.errors.append((number, str(exc)))
+    if exc.span is not None and exc.span[1] > exc.span[0]:
+        doc.error_spans.append((number, *exc.span))
+
+
+def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
+    """Colonnes du premier paramètre refusé de « f(x, t) = … » (ici t)."""
+    offset = header.start(2)
+    expected = (("x",), ("y", "t"))   # 1er paramètre x, 2e y ou t, pas de 3e
+    for index, part in enumerate(re.finditer(r"[^,]+", header.group(2))):
+        param = part.group().strip()
+        if index >= len(expected) or param not in expected[index]:
+            start = offset + part.start() + len(part.group()) - len(part.group().lstrip())
+            return start, start + max(len(param), 1)
+    return _content_span(header, 2)
+
+
 def _unnamed_hint(line: str) -> str:
     """Message pour une ligne qui n'est ni une fonction, ni une propriété, ni trace."""
     formula = line.strip()
     if re.match(r"^[yz]\s*=", formula):
         formula = formula.split("=", 1)[1].strip()
     if "=" in formula or not formula:
-        return "ligne non reconnue : attendu « nom(x) = formule », « propriété: valeur » ou trace(…)"
-    params = "x, y" if _uses(formula, "y") else "x"
+        return "ligne non reconnue : attendu « nom(x) = formule », « nom = valeur » ou trace(…)"
+    params = "x, y" if _uses(formula, "y") else "x, t" if _uses(formula, "t") else "x"
     return f"donnez un nom à la fonction : f({params}) = {formula}"
 
 
-def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
-    """Vérifie les noms cités par trace(...) ; renvoie les fonctions à tracer.
+def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[FunctionDef]:
+    """Vérifie les fonctions citées par trace(...) et leur applique leurs propriétés.
 
-    Une dérivée (« f' ») est construite à la volée, avec le style par défaut.
+    Chaque fonction tracée reçoit son propre style (celui de ses accolades) ; une
+    dérivée (« f' ») est construite à la volée.
     """
     by_name = {f.name: f for f in doc.functions}
     traced: list[FunctionDef] = []
     seen: dict[str, int] = {}
-    for number, arg in traces:
-        match = _TRACE_ARG.fullmatch(arg)
-        name = match.group(1) if match else None
-        error = None
-        if not match:
-            error = f"« {arg} » n'est pas un nom de fonction (écrivez trace(f), pas trace(f(x)))"
-        elif arg in seen:
+    for item in traces:
+        arg, number = item.name, item.line
+        name = _TRACE_ARG.fullmatch(arg).group(1)
+        func, error = None, None
+        if arg in seen:
             error = f"« {arg} » est déjà cité (ligne {seen[arg]})"
         elif name in failed:
             error = f"« {name} » est en erreur (ligne {failed[name]})"
@@ -304,19 +463,25 @@ def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
         elif name not in by_name:
             error = f"« {name} » n'est pas définie"
         elif arg == name:
-            traced.append(by_name[name])
+            func = replace(by_name[name], style=Style())
         else:
             try:
                 expression = parse(f"{arg}(x)", ("x",), doc.lambdas)
             except ExpressionError as exc:
                 error = str(exc)
             else:
-                traced.append(FunctionDef(name=arg, label=f"{arg}(x)",
-                                          expression=expression, line=number))
+                func = FunctionDef(name=arg, label=f"{arg}(x)", expression=expression, line=number)
         if error:
-            doc.errors.append((number, f"trace : {error}"))
-        else:
-            seen[arg] = number
+            _report(doc, number, ExpressionError(f"trace : {error}", item.span))
+            continue
+
+        seen[arg] = number
+        for key, value, key_cols, value_cols in item.props:
+            try:
+                _apply_property(func, key, value, key_cols, value_cols)
+            except ExpressionError as exc:
+                _report(doc, number, exc)   # propriété ignorée, la fonction reste tracée
+        traced.append(func)
     return traced
 
 
@@ -331,7 +496,7 @@ def _reserved_message(name: str) -> str:
     elif name in KEYWORDS or name in SPECIAL_FUNCTIONS:
         kind = "un mot du langage"
     elif name in VARIABLES:
-        kind = "la variable des fonctions"
+        kind = VARIABLE_ROLES[name]
     else:
         kind = "une fonction prédéfinie"
     return f"« {name} » est {kind} (nom réservé) : choisissez un autre nom"
@@ -347,26 +512,39 @@ def _check_names(source, name, number, functions, constants, failed, declared) -
     dans une formule : auto-référence, nom en erreur, nom défini plus bas,
     variable écrite comme une fonction."""
     # « a(x) » avec a = 2 serait lu comme 2 × x : on refuse l'ambiguïté.
-    for called in dict.fromkeys(m.group(1) for m in CALL.finditer(source)):
+    for match in CALL.finditer(source):
+        called = match.group(1)
         if called in constants:
             raise ExpressionError(
                 f"« {called} » est une variable, pas une fonction : "
-                f"pour multiplier, écrivez {called} x ou {called}*(…)"
+                f"pour multiplier, écrivez {called} x ou {called}*(…)", match.span(1)
             )
-    for used in dict.fromkeys(m.group(1) for m in _NAME_USE.finditer(source)):
+    for match in _NAME_USE.finditer(source):
+        used, span = match.group(1), match.span(1)
         if used == name:
-            raise ExpressionError(f"« {name} » ne peut pas s'utiliser elle-même")
+            raise ExpressionError(f"« {name} » ne peut pas s'utiliser elle-même", span)
         if used in failed:
-            raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})")
+            raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})", span)
         if used not in functions and used not in constants and declared.get(used, 0) > number:
             raise ExpressionError(
                 f"« {used} » est définie plus bas (ligne {declared[used]}) : "
-                "définissez-la avant de l'utiliser"
+                "définissez-la avant de l'utiliser", span
             )
 
 
-def _apply_property(func: FunctionDef, key: str, value: str) -> None:
-    key, value = normalize(key), value.strip()
+def _apply_property(func: FunctionDef, key: str, value: str,
+                    key_span: tuple[int, int], value_span: tuple[int, int]) -> None:
+    """Applique « clé: valeur » ; une erreur souligne la clé ou la valeur fautive."""
+    try:
+        _set_property(func, normalize(key), value.strip())
+    except ExpressionError as exc:
+        # Propriété inconnue, ou qui ne s'applique pas à ce type : la clé est en cause.
+        wrong_key = exc.span == "key" or not value.strip()
+        exc.span = key_span if wrong_key else value_span
+        raise
+
+
+def _set_property(func: FunctionDef, key: str, value: str) -> None:
     surface = func.expression.is_surface
 
     if key in ("couleur", "color"):
@@ -376,7 +554,7 @@ def _apply_property(func: FunctionDef, key: str, value: str) -> None:
         func.style.color = color
     elif key in ("epaisseur", "width"):
         if surface:
-            raise ExpressionError("« épaisseur » ne s'applique qu'aux courbes 2D")
+            raise ExpressionError("« épaisseur » ne s'applique qu'aux courbes 2D", "key")
         try:
             width = float(value.replace(",", "."))
         except ValueError:
@@ -386,21 +564,42 @@ def _apply_property(func: FunctionDef, key: str, value: str) -> None:
         func.style.width = width
     elif key == "style":
         if surface:
-            raise ExpressionError("« style » ne s'applique qu'aux courbes 2D")
+            raise ExpressionError("« style » ne s'applique qu'aux courbes 2D", "key")
         if normalize(value) not in LINE_STYLES:
             raise ExpressionError("style : plein, tirets ou pointillés")
         func.style.line = normalize(value)
     elif key == "palette":
         if not surface:
-            raise ExpressionError("« palette » ne s'applique qu'aux surfaces 3D")
+            raise ExpressionError("« palette » ne s'applique qu'aux surfaces 3D", "key")
         if normalize(value) not in PALETTES:
             raise ExpressionError(f"palette : {', '.join(PALETTES)}")
         func.style.palette = normalize(value)
+    elif key in ("duree", "duration"):
+        if not func.expression.is_animated:
+            raise ExpressionError(
+                "« durée » ne s'applique qu'aux courbes animées, définies avec (x, t)", "key"
+            )
+        try:
+            duration = float(value.replace(",", "."))
+        except ValueError:
+            duration = 0
+        if not 0 < duration <= 3600:
+            raise ExpressionError("durée : un nombre entre 0 et 3600 (unités de t)")
+        func.style.duration = duration
+    elif key in ("legende", "legend"):
+        text = unquote(value)
+        if not text:
+            raise ExpressionError('légende vide : écrivez par ex. légende: "compteur de vitesse"')
+        if value.strip()[:1] in QUOTES and unquote(value) == value.strip():
+            raise ExpressionError("légende : guillemet fermant manquant")
+        func.style.legend = text
     elif key == "visible":
         raise ExpressionError(
-            "« visible » n'existe plus : seules les fonctions citées dans trace(…) sont dessinées"
+            "« visible » n'existe plus : seules les fonctions citées dans trace(…) sont dessinées",
+            "key",
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette)"
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende)",
+            "key",
         )
