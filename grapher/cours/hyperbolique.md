@@ -3,7 +3,7 @@ titre: Les fonctions hyperboliques
 theme: Fonctions
 mots: sinh, cosh, tanh
 resume: des cousines de l'exponentielle : la forme d'un câble suspendu (cosh), une vitesse qui plafonne (tanh)
-voir: exponentielle, trigonometrie, derivee
+voir: exponentielle, trigonometrie, derivee, complexes
 ordre: 6
 ---
 
@@ -84,6 +84,40 @@ th(x) = tanh(x)
 trace(ch {couleur: rouge, légende: "cosh : un U, jamais sous 1"})
 trace(sh {couleur: bleu, légende: "sinh : monte de -∞ à +∞"})
 trace(th {couleur: vert, légende: "tanh : un S, entre -1 et 1"})
+```
+
+## Le lien caché : cos et cosh sont la même fonction
+
+La ressemblance des formules n'est pas un hasard. Avec les nombres complexes (le nombre `i` tel
+que i² = -1), le sinus et le sinus hyperbolique deviennent **la même fonction, vue sous deux
+angles** :
+
+`cos(i x) = cosh(x)` et `sin(i x) = i sinh(x)`
+
+D'où vient le second ? Le sinus s'écrit avec des exponentielles (formule d'Euler) :
+
+`sin(z) = (exp(i z) - exp(-i z)) / (2i)`
+
+On remplace z par i x. Comme i × i = -1, on a i z = -x et -i z = x :
+
+`sin(i x) = (exp(-x) - exp(x)) / (2i)`
+
+Diviser par i, c'est multiplier par -i (car 1/i = -i), ce qui retourne la soustraction :
+
+`sin(i x) = i (exp(x) - exp(-x)) / 2 = i sinh(x)`
+
+Le même calcul donne `cos(i x) = (exp(-x) + exp(x)) / 2 = cosh(x)`. C'est pour cela que
+cos² + sin² = 1 devient cosh² − sinh² = 1 : en remplaçant sin par i sinh, le carré fait
+apparaître i² = -1, et le **+ devient un −**.
+
+Grapher fait ces simplifications tout seul : écrivez `f(x) = sin(i x) * i`, il affiche
+`f(x) = -sinh(x)` (i sinh(x) × i = i² sinh(x) = -sinh(x)).
+
+```grapher
+affiche("cos(i) = ", format(cos(i) {décimales: 5}), "   cosh(1) = ", format(cosh(1) {décimales: 5}))
+affiche("sin(2i) = ", format(sin(2i) {décimales: 5}), "   i sinh(2) = ", format(i sinh(2) {décimales: 5}))
+f(x) = sin(i x) * i            # survolez f : -sinh(x)
+trace(f {couleur: bleu, légende: "sin(i x) × i = -sinh(x)"})
 ```
 
 ## À retenir

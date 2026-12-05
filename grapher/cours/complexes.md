@@ -3,7 +3,7 @@ titre: Les nombres complexes
 theme: Nombres complexes
 mots: i, re, im, arg, conj
 resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
-voir: cercle-trigonometrique, courbes-parametrees, exponentielle, matrice
+voir: cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
 ordre: 16
 ---
 
@@ -94,6 +94,35 @@ tourne sur un cercle) s'écrivent en ajoutant deux rotations :
 epi(t) = 2 exp(i t) + 0.5 exp(-5 i t)
 trace(epi {mobile: oui, couleur: violet, légende: "un cercle qui tourne sur un cercle"})
 ```
+
+## Trigonométrie et fonctions hyperboliques : une seule famille
+
+De la formule d'Euler, on tire le sinus et le cosinus avec des exponentielles :
+
+`cos(z) = (exp(i z) + exp(-i z)) / 2` et `sin(z) = (exp(i z) - exp(-i z)) / (2i)`
+
+Que se passe-t-il si on prend un angle imaginaire, z = i x ? Comme i × i = -1, on a i z = -x :
+
+`cos(i x) = (exp(-x) + exp(x)) / 2 = cosh(x)`
+
+`sin(i x) = (exp(-x) - exp(x)) / (2i) = i (exp(x) - exp(-x)) / 2 = i sinh(x)`
+
+(diviser par i, c'est multiplier par -i, car 1/i = -i). Sur l'axe imaginaire, **le cosinus devient
+le cosinus hyperbolique, et le sinus devient i fois le sinus hyperbolique** : les fonctions qui
+oscillent (cos, sin) et celles qui grandissent sans fin (cosh, sinh) sont la même famille.
+
+C'est pourquoi grapher affiche `f(x) = sin(i x) * i` sous la forme `f(x) = -sinh(x)` :
+`sin(i x) × i = i sinh(x) × i = i² sinh(x) = -sinh(x)`. Les deux i se multiplient en -1, le
+résultat est réel, et la courbe se dessine.
+
+```grapher
+affiche("cos(i) = ", format(cos(i) {décimales: 5}), "   cosh(1) = ", format(cosh(1) {décimales: 5}))
+affiche("sin(2i) = ", format(sin(2i) {décimales: 5}), "   i sinh(2) = ", format(i sinh(2) {décimales: 5}))
+f(x) = sin(i x) * i            # survolez f : -sinh(x)
+trace(f {couleur: bleu, légende: "sin(i x) × i = -sinh(x)"})
+```
+
+Voir la fiche « Les fonctions hyperboliques ».
 
 ## Dans la vie de tous les jours
 
