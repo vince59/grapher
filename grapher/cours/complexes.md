@@ -1,0 +1,135 @@
+---
+titre: Les nombres complexes
+theme: Nombres complexes
+mots: i, re, im, arg, conj
+resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
+voir: cercle-trigonometrique, courbes-parametrees, exponentielle, matrice
+ordre: 16
+---
+
+# Les nombres complexes
+
+## L'idée en une phrase
+
+Un nombre complexe est **un point du plan** : `3 + 4i` est le point (3, 4). On sait déjà
+additionner des points (c'est mettre des flèches bout à bout) ; les complexes permettent aussi de
+les **multiplier**, et multiplier, c'est **tourner et agrandir**.
+
+## D'où vient i ?
+
+Aucun nombre ordinaire n'a un carré négatif : 2² = 4, (-2)² = 4. L'équation x² = -1 n'a donc pas
+de solution… sauf si on en invente une. On appelle **i** un nombre tel que **i² = -1**, et on
+calcule avec lui comme avec une lettre, en remplaçant i² par -1 dès qu'il apparaît :
+
+`(3 + 4i)(1 - 2i) = 3 - 6i + 4i - 8i² = 3 - 2i + 8 = 11 - 2i`
+
+```grapher
+affiche("i² = ", i^2)
+affiche("(3 + 4i)(1 - 2i) = ", (3 + 4i) * (1 - 2i))
+affiche("sqrt(-4) = ", sqrt(-4), "   car (2i)² = 4 i² = -4")
+```
+
+Au XVIᵉ siècle, des mathématiciens italiens les ont utilisés comme une astuce de calcul pour
+résoudre des équations, sans y croire vraiment : d'où le nom malheureux d'« imaginaires ».
+
+## Un nombre complexe, c'est un point
+
+Dans `z = a + bi`, **a** est la partie réelle (`re(z)`) et **b** la partie imaginaire (`im(z)`).
+On place z au point (a, b) : l'axe horizontal porte les nombres ordinaires (les réels), l'axe
+vertical les multiples de i. C'est le **plan complexe**.
+
+Deux nombres décrivent aussi la flèche de l'origine jusqu'au point :
+
+- son **module** `abs(z)` : sa longueur, par Pythagore, sqrt(a² + b²) ;
+- son **argument** `arg(z)` : son angle avec l'axe horizontal, en radians.
+
+```grapher
+z = 3 + 4i
+affiche("re = ", re(z), " ; im = ", im(z))
+affiche("module : ", abs(z), "   (sqrt(3² + 4²))")
+affiche("argument : ", format(arg(z) {décimales: 3}), " rad")
+affiche("conjugué : ", conj(z), "   (le reflet dans l'axe horizontal)")
+trace(z {couleur: bleu, légende: "3 + 4i"})
+```
+
+## Multiplier par i : un quart de tour
+
+Prenez un nombre z et multipliez-le par i : la flèche **tourne d'un quart de tour**, sans changer
+de longueur. Encore une fois par i : demi-tour, c'est -z. C'est exactement pour ça que
+**i² = -1** : deux quarts de tour font un demi-tour, et un demi-tour retourne 1 en -1.
+
+```grapher
+z = 2 + i
+trace(z {couleur: bleu, légende: "z"})
+trace(z1 {couleur: rouge, légende: "i z : un quart de tour"})
+trace(z2 {couleur: vert, légende: "i² z = -z : un demi-tour"})
+z1 = i z
+z2 = i^2 z
+affiche("z = ", z, " ; i z = ", z1, " ; i² z = ", z2)
+```
+
+Plus généralement, **multiplier deux complexes, c'est multiplier leurs longueurs et ajouter
+leurs angles**. Multiplier par `1 + i` (longueur sqrt(2), angle 45°) agrandit de 1,41 et tourne
+d'un huitième de tour.
+
+## Le cercle et la formule d'Euler
+
+`exp(i t)` est le point du cercle trigonométrique à l'angle t : **exp(i t) = cos(t) + i sin(t)**.
+Une fonction de t qui rend un complexe se trace comme une courbe : le point (re, im). Le point
+tourne sur le cercle, et pour t = π (un demi-tour), il arrive en -1 :
+
+`exp(i π) = -1`, la célèbre **formule d'Euler**, qui relie e, i, π et -1.
+
+```grapher
+u(t) = exp(i t)
+trace(u {ombres: oui, vitesse: oui, couleur: bleu, légende: "exp(i t)"})
+affiche("exp(i π) = ", exp(i π))
+affiche("exp(i π/2) = ", exp(i π / 2), "   (un quart de tour : i)")
+```
+
+Avec ça, faire tourner un objet devient une multiplication. Les **épicycles** (un cercle qui
+tourne sur un cercle) s'écrivent en ajoutant deux rotations :
+
+```grapher
+epi(t) = 2 exp(i t) + 0.5 exp(-5 i t)
+trace(epi {mobile: oui, couleur: violet, légende: "un cercle qui tourne sur un cercle"})
+```
+
+## Dans la vie de tous les jours
+
+### Le courant alternatif
+
+Le courant de la prise oscille 50 fois par seconde. Les électriciens le représentent par une
+flèche qui tourne, un complexe `exp(i ω t)` : son ombre sur l'axe horizontal est la tension réelle.
+Une bobine ou un condensateur **décale** le courant par rapport à la tension, c'est-à-dire fait
+tourner la flèche : le calcul devient une simple multiplication de complexes (l'**impédance**).
+Les électriciens écrivent `j` au lieu de `i`, pour ne pas confondre avec l'intensité.
+
+### Les jeux vidéo et les images
+
+Faire tourner un personnage, un dessin, une photo : multiplier chaque point par `exp(i θ)`. Les
+programmes de traitement du son et de l'image (compression MP3, JPEG) décomposent les signaux en
+flèches qui tournent, grâce aux complexes.
+
+## À retenir
+
+- `i² = -1` ; un complexe s'écrit `a + bi`, c'est le point (a, b).
+- `abs(z)` est sa longueur (module), `arg(z)` son angle (argument), `conj(z)` son reflet.
+- Multiplier par i : un quart de tour. Multiplier deux complexes : longueurs multipliées, angles
+  ajoutés.
+- `exp(i t) = cos(t) + i sin(t)`, le point du cercle à l'angle t ; `exp(i π) = -1`.
+- `trace(z)` dessine un complexe en flèche ; `z(t) = …` dessine une courbe.
+
+## Le piège classique
+
+**Croire que « imaginaire » veut dire « qui n'existe pas ».** Les complexes sont aussi réels que
+les nombres négatifs, qu'on a longtemps trouvés absurdes eux aussi (« comment avoir moins que
+rien ? »). Ce sont des points du plan, avec des règles de calcul précises, et ils servent tous
+les jours dans l'électricité, la radio, la mécanique quantique.
+
+Autre piège : **sqrt(a) sqrt(b) = sqrt(ab) n'est plus vrai** avec des nombres négatifs.
+
+```grapher
+affiche("sqrt(-1) sqrt(-1) = ", sqrt(-1) * sqrt(-1))
+affiche("sqrt((-1)(-1)) = ", sqrt((-1) * (-1)))
+```

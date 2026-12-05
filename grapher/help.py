@@ -32,9 +32,14 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "log": ("logarithme népérien (base e)", "log(x)"),
     "ln": ("logarithme népérien, comme log", "ln(x)"),
     "sqrt": ("racine carrée", "sqrt(x^2 + y^2)"),
-    "abs": ("valeur absolue", "abs(x)"),
+    "abs": ("valeur absolue ; pour un complexe, son module (sa longueur)", "abs(x)"),
     "floor": ("partie entière (arrondi vers le bas)", "floor(x)"),
     "ceil": ("arrondi vers le haut", "ceil(x)"),
+    "re": ("partie réelle d'un complexe : re(3 + 4i) = 3", "re(3 + 4i) x"),
+    "im": ("partie imaginaire d'un complexe : im(3 + 4i) = 4", "im(3 + 4i) x"),
+    "arg": ("argument d'un complexe : son angle en radians, entre -π et π", "arg(1 + i) x"),
+    "conj": ("conjugué : conj(3 + 4i) = 3 - 4i (le symétrique par rapport à l'axe réel)",
+             "re(conj(2 + i)) x"),
     "det": ("déterminant d'une matrice carrée", "det([1, 2; 3, 4])"),
     "inv": ("inverse d'une matrice carrée (comme A^-1)", "inv([2, 0; 0, 4])"),
     "transpose": ("transposée : les lignes deviennent les colonnes", "transpose([1, 2, 3])"),
@@ -294,7 +299,7 @@ def help_html() -> str:
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#primitives">Primitives et intégrales</a> ·
-<a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#matrices">Matrices</a> ·
+<a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
@@ -337,7 +342,9 @@ Attention : <code>-x^2</code> vaut <code>-(x^2)</code>.</p>
 {functions}
 
 <h2 id="constantes"><a name="constantes"></a>Constantes</h2>
-{_table(["Nom", "Valeur"], [[_code("pi"), "π ≈ 3,14159"], [_code("e"), "e ≈ 2,71828"]])}
+{_table(["Nom", "Valeur"], [[_code("pi"), "π ≈ 3,14159"], [_code("e"), "e ≈ 2,71828"],
+                            [_code("i"), "le nombre complexe tel que i² = -1 (voir "
+                             '<a href="#complexes">Nombres complexes</a>)']])}
 <p>Les nombres s'écrivent avec un point : <code>3.14</code>, <code>0.5</code>,
 <code>1e-3</code> (= 0,001).</p>
 
@@ -518,6 +525,38 @@ aires, trois pour les volumes) et écrit la valeur dans chaque unité. Le tablea
 s'affiche dans le panneau Résultats ; au bout de la ligne, seulement les égalités.</li>
 <li>Pour comprendre : menu <b>Comprendre › Les conversions d'unités</b>.</li>
 </ul>
+
+<h2 id="complexes"><a name="complexes"></a>Nombres complexes</h2>
+<p><code>i</code> est le nombre tel que <b>i² = -1</b>. Un complexe s'écrit
+<code>a + bi</code> : <code>3 + 4i</code>, <code>-2i</code>, <code>exp(i π/4)</code>. Les
+calculs sont exacts, et <code>sqrt(-4)</code> donne <code>2i</code>.</p>
+{code_html('''z = 3 + 4i
+w = 1 - 2i
+affiche(z * w)                        # ⟶ 11 - 2i
+affiche(abs(z), " ", arg(z))          # module 5, argument (l'angle) ≈ 0.927 rad
+affiche(re(z), " ", im(z), " ", conj(z))   # ⟶ 3 4 3 - 4i
+affiche(exp(i π))                     # ⟶ -1 (formule d'Euler)
+affiche(format(exp(i π/4) {décimales: 2}))   # ⟶ 0,71 + 0,71i
+''')}
+<p><b>Le plan complexe</b> : <code>a + bi</code> est le point (a, b).</p>
+<ul>
+<li><code>trace(z)</code> dessine le nombre <code>z</code> en <b>flèche</b> depuis l'origine
+(<code>couleur</code>, <code>épaisseur</code>, <code>style</code>, <code>légende</code>). Un
+vecteur <code>[a; b]</code> se trace de la même façon.</li>
+<li>Une fonction de t qui rend un complexe est une <b>courbe</b> : le point
+(re z(t), im z(t)). Elle a les propriétés des courbes paramétrées (<code>début</code>,
+<code>fin</code>, <code>mobile</code>, <code>ombres</code>, <code>vitesse</code>) :
+<code>z(t) = exp(i t)</code> est le cercle trigonométrique.</li>
+<li>Les courbes <code>y = f(x)</code> restent réelles : <code>sqrt(x)</code> ne se dessine
+pas pour x &lt; 0.</li>
+</ul>
+{code_html('''z = 2 + i
+trace(z {couleur: bleu}, w {couleur: rouge})
+w = i z                               # multiplier par i : un quart de tour
+tour(t) = z exp(i t)                  # z qui tourne
+trace(tour {mobile: oui, couleur: gris, style: tirets})
+''')}
+<p>Pour comprendre : menu <b>Comprendre › Les nombres complexes</b>.</p>
 
 <h2 id="matrices"><a name="matrices"></a>Matrices et vecteurs</h2>
 <p>Une matrice s'écrit entre crochets : <b>la virgule sépare les colonnes, le point-virgule

@@ -113,9 +113,11 @@ def test_erreurs(line, message, mark):
     assert marks[2] == mark
 
 
-def test_variable_matrice_valeur_reelle():
-    with pytest.raises(ExpressionError, match="pas de valeur réelle"):
-        parse_constant("[sqrt(-1), 1]", "A")
+def test_variable_matrice_sans_valeur():
+    with pytest.raises(ExpressionError, match="pas de valeur"):
+        parse_constant("[log(0), 1]", "A")
+    # un complexe est une valeur : sqrt(-1) = i
+    assert parse_constant("[sqrt(-1), 1]", "A")[0] == parse_constant("i", "j")
 
 
 def test_info_bulle():

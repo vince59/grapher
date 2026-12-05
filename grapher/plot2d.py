@@ -30,6 +30,23 @@ def format_coord(value: float, pixel: float) -> str:
     return "0" if text.lstrip("-").strip("0.") == "" else text
 
 
+def arrow_points(x0: float, y0: float, x1: float, y1: float,
+                 head: float) -> tuple[list[float], list[float]]:
+    """Une flèche de (x0, y0) à (x1, y1) : le trait, puis les deux branches de la
+    pointe (longueur ``head``), séparés par NaN (connect="finite")."""
+    length = math.hypot(x1 - x0, y1 - y0)
+    if length == 0:
+        return [x0], [y0]
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    branches = []
+    for angle in (math.radians(25), -math.radians(25)):
+        cos, sin = math.cos(angle), math.sin(angle)
+        bx, by = ux * cos - uy * sin, ux * sin + uy * cos
+        branches.append((x1 - head * bx, y1 - head * by))
+    (ax, ay), (bx, by) = branches
+    return [x0, x1, np.nan, ax, x1, bx], [y0, y1, np.nan, ay, y1, by]
+
+
 def nearest_point(
     curves: list[tuple[np.ndarray, np.ndarray]], x: float, y: float, px: float, py: float
 ) -> tuple[int, float, float] | None:
@@ -143,6 +160,12 @@ class Plot2D(pg.PlotWidget):
 
     def _add_parametric(self, func: FunctionDef, item: pg.PlotDataItem, color: str) -> None:
         """La courbe entière (t de début à fin), puis son point mobile et ses ombres."""
+        if func.style.vector:   # trace(z) : une flèche de l'origine au point z
+            xs, ys = func.expression.evaluate_xy(np.array([1.0]))
+            x, y = float(xs[0]), float(ys[0])
+            if np.isfinite(x) and np.isfinite(y):
+                item.setData(*arrow_points(0.0, 0.0, x, y, 0.15 * math.hypot(x, y)))
+            return
         t = np.linspace(func.style.start, func.style.end, SAMPLES)
         item.setData(*func.expression.evaluate_xy(t))
         if not func.style.mobile:
@@ -201,17 +224,9 @@ class Plot2D(pg.PlotWidget):
         if not (np.isfinite(x) and np.isfinite(y) and math.isfinite(length)) or length == 0:
             arrow.setData([], [])   # point à l'arrêt (ou non défini) : pas de flèche
             return
-        tip_x, tip_y = x + vx, y + vy
         (xmin, xmax), _ = self.getViewBox().viewRange()
         head = min(0.3 * length, 0.035 * (xmax - xmin))
-        ux, uy = vx / length, vy / length
-        branches = []
-        for angle in (math.radians(25), -math.radians(25)):   # pointe : deux branches
-            cos, sin = math.cos(angle), math.sin(angle)
-            bx, by = ux * cos - uy * sin, ux * sin + uy * cos
-            branches.append((tip_x - head * bx, tip_y - head * by))
-        (ax, ay), (bx, by) = branches
-        arrow.setData([x, tip_x, np.nan, ax, tip_x, bx], [y, tip_y, np.nan, ay, tip_y, by])
+        arrow.setData(*arrow_points(x, y, x + vx, y + vy, head))
 
     def _frame_parametric(self) -> None:
         """Repère orthonormé (un cercle reste rond) dès qu'une courbe paramétrée est

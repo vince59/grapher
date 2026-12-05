@@ -51,7 +51,7 @@ VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y, "t": T}
 # Paramètres acceptés pour une fonction : courbe, surface, courbe animée.
 SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"), ("t",))
 
-CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E}
+CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E, "i": sp.I}
 
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
@@ -60,6 +60,8 @@ FUNCTIONS: dict[str, object] = {
     "exp": sp.exp, "log": sp.log, "ln": sp.log,
     "sqrt": sp.sqrt, "abs": sp.Abs,
     "floor": sp.floor, "ceil": sp.ceiling,
+    # Nombres complexes : partie réelle, imaginaire, argument (l'angle), conjugué.
+    "re": sp.re, "im": sp.im, "arg": sp.arg, "conj": sp.conjugate,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -302,6 +304,7 @@ def format_formula(expr: sp.Expr) -> str:
     text = sp.sstr(expr, full_prec=False)
     text = text.replace("**", "^")
     text = re.sub(r"\bE\b", "e", text)
+    text = re.sub(r"(?<!\w)I(?!\w)", "i", text)   # le i des nombres complexes
     text = re.sub(r"\bAbs\(", "abs(", text)
     text = re.sub(r"\bceiling\(", "ceil(", text)
     # 3*x -> 3x, 2*pi -> 2pi, 2*sin(x) -> 2 sin(x) : multiplication implicite après
@@ -340,15 +343,23 @@ def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict)
 
 @lru_cache(maxsize=256)
 def _velocity_function(expr: sp.Expr) -> Callable:
-    """c(t) = [x, y] -> fonction NumPy de c'(t) = [x', y'] (chaque coordonnée dérivée)."""
-    return sp.lambdify(T, [_clean(sp.diff(e, T)) for e in expr], modules="numpy")
+    """c(t) = [x, y] -> fonction NumPy de c'(t) = [x', y'] (chaque coordonnée dérivée) ;
+    z(t) complexe -> z'(t), complexe lui aussi."""
+    if is_matrix(expr):
+        return sp.lambdify(T, [_clean(sp.diff(e, T)) for e in expr], modules="numpy")
+    return sp.lambdify(T, _clean(sp.diff(expr, T)), modules="numpy")
 
 
 def _evaluate_pair(func: Callable, t) -> tuple[np.ndarray, np.ndarray]:
+    """(x, y) d'une courbe paramétrée : [x(t), y(t)], ou z(t) complexe -> (Re z, Im z)."""
     t = np.asarray(t, dtype=float)
     with np.errstate(all="ignore"):
         coords = []
-        for values in func(t):
+        values = func(t)
+        if not isinstance(values, (list, tuple)):   # un nombre complexe par instant
+            z = np.asarray(values, dtype=complex)
+            values = [z.real, z.imag]
+        for values in values:
             out = np.asarray(values)
             if np.iscomplexobj(out):
                 out = np.where(np.abs(out.imag) < 1e-12, out.real, np.nan)
@@ -376,8 +387,13 @@ class Expression:
 
     @property
     def is_parametric(self) -> bool:
-        """Courbe paramétrée : c(t) = [cos(t), sin(t)], un point (x, y) pour chaque t."""
-        return self.variables == (T,) and is_matrix(self.expr)
+        """Courbe paramétrée : c(t) = [cos(t), sin(t)], un point (x, y) pour chaque t ;
+        ou z(t) = exp(i t), un nombre complexe : le point (Re z, Im z)."""
+        return self.variables == (T,)
+
+    @property
+    def is_complex_curve(self) -> bool:
+        return self.variables == (T,) and not is_matrix(self.expr)
 
     @property
     def is_animated(self) -> bool:
@@ -444,22 +460,78 @@ def parse_constant(
             f"écrivez {name}({params}) = {source}",
             name_span(text, depends[0]),
         )
-    if not has_real_value(expr):
-        raise ExpressionError(f"« {name} » n'a pas de valeur réelle : {source}",
+    if not has_value(expr):
+        raise ExpressionError(f"« {name} » n'a pas de valeur (infinie ou non définie) : {source}",
                               (lead, lead + len(source)))
     return expr
 
 
-def has_real_value(expr: sp.Expr) -> bool:
-    """Nombre (ou matrice de nombres) réel et fini."""
+def has_value(expr: sp.Expr) -> bool:
+    """Nombre (ou matrice de nombres) fini, réel ou complexe."""
     for element in (expr if is_matrix(expr) else [expr]):
         try:
             value = complex(sp.N(element))
         except (TypeError, ValueError):
             return False
-        if not np.isfinite(value) or abs(value.imag) > 1e-12:
+        if not np.isfinite(value):
             return False
     return True
+
+
+def complex_parts(value) -> tuple[sp.Expr, sp.Expr] | None:
+    """(partie réelle, partie imaginaire), exactes, d'un nombre complexe non réel ;
+    None pour un nombre réel (ou ce qui n'est pas un nombre)."""
+    if not isinstance(value, sp.Expr) or is_matrix(value) or not value.is_number:
+        return None
+    if value.is_real:
+        return None
+    try:
+        approx = complex(sp.N(value))
+    except (TypeError, ValueError):
+        return None
+    if abs(approx.imag) <= 1e-12 * max(1.0, abs(approx.real)):
+        return None
+    real, imag = sp.expand_complex(value).as_real_imag()
+    return sp.simplify(real), sp.simplify(imag)
+
+
+def complex_text(real: sp.Expr, imag: sp.Expr, part: Callable[[sp.Expr], str]) -> str:
+    """« 3 + 4i », « -2i », « sqrt(2)/2 + sqrt(2)/2 i » : ``part`` écrit chaque partie."""
+    negative = bool(imag.is_negative) or (imag.is_negative is None and float(sp.N(imag)) < 0)
+    size = -imag if negative else imag
+    text = part(size)
+    if text == "1":
+        imaginary = "i"
+    elif re.fullmatch(r"[\d.,\s\u202f'’_]+", text):   # un nombre écrit en chiffres : 4i
+        imaginary = f"{text}i"
+    elif any(char in text for char in "+-"):
+        imaginary = f"({text}) i"
+    else:
+        imaginary = f"{text} i"
+    if real.is_zero:
+        return f"-{imaginary}" if negative else imaginary
+    return f"{part(real)} {'-' if negative else '+'} {imaginary}"
+
+
+def _simplify_complex(value: sp.Expr) -> sp.Expr:
+    if not value.is_number:
+        return value
+    real, imag = sp.expand_complex(value).as_real_imag()
+    return sp.simplify(real) + sp.I * sp.simplify(imag)
+
+
+def _is_plain(value: sp.Expr) -> bool:
+    """Nombre écrit sans approximation utile : 3, 2.5, 3 + 4i."""
+    parts = complex_parts(value) or (value,)
+    return all(p.is_Rational or p.is_Float for p in parts)
+
+
+def _approx_text(value: sp.Expr) -> str:
+    """Valeur approchée (6 chiffres significatifs), réelle ou complexe."""
+    if parts := complex_parts(value):
+        return complex_text(*(sp.Float(float(sp.N(p))) for p in parts),
+                            lambda v: f"{float(v):.6g}")
+    return f"{float(sp.N(value)):.6g}"
 
 
 def format_value(value: sp.Expr) -> str:
@@ -468,10 +540,19 @@ def format_value(value: sp.Expr) -> str:
 
     Une matrice : « [1, 2; 3, 4] », ou « [sqrt(2)/2, …] ≈ [0.707107, …] »."""
     if is_matrix(value):
+        if value.has(sp.I):
+            value = value.applyfunc(_simplify_complex)
         exact = format_matrix(value, _exact_text)
-        if all(element.is_Rational or element.is_Float for element in value):
+        if all(_is_plain(element) for element in value):
             return exact
-        return f"{exact} ≈ {format_matrix(value, lambda e: f'{float(sp.N(e)):.6g}')}"
+        return f"{exact} ≈ {format_matrix(value, _approx_text)}"
+    if value.has(sp.I):   # (1 + i)^8 -> 16 ; (3 + 4i)(1 - 2i) -> 11 - 2i
+        value = _simplify_complex(value)
+    if parts := complex_parts(value):
+        exact = complex_text(*parts, _exact_text)
+        if all(p.is_Rational or p.is_Float for p in parts):
+            return exact
+        return f"{exact} ≈ {_approx_text(value)}"
     exact = _exact_text(value)
     if exact != format_formula(value):    # décimal fini et court : 5/2 -> 2.5
         return exact
@@ -482,6 +563,8 @@ def format_value(value: sp.Expr) -> str:
 
 def _exact_text(value: sp.Expr) -> str:
     """Écriture exacte ; une fraction au décimal fini et court s'écrit en décimal."""
+    if parts := complex_parts(value):
+        return complex_text(*parts, _exact_text)
     exact = format_formula(value)
     if value.is_Integer or value.is_Float:
         return exact
@@ -643,9 +726,19 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     if is_matrix(expr):   # une matrice ne se dessine pas : pas de version NumPy
         return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
     if symbols == (T,):
-        raise ExpressionError(
-            "une fonction de t seul est une courbe paramétrée : elle rend un point [x, y], "
-            "ex. c(t) = [cos(t), sin(t)] ; pour une courbe animée, écrivez f(x, t)", whole)
+        # z(t) = exp(i t) : un nombre complexe par instant, le point (Re z, Im z).
+        try:
+            func = sp.lambdify(symbols, expr, modules="numpy")
+            with np.errstate(all="ignore"):
+                values = np.asarray(func(np.linspace(-1.0, 1.0, 7)), dtype=complex)
+        except Exception as exc:
+            raise ExpressionError(f"impossible de calculer : {original}", whole) from exc
+        if not np.any(np.abs(values.imag) > 1e-12):
+            raise ExpressionError(
+                "une fonction de t seul est une courbe paramétrée : elle rend un point [x, y], "
+                "ex. c(t) = [cos(t), sin(t)], ou un nombre complexe, ex. z(t) = exp(i t) ; "
+                "pour une courbe animée, écrivez f(x, t)", whole)
+        return Expression(text=text, expr=expr, variables=symbols, _func=func)
 
     # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
     # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).

@@ -148,23 +148,23 @@ def test_erreurs_de_variables():
         "a = b + 1\n"            # 1 : b définie plus bas
         "b = 2\n"
         "c = x + 1\n"            # 3 : dépend de x
-        "d = log(-1)\n"          # 4 : pas de valeur réelle
+        "d = log(0)\n"           # 4 : pas de valeur (infinie)
         "e2 = 1 / 0\n"           # 5 : pas de valeur réelle
         "b = 3\n"                # 6 : déjà définie
         "f(x) = x\n"
         "f = 2\n"                # 8 : déjà définie (fonction)
         "pi = 3\n"               # 9 : réservé
-        "g = 1\n"
-        "trace(g {couleur: rouge})\n"   # 11 : une variable ne se trace pas
+        "g = [1, 2, 3]\n"
+        "trace(g {couleur: rouge})\n"   # 11 : 3 nombres : pas une flèche du plan
         "h = h + 1\n"            # 12 : s'utilise elle-même
         "k = sin(\n"             # 13
         "m(x) = k x\n"           # 14 : k en erreur
-        "trace(b)\n"             # 15 : variable, pas fonction
+        "trace(g)\n"             # 15 : variable non dessinable
     )
     messages = dict(doc.errors)
     assert "définie plus bas (ligne 2)" in messages[1]
     assert "c(x) = x + 1" in messages[3]
-    assert "pas de valeur réelle" in messages[4]
+    assert "impossible de calculer : log(0)" in messages[4]
     assert "impossible de calculer : 1 / 0" in messages[5]
     assert "déjà définie" in messages[6] and "déjà définie" in messages[8]
     assert "réservé" in messages[9]

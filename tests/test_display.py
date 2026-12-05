@@ -56,7 +56,7 @@ def test_erreurs_soulignees():
         'affiche("k : ", k)\n'              # 3 : nom inconnu
         'affiche("pas fermé, 1)\n'          # 4 : guillemet
         "affiche()\n"                       # 5 : vide
-        'print("r : ", sqrt(-1))\n'         # 6 : pas de valeur réelle
+        'print("r : ", log(0))\n'           # 6 : pas de valeur (infinie)
         "g(x) = sin(\n"                     # 7
         "affiche(g(1))\n"                   # 8 : g en erreur
     )
@@ -68,7 +68,7 @@ def test_erreurs_soulignees():
     assert "variable inconnue : k" in messages[3] and marks[3] == "k"
     assert "guillemet" in messages[4] and marks[4] == '"'
     assert "indiquez quoi afficher" in messages[5]
-    assert messages[6].startswith("print :") and marks[6] == "sqrt(-1)"
+    assert messages[6].startswith("print :") and marks[6] == "log(0)"
     assert "en erreur (ligne 7)" in messages[8] and marks[8] == "g"
     assert doc.outputs == []
 

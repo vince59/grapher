@@ -1,0 +1,20 @@
+# Nombres complexes : i² = -1, et un complexe est un point du plan
+
+z = 2 + i
+w = 1 - 2i
+affiche("z w = ", z * w, " ; z / w = ", z / w)
+affiche("module de z : ", abs(z), " ; argument : ", format(arg(z) {décimales: 3}), " rad")
+affiche("sqrt(-9) = ", sqrt(-9), " ; exp(i π) = ", exp(i π))
+
+# Multiplier par i : un quart de tour ; par (1 + i) : agrandir de 1,41 et tourner de 45°
+z1 = i z
+z2 = (1 + i) z
+trace(z {couleur: bleu, légende: "z"})
+trace(z1 {couleur: rouge, légende: "i z : un quart de tour"})
+trace(z2 {couleur: vert, légende: "(1 + i) z : 45° et ×1,41"})
+
+# Une fonction de t qui rend un complexe : une courbe du plan
+tour(t) = z exp(i t)                       # z qui tourne autour de l'origine
+epi(t) = 3 exp(i t) + 0.7 exp(-6 i t)      # un cercle qui tourne sur un cercle
+trace(tour {mobile: oui, vitesse: 0.5, couleur: gris, style: tirets})
+trace(epi {mobile: oui, couleur: violet})

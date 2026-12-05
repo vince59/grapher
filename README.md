@@ -74,6 +74,10 @@ trace(h {palette: plasma})
   (1 L = 1 dm³), masses `t q kg … mg`. `affiche(tableau(3.5, km))` montre le tableau de
   conversion de l'école. Les unités ne sont reconnues que dans `convertir` et `tableau`
   (ailleurs, `m` reste une variable).
+- Nombres complexes : `i` (i² = -1), `z = 3 + 4i`, calcul exact (`(3 + 4i)(1 - 2i)` → `11 - 2i`,
+  `sqrt(-4)` → `2i`, `exp(i π)` → `-1`), `abs` (module) `arg` `re` `im` `conj`.
+  `trace(z)` dessine z en flèche dans le plan complexe (de même un vecteur `[a; b]`) ;
+  `z(t) = exp(i t)` est une courbe, avec les propriétés des courbes paramétrées.
 - Matrices : `A = [1, 2; 3, 4]` (virgule : colonnes, point-virgule : lignes ; `[[1, 2], [3, 4]]`
   accepté), sur plusieurs lignes tant que le crochet est ouvert. `A + B`, `2 A`, `A * B`
   (produit matriciel), `A^-1`, `A[1, 2]` (indices à partir de 1), `det inv transpose identite
@@ -116,8 +120,8 @@ courbe `(x, t)`, `fin - début` d'un point mobile). Une ligne `animation {durée
 (un nombre ou une formule, jusqu'à 36000) fixe cette boucle pour tout le graphique :
 chaque mouvement continue à son rythme jusqu'à la fin de la boucle.
 
-Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil`,
-constantes `pi` et `e`. `^` = puissance, `2x` = `2*x`.
+Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil re im arg conj`,
+constantes `pi`, `e` et `i`. `^` = puissance, `2x` = `2*x`.
 
 ## Tests
 

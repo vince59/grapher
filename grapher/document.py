@@ -36,6 +36,7 @@ from grapher.expression import (
     SIGNATURES,
     SPECIAL_FUNCTIONS,
     VARIABLES,
+    T,
     X,
     Expression,
     ExpressionError,
@@ -44,7 +45,9 @@ from grapher.expression import (
     format_formula,
     format_value,
     integrale,
-    has_real_value,
+    complex_parts,
+    complex_text,
+    has_value,
     name_span,
     parse,
     parse_constant,
@@ -132,6 +135,8 @@ class Style:
     # (0 : pas de flèche ; 1 : la flèche va là où serait le point une unité de t plus tard
     # s'il continuait tout droit à la même vitesse).
     velocity: float = 0.0
+    # trace(z) d'un nombre (complexe) ou d'un vecteur [a; b] : une flèche depuis l'origine.
+    vector: bool = False
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
     # texte pour la légende (« aire de 0 à 2 = 8 »).
     area: tuple[float, float] | None = None
@@ -145,6 +150,13 @@ class NumberFormat:
     thousands: str = ""           # séparateur de milliers ("" : aucun)
     point: str = ","              # séparateur décimal
     color: str | None = None      # couleur du nombre affiché
+
+
+def format_scalar(value: sp.Expr, fmt: NumberFormat) -> str:
+    """Un nombre réel ou complexe au format demandé : « 3,00 + 4,00i »."""
+    if parts := complex_parts(value):
+        return complex_text(*parts, lambda part: format_number(float(sp.N(part)), fmt))
+    return format_number(float(sp.N(value)), fmt)
 
 
 def format_number(value: float, fmt: NumberFormat) -> str:
@@ -678,10 +690,10 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             if fmt is None:
                 pieces.append((format_value(expr), None))
             elif is_matrix(expr):   # chaque élément au format demandé
-                text = format_matrix(expr, lambda e: format_number(float(sp.N(e)), fmt))
+                text = format_matrix(expr, lambda e: format_scalar(e, fmt))
                 pieces.append((text, fmt.color))
             else:
-                pieces.append((format_number(float(sp.N(expr)), fmt), fmt.color))
+                pieces.append((format_scalar(expr, fmt), fmt.color))
         except ExpressionError as exc:
             if exc.span is None:
                 exc.span = span
@@ -798,8 +810,9 @@ def _conversion_table(table, piece: str, doc: Document, failed) -> str:
     """« tableau(3.5, km) » -> le tableau de conversion (plusieurs lignes)."""
     text, (start, _), unit = table
     value = _display_value(" " * start + text, doc, failed)
-    if is_matrix(value):
-        raise ExpressionError("tableau : un nombre, pas une matrice", (start, start + len(text)))
+    if is_matrix(value) or complex_parts(value):
+        raise ExpressionError("tableau : un nombre réel, pas une matrice ni un complexe",
+                              (start, start + len(text)))
     number = float(sp.N(value))
     if number < 0:
         raise ExpressionError("tableau : une valeur positive", (start, start + len(text)))
@@ -826,8 +839,8 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
             f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "
             f"précise, ex. f(2) plutôt que f(x)", name_span(source, variables[0])
         )
-    if not has_real_value(expr):
-        raise ExpressionError(f"« {source.strip()} » n'a pas de valeur réelle")
+    if not has_value(expr):
+        raise ExpressionError(f"« {source.strip()} » n'a pas de valeur (infinie ou non définie)")
     return expr
 
 
@@ -860,7 +873,10 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
         elif name in failed:
             error = f"« {name} » est en erreur (ligne {failed[name]})"
         elif name in doc.constants:
-            error = f"« {name} » est une variable, pas une fonction : elle ne se dessine pas"
+            func = _vector_function(name, doc.constants[name], number) if arg == name else None
+            if func is None:
+                error = (f"« {name} » est une variable : seuls un nombre (complexe) ou un vecteur "
+                         f"[a; b] se dessinent, en flèche depuis l'origine")
         elif name not in by_name:
             error = f"« {name} » n'est pas définie"
         elif by_name[name].expression.is_matrix and not by_name[name].expression.is_parametric:
@@ -895,6 +911,25 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             func.style.start, func.style.end = Style.start, Style.end
         traced.append(func)
     return traced
+
+
+_VECTOR_ONLY = ("couleur", "color", "epaisseur", "width", "style", "legende", "legend")
+
+
+def _vector_function(name: str, value: sp.Expr, number: int) -> FunctionDef | None:
+    """trace(z) : le nombre z = a + bi (ou le vecteur [a; b]) dessiné en flèche de
+    l'origine au point (a, b) ; None si la variable n'est pas dessinable ainsi."""
+    if is_matrix(value):
+        if len(value) != 2 or any(complex_parts(e) for e in value):
+            return None
+        tip = value[0] + sp.I * value[1]
+    else:
+        tip = value
+    expr = tip * T   # de 0 (t = 0) à la pointe (t = 1)
+    expression = Expression(text=name, expr=expr, variables=(T,),
+                            _func=sp.lambdify(T, expr, modules="numpy"))
+    return FunctionDef(name=name, label=f"{name} = {format_value(value)}", expression=expression,
+                       line=number, style=Style(start=0.0, end=1.0, vector=True))
 
 
 def _reserved_message(name: str) -> str:
@@ -1000,6 +1035,11 @@ def _yes_no(key: str, value: str) -> bool:
 def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> None:
     surface = func.expression.is_surface
     parametric = func.expression.is_parametric
+
+    if func.style.vector and key not in _VECTOR_ONLY:
+        raise ExpressionError(
+            f"« {key} » ne s'applique pas à une flèche (nombre ou vecteur) : "
+            "couleur, épaisseur, style ou légende", "key")
 
     if key in ("debut", "fin", "start", "end", "mobile", "ombres", "shadows", "vitesse",
                "velocity") and not parametric:
