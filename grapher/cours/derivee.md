@@ -3,7 +3,7 @@ titre: La dérivée
 theme: Fonctions
 mots: derive
 resume: la vitesse à laquelle une fonction change, à un instant précis : la pente de sa courbe
-voir: fonction, exponentielle
+voir: fonction, primitive, courbes-parametrees, exponentielle
 ordre: 3
 ---
 
@@ -76,6 +76,19 @@ dérivée est cette pente quand les deux points se rapprochent jusqu'à se confo
 Quelques résultats à connaître : la dérivée de `x^2` est `2x`, celle de `x^3` est `3x^2`, celle
 d'un nombre seul est 0 (il ne change pas), celle de `sin(x)` est `cos(x)`. Grapher les calcule
 avec `f'` ou `derive(formule, x)`, et montre la formule obtenue sous l'éditeur.
+
+## Et pour un point qui se déplace dans le plan ?
+
+Pour une courbe paramétrée `c(t) = [x(t), y(t)]` (un point qui bouge en deux dimensions), on
+dérive **chaque coordonnée séparément** : `c'(t) = [x'(t), y'(t)]`. Le résultat est une
+flèche, le **vecteur vitesse** : sa direction dit où va le point, sa longueur à quelle vitesse.
+Voir la fiche « Les courbes paramétrées ».
+
+```grapher
+balle(t) = [5t, 10t - 4.9 t^2]
+affiche("vitesse au départ : ", balle'(0), " (5 vers l'avant, 10 vers le haut)")
+trace(balle {début: 0, fin: 10 / 4.9, vitesse: 0.3, couleur: orange})
+```
 
 ## À retenir
 

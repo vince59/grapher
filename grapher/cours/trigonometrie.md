@@ -4,7 +4,7 @@ theme: Trigonométrie
 mots: sin, cos, tan, asin, acos, atan
 resume: les coordonnées d'un point qui tourne sur un cercle : tout ce qui tourne ou oscille
 voir: cercle-trigonometrique, radian, fonction, derivee, hyperbolique, produit-matriciel
-ordre: 9
+ordre: 10
 ---
 
 # Sinus, cosinus et tangente

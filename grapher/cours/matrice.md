@@ -4,7 +4,7 @@ theme: Matrices
 mots: transpose, identite, norme
 resume: un tableau de nombres rangés en lignes et en colonnes, qu'on peut additionner et multiplier
 voir: produit-matriciel, determinant, inverse
-ordre: 10
+ordre: 11
 ---
 
 # Les matrices

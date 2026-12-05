@@ -1,0 +1,20 @@
+# Primitives et intégrales : de la vitesse à la distance
+
+# Une voiture démarre, accélère puis ralentit : vitesse en m/s, x en secondes
+v(x) = 3x - x^2 / 4
+d(x) = primitive(v(x), x)            # la distance parcourue, en m (survolez d)
+affiche("distance parcourue en 12 s : ", integrale(v(x), x, 0, 12), " m")
+affiche("d(12) - d(0) = ", d(12) - d(0), " m : la même chose")
+affiche("vitesse retrouvée en dérivant d : d'(4) = ", d'(4), " m/s, v(4) = ", v(4), " m/s")
+
+trace(v {couleur: rouge, aire: 0 à 12, légende: "vitesse (m/s)"})
+trace(d {couleur: bleu, légende: "distance (m) : la primitive de la vitesse"})
+
+# Une primitive à une constante près : le kilométrage au départ
+d5(x) = primitive(v(x), x, 0, 20)    # partie du mètre 20
+trace(d5 {couleur: bleu, style: tirets, légende: "la même, partie de 20 m"})
+
+# L'aire sous l'axe compte en négatif (hachurée)
+s(x) = 4 sin(x)
+affiche("aire de 0 à 2π sous 4 sin(x) : ", integrale(s(x), x, 0, 2π))
+trace(s {couleur: vert, aire: -2π à 0})

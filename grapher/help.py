@@ -65,6 +65,9 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("légende", "2D et 3D",
      'texte ajouté après le nom dans la légende du dessin, entre guillemets "…" ou « … » '
      "s'il contient des virgules", "aucune"),
+    ("aire", "courbes y = f(x)",
+     "aire coloriée sous la courbe entre deux bornes : aire: 0 à 2 (hachurée sous l'axe, "
+     "comptée en négatif) ; sa valeur s'affiche dans la légende", "aucune"),
     ("début", "courbes paramétrées (t)", "première valeur de t (un nombre ou une formule : π/2)",
      "0"),
     ("fin", "courbes paramétrées (t)", "dernière valeur de t", "2π"),
@@ -72,6 +75,9 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
      "oui : un point parcourt la courbe, de début à fin, en fin - début secondes", "non"),
     ("ombres", "courbes paramétrées (t)",
      "oui : le point mobile et ses ombres sur les deux axes (pointillés)", "non"),
+    ("vitesse", "courbes paramétrées (t)",
+     "oui : la flèche du vecteur vitesse c'(t) accrochée au point mobile ; un nombre : son "
+     "échelle (0.3 : trois fois plus courte)", "non"),
 ]
 
 EXAMPLES: list[tuple[str, str]] = [
@@ -287,6 +293,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
+<a href="#primitives">Primitives et intégrales</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
@@ -315,7 +322,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>derive</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -411,13 +418,38 @@ formule, faire des dérivées partielles ou d'ordre supérieur :</p>
 ])}
 <ul>
 <li><code>f'</code> n'existe que pour vos fonctions d'une variable : pour une surface,
-écrivez <code>derive(s(x, y), x)</code> ; pour une primitive, <code>derive(sin(x), x)</code>.</li>
+écrivez <code>derive(s(x, y), x)</code> ; pour une fonction prédéfinie, <code>derive(sin(x), x)</code>.</li>
 <li>Points sans dérivée : <code>abs'</code> vaut -1 ou 1 (0 en 0), la dérivée de
 <code>floor</code> ou <code>ceil</code> vaut 0 (les sauts ne sont pas tracés).</li>
 <li><b>Voir la formule obtenue :</b> sous l'éditeur, une ligne affiche la formule
 développée de la fonction où se trouve le curseur (sur une ligne <code>trace</code>,
 celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, affiche
 aussi sa formule.</li>
+</ul>
+
+<h2 id="primitives"><a name="primitives"></a>Primitives et intégrales</h2>
+<p>Le chemin inverse de la dérivée, calculé exactement lui aussi.</p>
+{code_html('''v(x) = 3x - x^2 / 4
+d(x) = primitive(v(x), x)            # 3x^2/2 - x^3/12 : la dérivée de d est v
+affiche(integrale(v(x), x, 0, 12))   # ⟶ 72 : l'aire sous v entre 0 et 12
+trace(v {aire: 0 à 12}, d)           # l'aire coloriée, sa valeur dans la légende
+''')}
+{_table(["Écriture", "Résultat"], [
+    [_code("primitive(f(x), x)"), "la primitive qui vaut 0 en x = 0 (si elle y est définie)"],
+    [_code("primitive(f(x), x, 0, 5)"), "celle qui vaut 5 en x = 0 (toute autre valeur de départ)"],
+    [_code("integrale(f(x), x, a, b)"), "l'aire sous la courbe de a à b, comptée en négatif sous l'axe"],
+    [_code("trace(f {aire: a à b})"), "colorie cette aire (hachurée sous l'axe), sa valeur dans la légende"],
+])}
+<ul>
+<li>Une primitive n'existe qu'<b>à une constante près</b> : x³, x³ + 1 et x³ − 5 ont la même
+dérivée. Les deux derniers nombres de <code>primitive</code> choisissent laquelle.</li>
+<li>Certaines fonctions n'ont pas de primitive qui s'écrive avec les fonctions usuelles
+(<code>exp(-x^2)</code>, <code>sin(x)/x</code>) : un message le signale.
+<code>integrale</code> donne alors une <b>valeur approchée</b>.</li>
+<li>Une aire infinie (<code>integrale(1/x, x, 0, 1)</code>) est signalée.</li>
+<li>Un calcul trop long (plus de 3 s) est arrêté avec un message, pour que l'éditeur
+ne gèle pas ; il continue en arrière-plan et sert à la frappe suivante.</li>
+<li>Pour comprendre : menu <b>Comprendre › Primitives et intégrales</b>.</li>
 </ul>
 
 <h2 id="affiche"><a name="affiche"></a>Afficher des valeurs : affiche (ou print)</h2>
@@ -541,7 +573,12 @@ secondes, puis recommence (barre de lecture sous le graphique). <code>ombres: ou
 ses ombres sur les deux axes : pour le cercle, le cosinus et le sinus.</li>
 <li>Le repère devient orthonormé (un cercle reste rond) et la vue se cadre sur la courbe
 quand elle apparaît.</li>
-<li><code>c'</code> est le vecteur vitesse : <code>trace(c')</code> le dessine.</li>
+<li><b>Dérivée</b> : on dérive chaque coordonnée, <code>c'(t) = [x'(t), y'(t)]</code>. C'est le
+<b>vecteur vitesse</b> du point : tangent à la courbe, sa longueur (<code>norme(c'(t))</code>)
+est la vitesse. <code>vitesse: oui</code> le dessine en flèche accrochée au point mobile : elle va
+là où serait le point une unité de t plus tard s'il continuait tout droit. Un nombre change
+son échelle (<code>vitesse: 0.3</code> : trois fois plus courte). <code>trace(c')</code> dessine
+le chemin de l'extrémité de ce vecteur.</li>
 </ul>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>

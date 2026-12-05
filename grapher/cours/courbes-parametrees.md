@@ -4,7 +4,7 @@ theme: Fonctions
 mots:
 resume: suivre un point qui se déplace : à chaque instant t, sa position (x, y)
 voir: fonction, cercle-trigonometrique, derivee
-ordre: 6
+ordre: 7
 ---
 
 # Les courbes paramétrées
@@ -70,17 +70,79 @@ sable(t) = [sin(3t), sin(2t)]       # 3 allers-retours d'un côté pour 2 de l'a
 trace(sable {couleur: marron, mobile: oui, légende: "courbe de Lissajous"})
 ```
 
-## La vitesse du point
+## La vitesse du point : dériver une courbe paramétrée
 
-La dérivée `c'(t)` d'une courbe paramétrée est un vecteur : **la vitesse du point**, avec sa
-direction et son intensité. Pour la balle, `balle'(t) = [5, 10 - 9.8 t]` : elle avance toujours
-à 5 m/s, et sa vitesse verticale diminue de 9,8 m/s chaque seconde (c'est la pesanteur).
+### Le principe : on dérive chaque coordonnée
+
+Le point a deux coordonnées qui changent avec le temps. On regarde **à quelle vitesse change
+chacune**, séparément : c'est la dérivée de x(t), puis la dérivée de y(t).
+
+`c(t) = [x(t), y(t)]` donne `c'(t) = [x'(t), y'(t)]`
+
+Le résultat n'est plus une position : c'est un **vecteur**, une flèche, **la vitesse du point**.
+
+- Sa **direction** est celle où le point s'en va : la flèche est **tangente** à la courbe, elle
+  la frôle sans la couper.
+- Sa **longueur** (sa norme, `norme(c'(t))`) est la vitesse au sens du compteur : combien de
+  chemin le point parcourt par unité de temps.
+
+Pour la balle, on dérive chaque coordonnée comme une fonction ordinaire de t :
+
+- `5t` donne `5` : elle avance toujours à 5 m/s vers l'avant ;
+- `10t - 4.9 t^2` donne `10 - 9.8 t` : sa vitesse verticale diminue de 9,8 m/s chaque
+  seconde (c'est la pesanteur), s'annule au sommet, puis devient négative quand elle retombe.
+
+`balle'(t) = [5, 10 - 9.8 t]`
+
+### La voir : la flèche vitesse
+
+`vitesse: oui` accroche la flèche `c'(t)` au point mobile. Elle va là où serait le point **une
+unité de temps plus tard s'il continuait tout droit**, à la même vitesse. Un nombre à la place
+de `oui` change l'échelle de la flèche : `vitesse: 0.3` la rend trois fois plus courte (utile
+quand elle sort de l'écran).
+
+Regardez la balle : la flèche penche vers le haut au départ, devient **horizontale au sommet**
+(la vitesse verticale est nulle) et plonge vers le bas en retombant. Sa longueur est la plus
+petite au sommet : la balle y est la plus lente.
 
 ```grapher
 balle(t) = [5t, 10t - 4.9 t^2]
 affiche("vitesse au départ : ", balle'(0))
 affiche("vitesse au sommet (t = 1,02 s) : ", format(balle'(10 / 9.8) {décimales: 2}))
 affiche("norme de la vitesse au départ : ", format(norme(balle'(0)) {décimales: 2}), " m/s")
+trace(balle {début: 0, fin: 10 / 4.9, vitesse: 0.3, couleur: orange, légende: "la balle"})
+```
+
+### Sur le cercle
+
+`c(t) = [cos(t), sin(t)]` donne `c'(t) = [-sin(t), cos(t)]`. Cette flèche est toujours
+**perpendiculaire au rayon** et toujours de **longueur 1** : le point tourne à vitesse
+constante, mais sa direction change sans arrêt. Une voiture dans un rond-point à vitesse
+constante tourne quand même son volant : la vitesse est la même, la direction non.
+
+```grapher
+c(t) = [2cos(t), 2sin(t)]
+trace(c {vitesse: oui, couleur: bleu, légende: "le point qui tourne"})
+format {décimales: 2}
+affiche("longueur de la flèche : ", norme(c'(1)), " ; plus tard : ", norme(c'(2)), " : toujours la même")
+```
+
+### Le lien avec la pente
+
+Pour une courbe `y = f(x)`, la dérivée est la **pente**. Pour une courbe paramétrée, la pente
+au point se lit sur la flèche : elle monte de y'(t) quand elle avance de x'(t), donc
+
+`pente = y'(t) / x'(t)`
+
+Pour la balle au départ : 10 / 5 = 2. Au sommet : 0 / 5 = 0, la tangente est horizontale.
+
+```grapher
+balle(t) = [5t, 10t - 4.9 t^2]
+depart = balle'(0)              # [x', y'] au départ
+sommet = balle'(10 / 9.8)
+format {décimales: 2}
+affiche("pente au départ : ", depart[2] / depart[1])
+affiche("pente au sommet : ", sommet[2] / sommet[1], " : la tangente est horizontale")
 ```
 
 ## À retenir
@@ -88,7 +150,9 @@ affiche("norme de la vitesse au départ : ", format(norme(balle'(0)) {décimales
 - `c(t) = [x, y]` : un point dont les deux coordonnées dépendent de t.
 - La courbe est son chemin ; elle peut boucler, se croiser, revenir en arrière.
 - `début` et `fin` disent quelle partie du chemin tracer ; `mobile: oui` montre le point qui avance.
-- La dérivée `c'(t)` est le vecteur vitesse du point.
+- La dérivée se calcule **coordonnée par coordonnée** : `c'(t) = [x'(t), y'(t)]`.
+- C'est le **vecteur vitesse** : tangent à la courbe, sa longueur est la vitesse du point.
+- `vitesse: oui` le dessine, accroché au point mobile.
 
 ## Le piège classique
 

@@ -8,6 +8,7 @@ import math
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QApplication
 
 from grapher.document import FunctionDef
@@ -67,8 +68,11 @@ class Plot2D(pg.PlotWidget):
         self._curves: list[tuple[FunctionDef, pg.PlotDataItem]] = []
         # Courbes paramétrées mobiles : (fonction, point, ombres [verticale, horizontale,
         # points sur les axes] ou None).
-        self._mobiles: list[tuple[FunctionDef, pg.ScatterPlotItem, list | None]] = []
-        self._parametric_names: tuple[str, ...] = ()   # pour cadrer la vue à leur arrivée
+        self._mobiles: list[tuple[FunctionDef, pg.ScatterPlotItem, list | None,
+                                  pg.PlotDataItem | None]] = []
+        self._areas: list[pg.PlotDataItem] = []   # aires coloriées sous les courbes
+        self._parametric_names: tuple[str, ...] = ()
+        self._area_keys: tuple = ()   # aires tracées, pour cadrer la vue à leur arrivée   # pour cadrer la vue à leur arrivée
         self.time = 0.0   # instant t des courbes animées
         self.getViewBox().sigRangeChanged.connect(self._refresh)
 
@@ -91,10 +95,12 @@ class Plot2D(pg.PlotWidget):
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for _, item in self._curves:
             self.removeItem(item)  # retire aussi l'entrée de la légende
-        for _, point, shadows in self._mobiles:
-            for extra in [point, *(shadows or [])]:
+        for _, point, shadows, arrow in self._mobiles:
+            for extra in [point, *(shadows or []), *([arrow] if arrow else [])]:
                 self.removeItem(extra)
-        self._curves, self._mobiles = [], []
+        for item in self._areas:
+            self.removeItem(item)
+        self._curves, self._mobiles, self._areas = [], [], []
         for i, func in enumerate(functions):
             color = func.style.color or AUTO_COLORS[i % len(AUTO_COLORS)]
             pen = pg.mkPen(color, width=func.style.width, style=PEN_STYLES[func.style.line])
@@ -102,8 +108,36 @@ class Plot2D(pg.PlotWidget):
             self._curves.append((func, item))
             if func.expression.is_parametric:
                 self._add_parametric(func, item, color)
+            if func.style.area:
+                self._add_area(func, color)
         self._frame_parametric()
+        self._frame_areas()
         self._refresh()
+
+    def _add_area(self, func: FunctionDef, color: str) -> None:
+        """Aire sous la courbe entre les deux bornes : pleine au-dessus de l'axe,
+        hachurée en dessous (comptée en négatif), avec sa valeur dans la légende."""
+        a, b = sorted(func.style.area)
+        x = np.linspace(a, b, SAMPLES)
+        with np.errstate(all="ignore"):
+            y = np.asarray(func.expression.evaluate(x), dtype=float) * np.ones_like(x)
+        y = np.where(np.isfinite(y), y, 0.0)
+        tint = QColor(color)
+        tint.setAlpha(70)
+        above = pg.PlotDataItem(x, np.maximum(y, 0), pen=None, fillLevel=0,
+                                fillBrush=pg.mkBrush(tint), name=func.style.area_label)
+        items = [above]
+        if (y < 0).any():
+            hatch = QColor(color)
+            hatch.setAlpha(170)
+            below = pg.PlotDataItem(x, np.minimum(y, 0), pen=None, fillLevel=0,
+                                    fillBrush=QBrush(hatch, Qt.BrushStyle.BDiagPattern),
+                                    name="hachuré : compté en négatif")
+            items.append(below)
+        for item in items:
+            item.setZValue(-10)   # sous les courbes
+            self.addItem(item)
+            self._areas.append(item)
 
     # --- courbes paramétrées ----------------------------------------------
 
@@ -124,7 +158,14 @@ class Plot2D(pg.PlotWidget):
             for extra in shadows:
                 extra.setZValue(40)
                 self.addItem(extra, ignoreBounds=True)
-        self._mobiles.append((func, point, shadows))
+        arrow = None
+        if func.style.velocity:
+            # Le vecteur vitesse : un trait et deux branches de pointe (NaN entre les morceaux).
+            arrow = pg.PlotDataItem(pen=pg.mkPen(color, width=2.5), connect="finite",
+                                    name=f"{func.name}'(t) : la vitesse")
+            arrow.setZValue(45)
+            self.addItem(arrow)
+        self._mobiles.append((func, point, shadows, arrow))
 
     def mobile_position(self, func: FunctionDef) -> tuple[float, float, float]:
         """(t, x, y) du point mobile à l'instant de l'animation : il parcourt t de début
@@ -135,8 +176,10 @@ class Plot2D(pg.PlotWidget):
         return t, float(xs[0]), float(ys[0])
 
     def _update_mobiles(self) -> None:
-        for func, point, shadows in self._mobiles:
-            _, x, y = self.mobile_position(func)
+        for func, point, shadows, arrow in self._mobiles:
+            t, x, y = self.mobile_position(func)
+            if arrow is not None:
+                self._draw_velocity(func, arrow, t, x, y)
             defined = np.isfinite(x) and np.isfinite(y)
             point.setData([x] if defined else [], [y] if defined else [])
             if shadows:
@@ -148,6 +191,27 @@ class Plot2D(pg.PlotWidget):
                 else:
                     for extra in shadows:
                         extra.setData([], [])
+
+    def _draw_velocity(self, func: FunctionDef, arrow: pg.PlotDataItem,
+                       t: float, x: float, y: float) -> None:
+        """La flèche c'(t) × échelle, partant du point (x, y)."""
+        vxs, vys = func.expression.evaluate_velocity(np.array([t]))
+        vx, vy = float(vxs[0]) * func.style.velocity, float(vys[0]) * func.style.velocity
+        length = math.hypot(vx, vy)
+        if not (np.isfinite(x) and np.isfinite(y) and math.isfinite(length)) or length == 0:
+            arrow.setData([], [])   # point à l'arrêt (ou non défini) : pas de flèche
+            return
+        tip_x, tip_y = x + vx, y + vy
+        (xmin, xmax), _ = self.getViewBox().viewRange()
+        head = min(0.3 * length, 0.035 * (xmax - xmin))
+        ux, uy = vx / length, vy / length
+        branches = []
+        for angle in (math.radians(25), -math.radians(25)):   # pointe : deux branches
+            cos, sin = math.cos(angle), math.sin(angle)
+            bx, by = ux * cos - uy * sin, ux * sin + uy * cos
+            branches.append((tip_x - head * bx, tip_y - head * by))
+        (ax, ay), (bx, by) = branches
+        arrow.setData([x, tip_x, np.nan, ax, tip_x, bx], [y, tip_y, np.nan, ay, tip_y, by])
 
     def _frame_parametric(self) -> None:
         """Repère orthonormé (un cercle reste rond) dès qu'une courbe paramétrée est
@@ -165,6 +229,38 @@ class Plot2D(pg.PlotWidget):
                 self.getViewBox().setRange(xRange=(left, right), yRange=(bottom, top),
                                            padding=0.15)
         self._parametric_names = names
+
+    def _frame_areas(self) -> None:
+        """Quand une aire apparaît (ou change de bornes), la vue est cadrée dessus : de la
+        plus petite à la plus grande borne, à la hauteur des courbes tracées sur cet
+        intervalle (origine comprise). Rien si une courbe paramétrée impose son cadrage."""
+        areas = [f for f, _ in self._curves if f.style.area]
+        keys = tuple((f.label, f.style.area) for f in areas)
+        changed = keys != self._area_keys
+        self._area_keys = keys
+        if not areas or not changed or self._parametric_names:
+            return
+        left = min(min(f.style.area) for f in areas)
+        right = max(max(f.style.area) for f in areas)
+        x = np.linspace(left, right, SAMPLES)
+        ys = []
+        for func, _ in self._curves:
+            if func.expression.is_parametric:
+                continue
+            with np.errstate(all="ignore"):
+                y = np.asarray(func.expression.evaluate(x, t=self.time), dtype=float)
+            ys.append(np.broadcast_to(y, x.shape)[np.isfinite(np.broadcast_to(y, x.shape))])
+        values = np.concatenate(ys) if ys else np.array([])
+        if values.size:
+            # Les asymptotes (1/x près de 0) ne doivent pas écraser le reste du dessin.
+            low, high = np.percentile(values, [1, 99])
+        else:
+            low, high = 0.0, 1.0
+        bottom, top = min(low, 0.0), max(high, 0.0)
+        if top - bottom < 1e-9:
+            bottom, top = bottom - 1, top + 1
+        self.getViewBox().setRange(xRange=(min(left, 0.0), max(right, 0.0)),
+                                   yRange=(bottom, top), padding=0.1)
 
     def set_time(self, t: float) -> None:
         """Nouvel instant de l'animation : seules les courbes animées sont recalculées."""

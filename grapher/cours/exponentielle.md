@@ -4,7 +4,7 @@ theme: Fonctions
 mots: exp, log, ln
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
 voir: fonction, derivee, hyperbolique
-ordre: 4
+ordre: 5
 ---
 
 # Exponentielle et logarithme

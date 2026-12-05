@@ -4,7 +4,7 @@ theme: Trigonométrie
 mots:
 resume: un point qui tourne sur un cercle de rayon 1 : son ombre horizontale est le cosinus, sa hauteur le sinus
 voir: radian, trigonometrie, courbes-parametrees
-ordre: 8
+ordre: 9
 ---
 
 # Le cercle trigonométrique

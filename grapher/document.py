@@ -36,12 +36,14 @@ from grapher.expression import (
     SIGNATURES,
     SPECIAL_FUNCTIONS,
     VARIABLES,
+    X,
     Expression,
     ExpressionError,
     as_function,
     derivative,
     format_formula,
     format_value,
+    integrale,
     has_real_value,
     name_span,
     parse,
@@ -126,6 +128,14 @@ class Style:
     end: float = 2 * math.pi
     mobile: bool = False
     shadows: bool = False
+    # Flèche du vecteur vitesse c'(t) accrochée au point mobile, multipliée par velocity
+    # (0 : pas de flèche ; 1 : la flèche va là où serait le point une unité de t plus tard
+    # s'il continuait tout droit à la même vitesse).
+    velocity: float = 0.0
+    # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
+    # texte pour la légende (« aire de 0 à 2 = 8 »).
+    area: tuple[float, float] | None = None
+    area_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -952,6 +962,32 @@ def _apply_property(func: FunctionDef, key: str, value: str,
         raise
 
 
+_AREA_BOUNDS = re.compile(r"^(.+?)\s+(?:à|a)\s+(.+)$")
+
+
+def _set_area(func: FunctionDef, value: str, doc: Document) -> None:
+    """« aire: 0 à 2 » : colorie l'aire sous la courbe entre 0 et 2 et en donne la valeur."""
+    expression = func.expression
+    if expression.is_surface or expression.is_parametric or expression.is_animated:
+        raise ExpressionError("« aire » s'applique aux courbes y = f(x)", "key")
+    bounds = _AREA_BOUNDS.match(value.strip())
+    if not bounds:
+        raise ExpressionError("aire : écrivez les bornes, ex. aire: 0 à 2")
+    texts = [bounds.group(1).strip(), bounds.group(2).strip()]
+    try:
+        a, b = (parse_constant(text, "aire", doc.lambdas, doc.constants) for text in texts)
+        floats = (float(sp.N(a)), float(sp.N(b)))
+    except (ExpressionError, TypeError) as exc:
+        raise ExpressionError("aire : des bornes en nombres, ex. aire: 0 à 2 ou aire: -π à π") from exc
+    if not all(math.isfinite(f) for f in floats) or floats[0] == floats[1]:
+        raise ExpressionError("aire : deux bornes différentes, ex. aire: 0 à 2")
+    value = integrale(expression.expr, X, a, b)
+    func.style.area = floats
+    equals = "≈" if value.is_Float else "="
+    text = format_value(value).split(" ≈ ")[-1] if equals == "≈" else format_value(value)
+    func.style.area_label = f"aire de {texts[0]} à {texts[1]} {equals} {text}"
+
+
 def _yes_no(key: str, value: str) -> bool:
     word = normalize(value)
     if word in ("oui", "yes", "vrai", "true"):
@@ -965,7 +1001,8 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
     surface = func.expression.is_surface
     parametric = func.expression.is_parametric
 
-    if key in ("debut", "fin", "start", "end", "mobile", "ombres", "shadows") and not parametric:
+    if key in ("debut", "fin", "start", "end", "mobile", "ombres", "shadows", "vitesse",
+               "velocity") and not parametric:
         raise ExpressionError(
             f"« {key} » ne s'applique qu'aux courbes paramétrées, ex. c(t) = [cos(t), sin(t)]",
             "key")
@@ -985,6 +1022,22 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
     if key in ("ombres", "shadows"):
         func.style.shadows = _yes_no("ombres", value)
         func.style.mobile = func.style.mobile or func.style.shadows   # les ombres d'un point
+        return
+    if key in ("vitesse", "velocity"):
+        # oui / non, ou un nombre : l'échelle de la flèche (0.5 : deux fois plus courte).
+        word = normalize(value)
+        if word in ("oui", "yes", "vrai", "true", "non", "no", "faux", "false"):
+            scale = 1.0 if _yes_no("vitesse", value) else 0.0
+        else:
+            try:
+                scale = float(sp.N(parse_constant(value, "vitesse", doc.lambdas, doc.constants)))
+            except (ExpressionError, TypeError) as exc:
+                raise ExpressionError("vitesse : oui, non, ou l'échelle de la flèche "
+                                      "(ex. 0.5 pour une flèche deux fois plus courte)") from exc
+            if not 0 < scale <= 1e6:
+                raise ExpressionError("vitesse : une échelle positive, ex. 0.5 ou 2")
+        func.style.velocity = scale
+        func.style.mobile = func.style.mobile or scale > 0   # la flèche part du point
         return
 
     if key in ("couleur", "color"):
@@ -1037,6 +1090,8 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         if value.strip()[:1] in QUOTES and unquote(value) == value.strip():
             raise ExpressionError("légende : guillemet fermant manquant")
         func.style.legend = text
+    elif key == "aire":
+        _set_area(func, value, doc)
     elif key == "visible":
         raise ExpressionError(
             "« visible » n'existe plus : seules les fonctions citées dans trace(…) sont dessinées",
@@ -1044,6 +1099,6 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, début, fin, mobile, ombres)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, début, fin, mobile, ombres, vitesse)",
             "key",
         )

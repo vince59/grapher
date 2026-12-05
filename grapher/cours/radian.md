@@ -4,7 +4,7 @@ theme: Trigonométrie
 mots: pi, π
 resume: mesurer un angle par la longueur d'arc qu'il découpe sur un cercle de rayon 1 ; un tour = 2π
 voir: cercle-trigonometrique, trigonometrie
-ordre: 7
+ordre: 8
 ---
 
 # Le radian

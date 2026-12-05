@@ -83,7 +83,8 @@ def test_dessin_point_mobile_et_ombres(qapp, tmp_path):
     assert np.allclose(xs ** 2 + ys ** 2, 1)                       # le cercle entier
     assert plot.getViewBox().state["aspectLocked"]                # repère orthonormé
     plot.set_time(math.pi / 2)
-    _, point, (vertical, horizontal, feet) = plot._mobiles[0]
+    _, point, (vertical, horizontal, feet), arrow = plot._mobiles[0]
+    assert arrow is None   # pas de flèche sans « vitesse: oui »
     px, py = point.getData()
     assert np.allclose([px[0], py[0]], [0, 1], atol=1e-9)        # un quart de tour
     assert np.allclose(feet.getData()[1], [0, 1])                  # ombres : (x, 0) et (0, y)
@@ -132,3 +133,33 @@ def test_lettre_variante_refusee():
     msgs, spans = errors("a = 2\nc(t) = [cos(t + ϕ), a]\n")
     assert "variante de « φ »" in msgs[2] and spans[2] == "ϕ"
     assert parse_document("φ = 2\nb = φ + 1\naffiche(b)\n").outputs == [(3, "3")]
+
+
+def test_vecteur_vitesse(qapp, tmp_path):
+    doc = parse_document("b(t) = [5t, 10t - 4.9 t^2]\ntrace(b {vitesse: 0.5, fin: 2})\n"
+                         "c(t) = [cos(t), sin(t)]\ntrace(c {vitesse: oui})\n")
+    assert doc.errors == []
+    b, c = doc.curves
+    assert b.style.velocity == 0.5 and b.style.mobile and c.style.velocity == 1
+    vx, vy = b.expression.evaluate_velocity(np.array([0.0, 1.0]))
+    assert np.allclose(vx, [5, 5]) and np.allclose(vy, [10, 0.2])
+    window = MainWindow(settings=QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat),
+                        draft_path=tmp_path / "d.graph")
+    window._set_text("c(t) = [2cos(t), 2sin(t)]\ntrace(c {vitesse: oui})\n", None)
+    window.plot2d.set_time(math.pi / 2)
+    (_, _, _, arrow), = window.plot2d._mobiles
+    xs, ys = arrow.getData()
+    # au sommet du cercle (0, 2), la vitesse est [-2, 0] : flèche de (0, 2) vers (-2, 2)
+    assert np.allclose([xs[0], ys[0], xs[1], ys[1]], [0, 2, -2, 2], atol=1e-9)
+    assert arrow.name() == "c'(t) : la vitesse"
+    window.close()
+
+
+def test_vitesse_erreurs():
+    msgs, spans = errors("f(x) = x\ntrace(f {vitesse: oui})\n")
+    assert "courbes paramétrées" in msgs[2] and spans[2] == "vitesse"
+    msgs, spans = errors("c(t) = [t, t]\ntrace(c {vitesse: -1})\n")
+    assert "échelle positive" in msgs[2] and spans[2] == "-1"
+    msgs, spans = errors("c(t) = [t, t]\ntrace(c {vitesse: vite})\n")
+    assert "oui, non, ou l'échelle" in msgs[2]
+    assert parse_document("c(t) = [t, t]\ntrace(c {vitesse: non})\n").curves[0].style.velocity == 0

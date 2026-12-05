@@ -4,7 +4,7 @@ theme: Matrices
 mots: det
 resume: un seul nombre qui dit par combien une matrice multiplie les surfaces ; s'il vaut 0, elle n'a pas d'inverse
 voir: matrice, produit-matriciel, inverse, systeme
-ordre: 12
+ordre: 13
 ---
 
 # Le déterminant

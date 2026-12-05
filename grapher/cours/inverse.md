@@ -4,7 +4,7 @@ theme: Matrices
 mots: inv
 resume: la matrice qui défait ce qu'une autre a fait ; elle n'existe que si le déterminant n'est pas nul
 voir: determinant, produit-matriciel, matrice
-ordre: 13
+ordre: 14
 ---
 
 # L'inverse d'une matrice

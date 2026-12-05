@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
 
@@ -170,7 +172,108 @@ def derive(expr, *spec):
     return _clean(sp.diff(sp.sympify(expr), *args))
 
 
-SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive}
+# --- Primitives et intégrales --------------------------------------------------
+#
+# sp.integrate peut être très long sur une formule compliquée, et le document est
+# relu à chaque frappe : le calcul se fait dans un fil à part, avec une limite de
+# temps. S'il la dépasse, il continue en arrière-plan et son résultat est gardé :
+# il sera disponible à la relecture suivante.
+INTEGRATION_TIMEOUT = 3.0
+_integration_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="integrale")
+_integrations: dict[tuple, Future] = {}
+
+# Fonctions qu'une primitive peut contenir : celles du langage (et leurs cousines,
+# asinh…), que NumPy sait calculer. erf, Si, li… (« fonctions spéciales ») sont exclues.
+_ELEMENTARY = (sp.sin, sp.cos, sp.tan, sp.asin, sp.acos, sp.atan, sp.sinh, sp.cosh,
+               sp.tanh, sp.asinh, sp.acosh, sp.atanh, sp.exp, sp.log, sp.Abs, sp.floor,
+               sp.ceiling, sp.sign, sp.Heaviside, sp.Piecewise, sp.Min, sp.Max)
+
+
+def _integrate(name: str, expr: sp.Expr, *args) -> sp.Expr:
+    key = (expr, args)
+    future = _integrations.get(key)
+    if future is None:
+        future = _integrations[key] = _integration_pool.submit(sp.integrate, expr, *args)
+    try:
+        return future.result(timeout=INTEGRATION_TIMEOUT)
+    except FutureTimeout:
+        raise ExpressionError(
+            f"{name} : calcul trop long ({INTEGRATION_TIMEOUT:g} s), la formule est peut-être "
+            "trop compliquée ; le calcul continue en arrière-plan") from None
+    except Exception:   # SymPy ne sait pas faire : comme une intégrale non calculée
+        return sp.Integral(expr, *args)
+
+
+def _is_elementary(expr: sp.Expr) -> bool:
+    return not expr.has(sp.Integral) and all(
+        isinstance(f, _ELEMENTARY) for f in expr.atoms(sp.Function))
+
+
+def _number(value, name: str, usage: str) -> sp.Expr:
+    value = sp.sympify(value)
+    if is_matrix(value) or value.free_symbols or not value.is_finite:
+        raise ExpressionError(f"{name} : « {format_formula(value)} » n'est pas un nombre, "
+                              f"écrivez {usage}")
+    return value
+
+
+def primitive(expr, *spec):
+    """primitive(formule, x) : celle qui vaut 0 en 0 (si elle y est définie) ;
+    primitive(formule, x, x0, y0) : celle qui vaut y0 en x = x0."""
+    usage = "primitive(formule, x) ou primitive(formule, x, 0, 5) (celle qui vaut 5 en x = 0)"
+    if not spec or spec[0] not in (X, Y, T) or len(spec) not in (1, 3):
+        raise ExpressionError(f"primitive : écrivez {usage}")
+    var, expr = spec[0], sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("primitive : la formule doit être un nombre, pas une matrice")
+    result = _integrate("primitive", expr, var)
+    if not _is_elementary(result):
+        raise ExpressionError(
+            f"primitive : « {format_formula(expr)} » n'a pas de primitive qui s'écrive avec "
+            f"les fonctions usuelles ; l'aire entre deux bornes se calcule quand même : "
+            f"integrale({format_formula(expr)}, {var}, 0, 1)")
+    if len(spec) == 3:
+        x0, y0 = (_number(v, "primitive", usage) for v in spec[1:])
+        at = result.subs(var, x0)
+        if not (at.is_finite and at.is_real):
+            raise ExpressionError(f"primitive : elle n'est pas définie en {var} = "
+                                  f"{format_formula(x0)}, choisissez un autre point")
+        return result - at + y0
+    at = result.subs(var, 0)
+    if at.is_finite and at.is_real and at != 0:   # celle qui vaut 0 en 0
+        return result - at
+    return result
+
+
+def integrale(expr, *spec):
+    """integrale(formule, x, a, b) : l'aire (comptée en négatif sous l'axe) entre a et b."""
+    usage = "integrale(formule, x, a, b), ex. integrale(x^2, x, 0, 3)"
+    if len(spec) != 3 or spec[0] not in (X, Y, T):
+        raise ExpressionError(f"integrale : écrivez {usage}")
+    var, expr = spec[0], sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("integrale : la formule doit être un nombre, pas une matrice")
+    a, b = (_number(v, "integrale", usage) for v in spec[1:])
+    if expr.free_symbols - {var}:
+        # integrale(f(x, y), x, 0, 1) : une fonction de y, exacte seulement
+        result = _integrate("integrale", expr, (var, a, b))
+        if result.has(sp.Integral):
+            raise ExpressionError(f"integrale : impossible de calculer {usage}")
+        return result
+    result = _integrate("integrale", expr, (var, a, b))
+    if result.has(sp.Integral) or not _is_elementary(result):
+        result = sp.Integral(expr, (var, a, b)).evalf(6)   # valeur approchée
+    if result in (sp.oo, -sp.oo, sp.zoo) or result.has(sp.oo, -sp.oo, sp.zoo):
+        raise ExpressionError(f"integrale : l'aire est infinie entre {format_formula(a)} et "
+                              f"{format_formula(b)} (la courbe part à l'infini)")
+    if not (result.is_number and result.is_finite and result.is_real):
+        raise ExpressionError(f"integrale : pas de valeur entre {format_formula(a)} et "
+                              f"{format_formula(b)} (la fonction n'y est pas définie partout ?)")
+    return result
+
+
+SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
+                                        "integrale": integrale}
 
 _NAMES = {**VARIABLES, **CONSTANTS, **FUNCTIONS, **SPECIAL_FUNCTIONS}
 
@@ -235,6 +338,26 @@ def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict)
     return PRIME.sub(replace, source)
 
 
+@lru_cache(maxsize=256)
+def _velocity_function(expr: sp.Expr) -> Callable:
+    """c(t) = [x, y] -> fonction NumPy de c'(t) = [x', y'] (chaque coordonnée dérivée)."""
+    return sp.lambdify(T, [_clean(sp.diff(e, T)) for e in expr], modules="numpy")
+
+
+def _evaluate_pair(func: Callable, t) -> tuple[np.ndarray, np.ndarray]:
+    t = np.asarray(t, dtype=float)
+    with np.errstate(all="ignore"):
+        coords = []
+        for values in func(t):
+            out = np.asarray(values)
+            if np.iscomplexobj(out):
+                out = np.where(np.abs(out.imag) < 1e-12, out.real, np.nan)
+            out = np.broadcast_to(out.astype(float), t.shape).copy()
+            out[~np.isfinite(out)] = np.nan
+            coords.append(out)
+    return coords[0], coords[1]
+
+
 @dataclass(frozen=True)
 class Expression:
     text: str
@@ -263,17 +386,11 @@ class Expression:
 
     def evaluate_xy(self, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Points (x, y) d'une courbe paramétrée pour les valeurs ``t`` (NaN si non définis)."""
-        t = np.asarray(t, dtype=float)
-        with np.errstate(all="ignore"):
-            coords = []
-            for values in self._func(t):
-                out = np.asarray(values)
-                if np.iscomplexobj(out):
-                    out = np.where(np.abs(out.imag) < 1e-12, out.real, np.nan)
-                out = np.broadcast_to(out.astype(float), t.shape).copy()
-                out[~np.isfinite(out)] = np.nan
-                coords.append(out)
-        return coords[0], coords[1]
+        return _evaluate_pair(self._func, t)
+
+    def evaluate_velocity(self, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Vecteur vitesse c'(t) = [x'(t), y'(t)] d'une courbe paramétrée."""
+        return _evaluate_pair(_velocity_function(self.expr), t)
 
     def evaluate(self, x: np.ndarray, y: np.ndarray | None = None,
                  t: float | np.ndarray | None = None) -> np.ndarray:
@@ -453,8 +570,11 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     try:
         expr = parse_expr(source, local_dict=names, transformations=_TRANSFORMS)
     except ExpressionError as exc:
-        # Message précis venant de derive(…) : on souligne « derive ».
-        exc.span = exc.span or name_span(original, "derive")
+        # Message précis venant de derive(…), primitive(…), integrale(…) : on souligne
+        # le nom de la fonction (le premier mot du message).
+        special = str(exc).split(" ", 1)[0]
+        exc.span = exc.span or name_span(original, special if special in SPECIAL_FUNCTIONS
+                                         else "derive")
         raise
     except MatrixSyntaxError as exc:
         # det(2), A[5, 1]… : on souligne la fonction ou les crochets en cause.

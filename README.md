@@ -49,7 +49,8 @@ trace(h {palette: plasma})
   (t = le temps, barre de lecture sous le graphique, propriété `durée`). Toute fonction a un nom.
 - `nom(t) = [x, y]` : courbe paramétrée (cercle `[cos(t), sin(t)]`, trajectoire…), tracée
   pour t de `début` à `fin` (0 à 2π par défaut) ; `mobile: oui` fait avancer un point dessus,
-  `ombres: oui` ajoute ses ombres sur les axes. Repère orthonormé dès qu'il y en a une.
+  `ombres: oui` ajoute ses ombres sur les axes, `vitesse: oui` la flèche du vecteur vitesse
+  `c'(t) = [x'(t), y'(t)]` (chaque coordonnée dérivée). Repère orthonormé dès qu'il y en a une.
 - `animation {durée: 50 * 12}` : longueur de la boucle de la barre de lecture pour tout le
   graphique (sinon la plus longue des durées des courbes).
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
@@ -81,6 +82,10 @@ trace(h {palette: plasma})
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
   La formule développée s'affiche sous l'éditeur et au survol d'un nom.
+- Primitives et intégrales exactes : `F(x) = primitive(f(x), x)` (celle qui vaut 0 en 0),
+  `primitive(f(x), x, 0, 5)` (celle qui vaut 5 en 0), `integrale(f(x), x, 0, 2)` (l'aire
+  sous la courbe ; valeur approchée quand il n'y a pas de primitive usuelle, comme pour
+  `exp(-x^2)`). `trace(f {aire: 0 à 2})` colorie l'aire et donne sa valeur dans la légende.
 - Une fonction peut utiliser celles définies **plus haut** :
 
   ```
@@ -98,10 +103,12 @@ trace(h {palette: plasma})
 | `style` | 2D | `plein`, `tirets`, `pointillés` |
 | `palette` | 3D | `viridis plasma inferno magma cividis turbo` (ignorée si `couleur` est donnée) |
 | `légende` | 2D et 3D | texte ajouté après le nom dans la légende, entre guillemets s'il contient des virgules |
+| `aire` | courbes `y = f(x)` | `0 à 2` : aire coloriée sous la courbe (hachurée sous l'axe), valeur dans la légende |
 | `durée` | courbes animées `(x, t)` | longueur de la boucle : t va de 0 à durée puis recommence (défaut 10) |
 | `début`, `fin` | courbes paramétrées `(t)` | valeurs de t du tracé, nombre ou formule (défaut 0 et 2π) |
 | `mobile` | courbes paramétrées `(t)` | `oui` : un point parcourt la courbe en `fin - début` secondes |
 | `ombres` | courbes paramétrées `(t)` | `oui` : le point mobile et ses ombres sur les axes |
+| `vitesse` | courbes paramétrées `(t)` | `oui` : flèche du vecteur vitesse `c'(t)` sur le point mobile ; un nombre : son échelle |
 
 **Durée de l'animation.** La barre de lecture fait avancer t de 0 jusqu'à une durée, puis
 tout recommence. Sans réglage, c'est la plus longue des durées des courbes (`durée` d'une
