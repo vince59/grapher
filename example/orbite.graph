@@ -1,0 +1,36 @@
+# La Terre et Mars autour du Soleil
+# Les constantes, en unités du système international
+a = 1.496 * 10^11     # demi-grand axe : distance moyenne au Soleil (m)
+M = 1.989 * 10^30     # masse du Soleil (kg)
+m = 5.972 * 10^24     # masse de la Terre (kg)
+G = 6.674 * 10^-11    # constante de gravitation
+
+T = 2π * sqrt(a^3 / (G * (M + m)))   # période : durée d'un tour (s)
+affiche("un tour de la Terre = ", format(T {décimales: 0, milliers: oui}), " s")
+affiche("                    = ", format(T / 86400 {décimales: 2}), " jours")
+
+# Mars : 1,524 fois plus loin. Même formule pour sa période :
+# plus loin, la planète va moins vite ET a plus de chemin à faire (3e loi de Kepler)
+a_mars = 1.524 * a
+m_mars = 6.417 * 10^23
+T_mars = 2π * sqrt(a_mars^3 / (G * (M + m_mars)))
+affiche("un tour de Mars = ", format(T_mars / T {décimales: 2}), " années terrestres")
+
+affiche("vitesse de la Terre : ", format(2π a / T / 1000 {décimales: 1}), " km/s")
+affiche("vitesse de Mars : ", format(2π a_mars / T_mars / 1000 {décimales: 1}), " km/s")
+
+# Le dessin : on change d'unités pour qu'il tienne à l'écran
+# distances en millions de km, t en mois : 1 seconde à l'écran = 1 mois
+mois = 30.44 * 86400            # un mois, en secondes
+r = a / 10^9                    # rayon de l'orbite de la Terre en millions de km (≈ 150)
+ω = 2π * mois / T               # angle parcouru par la Terre en un mois (rad)
+r_mars = a_mars / 10^9
+ω_mars = 2π * mois / T_mars
+
+terre(t) = [r cos(ω t), r sin(ω t)]
+mars(t) = [r_mars cos(ω_mars t), r_mars sin(ω_mars t)]
+soleil(t) = [7 cos(t), 7 sin(t)]   # (taille exagérée : le vrai rayon est 0,7 million de km)
+
+trace(soleil {couleur: orange, épaisseur: 4, légende: "le Soleil"})
+trace(terre {fin: T / mois, mobile: oui, couleur: bleu, légende: "la Terre, 1 s = 1 mois"})
+trace(mars {fin: T_mars / mois, mobile: oui, couleur: rouge, légende: "Mars"})
