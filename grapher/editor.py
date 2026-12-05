@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
 from grapher.document import (
     DISPLAY,
+    ANIMATION_LINE,
     FORMAT_LINE,
     PROPERTY,
     HEADER,
@@ -109,7 +110,7 @@ def classify_line(
             elif normalize(prop.group("key")) in ("couleur", "color") and (color := resolve_color(value)):
                 spans.append((offset + prop.start("value"), len(value), f"swatch:{color}"))
 
-    if fmt := FORMAT_LINE.match(text):
+    if fmt := FORMAT_LINE.match(text) or ANIMATION_LINE.match(text):
         spans.append((fmt.start(1), len(fmt.group(1)), "keyword"))
         tokens(fmt.group(2), fmt.start(2))
         brace_properties("{" + fmt.group(2), fmt.start(2) - 1)

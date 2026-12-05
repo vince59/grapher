@@ -95,3 +95,29 @@ def test_dessin_point_mobile_et_ombres(qapp, tmp_path):
     window._set_text("f(x) = x\ntrace(f)\n", None)
     assert not plot.getViewBox().state["aspectLocked"] and plot._mobiles == []
     window.deleteLater()
+
+
+def test_animation_duree_globale():
+    base = "c(t) = [cos(t), sin(t)]\nd(t) = [2cos(t), 2sin(t)]\n"
+    trace = "trace(c {mobile: oui, fin: 3}, d {mobile: oui, fin: 5})\n"
+    assert parse_document(base + trace).animation_duration == 5
+    doc = parse_document(base + "n = 4\nanimation {durée: n * 10}\n" + trace)
+    assert doc.errors == [] and doc.animation_duration == 40
+    # sans rien d'animé, pas de barre de lecture
+    assert parse_document("animation {durée: 60}\n").animation_duration is None
+    # s'applique aussi aux courbes animées (x, t)
+    doc = parse_document("p(x, t) = sin(x - t)\ntrace(p {durée: 4})\nanimation {durée: 2π}\n")
+    assert doc.animation_duration == pytest.approx(2 * math.pi)
+
+
+def test_animation_erreurs():
+    _, spans = errors("animation {vitesse: 2}\n")
+    assert list(spans.values()) == ["vitesse"]
+    msgs, spans = errors("animation {durée: -1}\n")
+    assert "entre 0 et" in msgs[1] and spans[1] == "-1"
+    msgs, spans = errors("animation {durée: x}\n")
+    assert spans[1] == "x"
+    msgs, _ = errors("animation(durée: 3)\n")
+    assert "animation {durée: 60}" in msgs[1]
+    msgs, _ = errors("animation = 3\n")
+    assert msgs

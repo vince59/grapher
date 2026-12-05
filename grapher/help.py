@@ -314,7 +314,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>derive</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>derive</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -528,6 +528,12 @@ trace(p {durée: 4})                   # t va de 0 à 4, puis recommence
 <ul>
 <li><code>durée</code> fixe la longueur de la boucle (10 par défaut). Avec plusieurs courbes
 animées, la plus longue durée l'emporte.</li>
+<li>Une ligne <code>animation {{durée: …}}</code> fixe la boucle de la barre de lecture pour
+<b>tout</b> le graphique, et l'emporte sur les durées des courbes. La valeur peut être une
+formule (<code>animation {{durée: 10 * 2π}}</code>). Utile quand plusieurs mouvements de
+périodes différentes doivent continuer sans que tout recommence trop tôt : chaque point
+mobile boucle sur son propre parcours, sans à-coup, jusqu'à la fin de la boucle (au plus
+36000).</li>
 <li>Courbes fixes et animées se mélangent dans un même <code>trace</code>.</li>
 <li><code>t</code> s'utilise partout : variables et fonctions définies plus haut, dérivées
 (<code>derive(p(x, t), t)</code> donne la vitesse de chaque point).

@@ -46,7 +46,7 @@ from grapher.expression import (
     parse_constant,
 )
 
-KEYWORDS = {"trace", "affiche", "print", "format"}
+KEYWORDS = {"trace", "affiche", "print", "format", "animation"}
 VARIABLE_ROLES = {
     "x": "la variable des fonctions",
     "y": "la deuxième variable des surfaces",
@@ -61,6 +61,9 @@ VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(.*)$")                   # a = …
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
 DISPLAY = re.compile(r"^\s*(affiche|print)\s*\((.*)\)\s*$")   # affiche("a = ", a)
 FORMAT_LINE = re.compile(r"^\s*(format)\s*\{(.*)\}\s*$")        # format {décimales: 2}
+ANIMATION_LINE = re.compile(r"^\s*(animation)\s*\{(.*)\}\s*$")  # animation {durée: 60}
+_ANIMATION_START = re.compile(r"^\s*(animation)\s*[({]")
+MAX_LOOP = 36000.0   # 10 heures
 _FORMAT_START = re.compile(r"^\s*(format)\s*[({]")
 _LOCAL_FORMAT = re.compile(r"\s*(format)\s*\((.*)\)\s*", re.S)   # format(a {décimales: 2})
 _TRACE_ARG = re.compile(r"([^\W\d]\w*)('*)")   # f, f', f''…
@@ -182,6 +185,8 @@ class Document:
     # Instructions écrites sur plusieurs lignes (matrice dont le crochet reste ouvert) :
     # ligne de début -> [(ligne, colonne de début dans le texte joint, longueur)].
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
+    # Durée de la boucle fixée par une ligne « animation {durée: …} », None sinon.
+    loop: float | None = None
 
     @property
     def names(self) -> set[str]:
@@ -228,7 +233,9 @@ class Document:
         durations = [f.style.duration for f in self.curves if f.expression.is_animated]
         durations += [f.style.end - f.style.start for f in self.curves
                       if f.expression.is_parametric and f.style.mobile]
-        return max(durations) if durations else None
+        if not durations:
+            return None
+        return self.loop if self.loop is not None else max(durations)
 
 
 @dataclass
@@ -384,7 +391,8 @@ def _open_brackets(line: str) -> int:
 
 def _is_statement(line: str) -> bool:
     """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
-    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, FORMAT_LINE))
+    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, FORMAT_LINE,
+                                                    ANIMATION_LINE))
 
 
 def _logical_lines(lines: list[str], doc: Document) -> list[tuple[int, str]]:
@@ -430,6 +438,7 @@ def parse_document(text: str) -> Document:
     # Chaque affiche(...), évalué à la fin, avec le format par défaut en vigueur à sa ligne.
     displays: list[tuple[int, re.Match, NumberFormat | None]] = []
     number_format: NumberFormat | None = None   # fixé par une ligne « format {…} »
+    animation: list[tuple[int, list]] = []  # lignes « animation {…} », évaluées à la fin
     last_function: str | None = None       # pour suggérer où placer une propriété
 
     for number, line in lines:
@@ -454,6 +463,14 @@ def parse_document(text: str) -> Document:
                 number_format = (_number_format(NumberFormat(), props, number, doc)
                                  if fmt_line.group(2).strip() else None)
                 continue
+            if anim := ANIMATION_LINE.match(line):
+                # Réglage de la barre de lecture, évalué à la fin (variables connues).
+                animation.append((number, _parse_props(anim.group(2), anim.start(2), number,
+                                                       doc, "durée: 60")))
+                continue
+            if anim_start := _ANIMATION_START.match(line):
+                raise ExpressionError("animation : écrivez animation {durée: 60} sur sa ligne",
+                                      (anim_start.start(1), len(line)))
             if fmt_start := _FORMAT_START.match(line):
                 raise ExpressionError(
                     "format : écrivez format {décimales: 2, milliers: oui} sur sa ligne, "
@@ -537,6 +554,8 @@ def parse_document(text: str) -> Document:
     doc.constants = constants
     if traces:
         doc.traced = _resolve_traces(traces, doc, failed)
+    for number, props in animation:
+        _set_animation(props, number, doc)
     for number, display, number_format in displays:
         parts = _evaluate_display(display, number, doc, failed, number_format)
         if parts is not None:
@@ -544,6 +563,25 @@ def parse_document(text: str) -> Document:
             doc.output_parts[number] = parts
     doc.errors.sort(key=lambda e: e[0])
     return doc
+
+
+def _set_animation(props, number: int, doc: Document) -> None:
+    """« animation {durée: 12 * 10} » : longueur de la boucle de la barre de lecture,
+    commune à toutes les courbes animées (en unités de t, une formule est permise)."""
+    for key, value, key_span, value_span in props:
+        try:
+            if normalize(key) not in ("duree", "duration"):
+                raise ExpressionError(f"propriété inconnue : {key} (animation : durée)", "key")
+            try:
+                loop = float(sp.N(parse_constant(value, "durée", doc.lambdas, doc.constants)))
+            except (ExpressionError, TypeError) as exc:
+                raise ExpressionError("durée : une valeur de t, ex. 60 ou 10 * 2π") from exc
+            if not 0 < loop <= MAX_LOOP:
+                raise ExpressionError(f"durée : un nombre entre 0 et {MAX_LOOP:g} (unités de t)")
+            doc.loop = loop
+        except ExpressionError as exc:
+            exc.span = key_span if exc.span == "key" or not value.strip() else value_span
+            _report(doc, number, exc)
 
 
 def _report(doc: Document, number: int, exc: ExpressionError) -> None:

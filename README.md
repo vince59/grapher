@@ -50,6 +50,8 @@ trace(h {palette: plasma})
 - `nom(t) = [x, y]` : courbe paramétrée (cercle `[cos(t), sin(t)]`, trajectoire…), tracée
   pour t de `début` à `fin` (0 à 2π par défaut) ; `mobile: oui` fait avancer un point dessus,
   `ombres: oui` ajoute ses ombres sur les axes. Repère orthonormé dès qu'il y en a une.
+- `animation {durée: 50 * 12}` : longueur de la boucle de la barre de lecture pour tout le
+  graphique (sinon la plus longue des durées des courbes).
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
   dans les fonctions et les autres variables.
 - Lettres grecques autorisées dans les noms (`λ = 3`, `ω(x) = …`), `π` = `pi`.

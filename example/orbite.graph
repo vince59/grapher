@@ -31,6 +31,10 @@ terre(t) = [r cos(ω t), r sin(ω t)]
 mars(t) = [r_mars cos(ω_mars t), r_mars sin(ω_mars t)]
 soleil(t) = [7 cos(t), 7 sin(t)]   # (taille exagérée : le vrai rayon est 0,7 million de km)
 
+# La barre de lecture recommence au bout de 50 ans (600 mois) : la Terre (12 mois)
+# et Mars (22,6 mois) tournent chacune à son rythme, sans retour en arrière d'ici là.
+animation {durée: 50 * 12}
+
 trace(soleil {couleur: orange, épaisseur: 4, légende: "le Soleil"})
 trace(terre {fin: T / mois, mobile: oui, couleur: bleu, légende: "la Terre, 1 s = 1 mois"})
 trace(mars {fin: T_mars / mois, mobile: oui, couleur: rouge, légende: "Mars"})
