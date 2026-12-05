@@ -20,6 +20,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 
+import numpy as np
 import sympy as sp
 from PySide6.QtGui import QColor
 
@@ -38,11 +39,12 @@ from grapher.expression import (
     derivative,
     format_formula,
     format_value,
+    name_span,
     parse,
     parse_constant,
 )
 
-KEYWORDS = {"trace"}
+KEYWORDS = {"trace", "affiche", "print"}
 VARIABLE_ROLES = {
     "x": "la variable des fonctions",
     "y": "la deuxième variable des surfaces",
@@ -55,6 +57,7 @@ RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
 HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
 VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(.*)$")                   # a = …
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
+DISPLAY = re.compile(r"^\s*(affiche|print)\s*\((.*)\)\s*$")   # affiche("a = ", a)
 _TRACE_ARG = re.compile(r"([^\W\d]\w*)('*)")   # f, f', f''…
 _NAME_USE = re.compile(r"(?<![^\W\d])([^\W\d]\w*)")   # noms utilisés dans une formule
 PROPERTY = re.compile(r"^\s*([^\W\d]\w*)\s*:(.*)$")
@@ -134,6 +137,8 @@ class Document:
     lambdas: dict[str, sp.Lambda] = field(default_factory=dict)
     # Variables « a = 2 » : valeur exacte.
     constants: dict[str, sp.Expr] = field(default_factory=dict)
+    # Résultat de chaque affiche(…) / print(…) : (ligne, texte), montré au bout de la ligne.
+    outputs: list[tuple[int, str]] = field(default_factory=list)
 
     @property
     def names(self) -> set[str]:
@@ -323,6 +328,7 @@ def parse_document(text: str) -> Document:
     constants: dict[str, sp.Expr] = {}     # variables utilisables par la suite
     failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
     traces: list[TraceItem] = []           # chaque fonction citée par trace(...)
+    displays: list[tuple[int, re.Match]] = []   # chaque affiche(...), évalué à la fin
     last_function: str | None = None       # pour suggérer où placer une propriété
 
     for number, line in enumerate(lines, start=1):
@@ -331,6 +337,14 @@ def parse_document(text: str) -> Document:
 
         name = None
         try:
+            if display := DISPLAY.match(line):
+                if not display.group(2).strip():
+                    raise ExpressionError(
+                        f'{display.group(1)} : indiquez quoi afficher, ex. affiche("a = ", a)',
+                        (display.start(1), len(line)))
+                displays.append((number, display))
+                continue
+
             if prop := PROPERTY.match(line):
                 # Ancienne écriture : les propriétés se donnent maintenant dans trace.
                 key, value = prop.group(1), prop.group(2).strip()
@@ -408,6 +422,9 @@ def parse_document(text: str) -> Document:
     doc.constants = constants
     if traces:
         doc.traced = _resolve_traces(traces, doc, failed)
+    for number, display in displays:
+        if (text := _evaluate_display(display, number, doc, failed)) is not None:
+            doc.outputs.append((number, text))
     doc.errors.sort(key=lambda e: e[0])
     return doc
 
@@ -428,6 +445,79 @@ def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
             start = offset + part.start() + len(part.group()) - len(part.group().lstrip())
             return start, start + max(len(param), 1)
     return _content_span(header, 2)
+
+
+def _evaluate_display(display: re.Match, number: int, doc: Document, failed) -> str | None:
+    """Texte produit par « affiche("a = ", a, " m") » ; None (et erreur signalée) si un
+    morceau est invalide. Les morceaux sont séparés par une espace, comme print en Python."""
+    content, base = display.group(2), display.start(2)
+    keyword = display.group(1)
+
+    # Guillemet jamais fermé ?
+    closing, quote_at = None, 0
+    for i, char in enumerate(content):
+        if closing:
+            if char == closing:
+                closing = None
+        elif char in QUOTES:
+            closing, quote_at = QUOTES[char], i
+    if closing:
+        _report(doc, number, ExpressionError(
+            f"guillemet {content[quote_at]} jamais fermé (il manque {closing})",
+            (base + quote_at, base + quote_at + 1)))
+        return None
+
+    pieces: list[str] = []
+    for piece, start in split_top_level(content):
+        if not piece.strip():
+            continue
+        lead = len(piece) - len(piece.lstrip())
+        span = (base + start + lead, base + start + lead + len(piece.strip()))
+        if piece.strip()[0] in QUOTES:          # texte : affiché tel quel
+            inner = piece.strip()[1:-1]
+            # « … » s'écrit avec des espaces intérieures, qui ne font pas partie du texte.
+            pieces.append(inner.strip() if piece.strip()[0] == "«" else inner)
+            continue
+        try:
+            pieces.append(_display_value(piece, doc, failed))
+        except ExpressionError as exc:
+            if exc.span is None:
+                exc.span = span
+            else:
+                exc.shifted(base + start)
+            exc.args = (f"{keyword} : {exc}",)
+            _report(doc, number, exc)
+            return None
+
+    text = ""
+    for piece in pieces:   # une espace entre deux morceaux, sauf si le texte en a déjà une
+        if text and not text[-1].isspace() and not piece[:1].isspace():
+            text += " "
+        text += piece
+    return text
+
+
+def _display_value(source: str, doc: Document, failed) -> str:
+    """Valeur d'une expression de affiche(…) : « 100pi ≈ 314.159 »."""
+    for match in _NAME_USE.finditer(source):
+        if match.group(1) in failed:
+            used = match.group(1)
+            raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})",
+                                  match.span(1))
+    expr = parse(source, ("x", "y", "t"), doc.lambdas, doc.constants).expr
+    if expr.free_symbols:
+        variables = sorted(str(s) for s in expr.free_symbols)
+        raise ExpressionError(
+            f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "
+            f"précise, ex. f(2) plutôt que f(x)", name_span(source, variables[0])
+        )
+    try:
+        value = complex(sp.N(expr))
+    except (TypeError, ValueError):
+        value = complex("nan")
+    if not np.isfinite(value) or abs(value.imag) > 1e-12:
+        raise ExpressionError(f"« {source.strip()} » n'a pas de valeur réelle")
+    return format_value(expr)
 
 
 def _unnamed_hint(line: str) -> str:

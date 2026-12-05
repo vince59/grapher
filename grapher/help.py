@@ -114,6 +114,9 @@ tangente(x, t) = distance(t) + distance'(t) * (x - t)
 trace(distance {épaisseur: 3, légende: "compteur kilométrique (km)"})
 trace(distance' {couleur: rouge, légende: "compteur de vitesse, sa dérivée (1 = 60 km/h)"})
 trace(tangente {couleur: gris, style: tirets, durée: 10, légende: "si je gardais ma vitesse"})
+
+affiche("à 2,5 min : ", distance(2.5), " km parcourus, à ", distance'(2.5) * 60, " km/h")
+affiche("au feu rouge (5 min) : ", distance'(5) * 60, " km/h")
 """),
     ("Polynôme, dérivée et tangente", """\
 p(x) = x^3 / 4 - 3x
@@ -261,7 +264,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
-<a href="#animation">Animation</a> ·
+<a href="#affiche">affiche</a> · <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
@@ -286,7 +289,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>derive</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>derive</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -389,6 +392,28 @@ formule, faire des dérivées partielles ou d'ordre supérieur :</p>
 développée de la fonction où se trouve le curseur (sur une ligne <code>trace</code>,
 celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, affiche
 aussi sa formule.</li>
+</ul>
+
+<h2 id="affiche"><a name="affiche"></a>Afficher des valeurs : affiche (ou print)</h2>
+<p><code>affiche(…)</code> calcule et montre des valeurs : des textes entre guillemets et des
+expressions, séparés par des virgules, comme le <code>print</code> de Python
+(<code>print</code> est accepté aussi). Le résultat s'affiche <b>au bout de la ligne</b>,
+en gris, et dans le panneau <b>Résultats</b> sous l'éditeur ; il se met à jour pendant
+la frappe.</p>
+{code_html('''a = 10
+f(x) = x^2 / 4
+affiche("a = ", a)                       # ⟶ a = 10
+affiche("pente en 2 : ", f'(2))          # ⟶ pente en 2 : 1
+affiche("aire du disque : ", π * a^2)    # ⟶ aire du disque : 100pi ≈ 314.159
+''')}
+<ul>
+<li>Toute expression qui donne un nombre est acceptée : variables, <code>f(2)</code>,
+<code>f'(2)</code>, <code>derive(…)</code>, <code>π</code>… Elle ne doit pas dépendre de
+<code>x</code>, <code>y</code> ou <code>t</code> : écrivez <code>f(2)</code>, pas <code>f(x)</code>.</li>
+<li>La valeur exacte est suivie d'une valeur approchée quand c'est utile
+(<code>100pi ≈ 314.159</code>).</li>
+<li>Comme <code>trace</code>, <code>affiche</code> peut être placé n'importe où et utiliser des
+noms définis plus bas.</li>
 </ul>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>

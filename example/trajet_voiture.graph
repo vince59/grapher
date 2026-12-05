@@ -17,3 +17,8 @@ tangente(x, t) = distance(t) + distance'(t) * (x - t)
 trace(distance {épaisseur: 3, légende: "compteur kilométrique (km)"})
 trace(distance' {couleur: rouge, légende: "compteur de vitesse, sa dérivée (1 = 60 km/h)"})
 trace(tangente {couleur: gris, style: tirets, durée: 10, légende: "si je gardais ma vitesse"})
+
+# Quelques valeurs, lues sur les deux compteurs (1 km/min = 60 km/h).
+affiche("à 2,5 min : ", distance(2.5), " km parcourus, à ", distance'(2.5) * 60, " km/h")
+affiche("au feu rouge (5 min) : ", distance(5), " km, à ", distance'(5) * 60, " km/h")
+affiche("à l'arrivée : ", distance(10), " km en 10 minutes")

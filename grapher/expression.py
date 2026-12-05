@@ -278,10 +278,20 @@ def parse_constant(
 
 
 def format_value(value: sp.Expr) -> str:
-    """« 2pi ≈ 6.28319 » ; les entiers et décimaux restent tels quels."""
+    """« 2pi ≈ 6.28319 » ; les entiers et décimaux restent tels quels, et une fraction
+    qui tombe juste en décimal s'écrit en décimal (5/2 -> 2.5, mais 1/3 ≈ 0.333333)."""
     exact = format_formula(value)
     if value.is_Integer or value.is_Float:
         return exact
+    if value.is_Rational:
+        denominator = int(value.q)
+        while denominator % 2 == 0:
+            denominator //= 2
+        while denominator % 5 == 0:
+            denominator //= 5
+        decimal = f"{float(value):.6f}".rstrip("0").rstrip(".")
+        if denominator == 1 and sp.Rational(decimal) == value:   # décimal fini et court
+            return decimal
     return f"{exact} ≈ {float(sp.N(value)):.6g}"
 
 

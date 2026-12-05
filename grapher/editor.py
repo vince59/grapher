@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
 from grapher.document import (
+    DISPLAY,
     PROPERTY,
     HEADER,
     TRACE,
@@ -34,6 +35,7 @@ _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w
 _BRACE_PROPERTY = re.compile(   # dans trace : « {clé: valeur, légende: "texte, libre"} »
     r'[{,]\s*(?P<key>[^\W\d]\w*)(?P<colon>\s*:)\s*(?P<value>"[^"]*"?|«[^»]*»?|[^,}]*)'
 )
+_QUOTED = re.compile(r'"[^"]*"?|«[^»]*»?')   # texte entre guillemets
 _GREEK_SHORTCUT = re.compile(r"\\([A-Za-z]+)$")   # « \lambda » juste avant le curseur
 _WORD = re.compile(r"[^\W\d]\w*'*")   # nom éventuellement suivi de primes : f, f', f''
 
@@ -93,6 +95,13 @@ def classify_line(
                         "variable" if word in VARIABLES else None)
             if kind:
                 spans.append((offset + match.start(), len(match.group()), kind))
+
+    if display := DISPLAY.match(text):
+        spans.append((display.start(1), len(display.group(1)), "keyword"))
+        tokens(display.group(2), display.start(2))
+        for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
+            spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
+        return spans
 
     if trace := TRACE.match(text):
         spans.append((trace.start(1), len(trace.group(1)), "keyword"))
@@ -191,6 +200,52 @@ class Editor(QPlainTextEdit):
 
         # Infobulle au survol d'un nom : la fenêtre fournit la formule calculée.
         self.describe: Callable[[str], str | None] = lambda word: None
+
+        # Résultats de affiche(…) : {numéro de ligne: texte}, dessinés au bout de la ligne.
+        self.annotations: dict[int, str] = {}
+
+    # --- résultats de affiche(…) ---------------------------------------------
+
+    def set_annotations(self, outputs: list[tuple[int, str]]) -> None:
+        annotations = dict(outputs)
+        if annotations != self.annotations:
+            self.annotations = annotations
+            self.viewport().update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self.annotations:
+            return
+        painter = QPainter(self.viewport())
+        font = self.font()
+        font.setItalic(True)
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        right_edge = self.viewport().width() - 6
+        block = self.firstVisibleBlock()
+        while block.isValid():
+            top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
+            if top > event.rect().bottom():
+                break
+            text = self.annotations.get(block.blockNumber() + 1)
+            if text and block.isVisible():
+                end = QTextCursor(block)
+                end.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                rect = self.cursorRect(end)
+                # Le résultat ne cache jamais le code : s'il ne tient pas après la ligne,
+                # un « ⟶ … » le signale (texte complet dans le panneau Résultats).
+                left = rect.right() + 20
+                for label in (f"⟶  {text}", "⟶ …"):
+                    width = metrics.horizontalAdvance(label) + 12
+                    if left + width <= right_edge:
+                        box = QRect(left, rect.top(), width, rect.height())
+                        painter.fillRect(box, QColor(238, 243, 247))
+                        painter.setPen(QColor("#4a5d70"))
+                        painter.drawText(box.adjusted(6, 0, 0, 0),
+                                         Qt.AlignmentFlag.AlignVCenter, label)
+                        break
+            block = block.next()
+        painter.end()
 
     # --- infobulle --------------------------------------------------------
 

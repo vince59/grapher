@@ -1,0 +1,104 @@
+"""affiche(…) / print(…) : valeurs calculées, montrées au bout de la ligne."""
+
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+from grapher.app import MainWindow
+from grapher.document import parse_document
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def outputs(text: str) -> dict[int, str]:
+    return dict(parse_document(text).outputs)
+
+
+def test_textes_et_valeurs():
+    result = outputs(
+        "a = 10\n"
+        "f(x) = x^2 / 4\n"
+        'affiche("a = ", a)\n'
+        'print("a=",a)\n'
+        "affiche(\"pente en 2 : \", f'(2))\n"
+        'affiche("aire du disque : ", π * a^2)\n'
+        'affiche(a, " m, soit ", a / 1000, " km")\n'
+        "affiche(cos(2))\n"
+        'affiche(« texte, avec virgule », a)\n'
+    )
+    assert result == {
+        3: "a = 10",
+        4: "a= 10",                    # comme print en Python : une espace entre morceaux
+        5: "pente en 2 : 1",
+        6: "aire du disque : 100pi ≈ 314.159",
+        7: "10 m, soit 0.01 km",
+        8: "cos(2) ≈ -0.416147",
+        9: "texte, avec virgule 10",
+    }
+
+
+def test_noms_definis_plus_bas_et_derivees():
+    result = outputs('affiche("v = ", v(3), " ; v\' = ", v\'(3))\nv(x) = x^3\n')
+    assert result == {1: "v = 27 ; v' = 27"}
+
+
+def test_erreurs_soulignees():
+    text = (
+        "f(x) = x\n"
+        'affiche("valeur : ", f(x))\n'      # 2 : dépend de x
+        'affiche("k : ", k)\n'              # 3 : nom inconnu
+        'affiche("pas fermé, 1)\n'          # 4 : guillemet
+        "affiche()\n"                       # 5 : vide
+        'print("r : ", sqrt(-1))\n'         # 6 : pas de valeur réelle
+        "g(x) = sin(\n"                     # 7
+        "affiche(g(1))\n"                   # 8 : g en erreur
+    )
+    doc = parse_document(text)
+    messages = dict(doc.errors)
+    lines = text.splitlines()
+    marks = {n: lines[n - 1][s:e] for n, s, e in doc.error_spans}
+    assert "dépend de x" in messages[2] and marks[2] == "x"
+    assert "variable inconnue : k" in messages[3] and marks[3] == "k"
+    assert "guillemet" in messages[4] and marks[4] == '"'
+    assert "indiquez quoi afficher" in messages[5]
+    assert messages[6].startswith("print :") and marks[6] == "sqrt(-1)"
+    assert "en erreur (ligne 7)" in messages[8] and marks[8] == "g"
+    assert doc.outputs == []
+
+
+def test_mots_reserves():
+    messages = dict(parse_document("affiche = 2\nprint(x) = x\n").errors)
+    assert "mot du langage" in messages[1] and "mot du langage" in messages[2]
+
+
+def test_exemple_trajet_voiture():
+    text = (ROOT / "example" / "trajet_voiture.graph").read_text(encoding="utf-8")
+    assert list(outputs(text).values()) == [
+        "à 2,5 min : 1.25 km parcourus, à 60 km/h",
+        "au feu rouge (5 min) : 2.5 km, à 0 km/h",
+        "à l'arrivée : 5 km en 10 minutes",
+    ]
+
+
+def test_fractions_decimales():
+    result = outputs('affiche(5/2)\naffiche(1/3)\naffiche(3/8)\naffiche(1/1024)\n')
+    assert result == {1: "2.5", 2: "1/3 ≈ 0.333333", 3: "0.375", 4: "1/1024 ≈ 0.000976562"}
+
+
+def test_fenetre_annotations_et_panneau(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
+    window._set_text('a = 3\naffiche("a = ", a)\n', None)
+    assert window.editor.annotations == {2: "a = 3"}
+    assert window.results.text() == "L2 ⟶ a = 3"
+    assert not window.results.isHidden()
+    window._set_text("a = 3\n", None)
+    assert window.editor.annotations == {} and window.results.isHidden()
+    window.deleteLater()

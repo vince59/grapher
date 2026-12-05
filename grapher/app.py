@@ -91,6 +91,16 @@ class MainWindow(QMainWindow):
         self.formula.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.formula.hide()
 
+        # Résultats de tous les affiche(…), toujours visibles (même si la ligne est longue).
+        self.results = QLabel()
+        self.results.setStyleSheet(
+            "color: #33475b; background: #eef3f7; padding: 3px 6px;"
+            "font-family: Consolas, monospace; font-size: 10pt;"
+        )
+        self.results.setWordWrap(True)
+        self.results.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.results.hide()
+
         self.errors = QLabel()
         self.errors.setStyleSheet("color: #c00;")
         self.errors.setWordWrap(True)
@@ -105,6 +115,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor, stretch=1)
+        layout.addWidget(self.results)
         layout.addWidget(self.formula)
         layout.addWidget(self.hint)
         layout.addWidget(self.errors)
@@ -377,16 +388,21 @@ class MainWindow(QMainWindow):
     def _update_formula(self) -> None:
         """Affiche la formule calculée de la fonction (ou la valeur de la variable)
         de la ligne courante ; sur une ligne trace(…), celles des fonctions citées
-        (pratique pour voir f', f'')."""
-        line = strip_comment(self.editor.textCursor().block().text())
-        if definition := HEADER.match(line) or VARDEF.match(line):
-            words = [definition.group(1)]
-        elif trace := TRACE.match(line):
-            # « f {couleur: rouge} » -> « f » : on ne garde que le nom de chaque argument.
-            words = [piece.split("{")[0].strip() for piece, _ in split_top_level(trace.group(2))]
+        (pratique pour voir f', f'') ; sur une ligne affiche(…), son résultat."""
+        cursor = self.editor.textCursor()
+        line = strip_comment(cursor.block().text())
+        output = dict(self.doc.outputs).get(cursor.blockNumber() + 1)
+        if output is not None:
+            formulas = [f"⟶  {output}"]
         else:
-            words = []
-        formulas = [f for f in map(self.doc.describe, words) if f]
+            if definition := HEADER.match(line) or VARDEF.match(line):
+                words = [definition.group(1)]
+            elif trace := TRACE.match(line):
+                # « f {couleur: rouge} » -> « f » : on ne garde que le nom de chaque argument.
+                words = [p.split("{")[0].strip() for p, _ in split_top_level(trace.group(2))]
+            else:
+                words = []
+            formulas = [f for f in map(self.doc.describe, words) if f]
         self.formula.setText("\n".join(formulas))
         self.formula.setVisible(bool(formulas))
 
@@ -403,6 +419,9 @@ class MainWindow(QMainWindow):
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
         self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
         self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
+        self.editor.set_annotations(doc.outputs)
+        self.results.setText("\n".join(f"L{n} ⟶ {text}" for n, text in doc.outputs))
+        self.results.setVisible(bool(doc.outputs))
 
         curves, surfaces = doc.curves, doc.surfaces
         self.plot2d.set_functions(curves)

@@ -53,6 +53,8 @@ trace(h {palette: plasma})
 - Le rendu se règle dans `trace`, entre accolades après le nom :
   `trace(f {couleur: rouge, épaisseur: 2.5}, f' {style: tirets})`.
   `légende: "texte"` ajoute une explication après le nom dans la légende (2D et 3D).
+- `affiche("a = ", a, " m")` (ou `print`) calcule et montre des valeurs : au bout de la ligne
+  et dans le panneau Résultats sous l'éditeur.
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
   La formule développée s'affiche sous l'éditeur et au survol d'un nom.
