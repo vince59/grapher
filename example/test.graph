@@ -3,4 +3,7 @@
 
 f(x) = sin(x)
 g(x) = cos(x)
-h(x) = f(x)+g(x)
+s(x, y) = f(x) * g(y)       # surface construite à partir de f et g
+    couleur: orange
+
+draw(f,s)

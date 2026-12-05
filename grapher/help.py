@@ -1,0 +1,368 @@
+"""Fenêtre d'aide : syntaxe, fonctions, propriétés et exemples.
+
+Les listes (fonctions, couleurs, styles, palettes) viennent du code lui-même ;
+tests/test_help.py vérifie que l'aide couvre tout et que les exemples sont valides.
+"""
+
+from __future__ import annotations
+
+from html import escape
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import QLabel, QTextBrowser, QVBoxLayout, QWidget
+
+from grapher.document import COLORS, LINE_STYLES, PALETTES, parse_document
+from grapher.editor import STYLES, classify_line
+from grapher.expression import FUNCTIONS
+
+# Description et exemple de chaque fonction prédéfinie.
+FUNCTION_HELP: dict[str, tuple[str, str]] = {
+    "sin": ("sinus (x en radians)", "sin(x)"),
+    "cos": ("cosinus", "cos(2x)"),
+    "tan": ("tangente", "tan(x)"),
+    "asin": ("arc sinus, défini sur [-1 ; 1]", "asin(x)"),
+    "acos": ("arc cosinus, défini sur [-1 ; 1]", "acos(x)"),
+    "atan": ("arc tangente", "atan(x)"),
+    "sinh": ("sinus hyperbolique", "sinh(x)"),
+    "cosh": ("cosinus hyperbolique", "cosh(x)"),
+    "tanh": ("tangente hyperbolique", "tanh(x)"),
+    "exp": ("exponentielle eˣ", "exp(-x^2)"),
+    "log": ("logarithme népérien (base e)", "log(x)"),
+    "ln": ("logarithme népérien, comme log", "ln(x)"),
+    "sqrt": ("racine carrée", "sqrt(x^2 + y^2)"),
+    "abs": ("valeur absolue", "abs(x)"),
+    "floor": ("partie entière (arrondi vers le bas)", "floor(x)"),
+    "ceil": ("arrondi vers le haut", "ceil(x)"),
+}
+
+OPERATORS: list[tuple[str, str, str]] = [
+    ("+  -", "addition, soustraction", "x + 1"),
+    ("*  /", "multiplication, division", "x * (x - 1) / 2"),
+    ("^", "puissance (** marche aussi)", "x^3"),
+    ("( )", "parenthèses", "(x + 1)^2"),
+    ("2x", "multiplication implicite : 2x, 2 sin(x), x(x+1)", "3x^2 - 2x + 1"),
+    ("sin x", "les parenthèses peuvent être omises avec une seule variable", "2 sin x"),
+]
+
+PROPERTIES: list[tuple[str, str, str, str]] = [
+    ("couleur", "2D et 3D",
+     ", ".join(COLORS) + ", noms anglais (red, navy…) ou code #rrggbb",
+     "automatique"),
+    ("épaisseur", "courbes 2D", "nombre entre 0 et 20 (3,5 accepté)", "2"),
+    ("style", "courbes 2D", ", ".join(LINE_STYLES).replace("pointilles", "pointillés"), "plein"),
+    ("palette", "surfaces 3D",
+     ", ".join(PALETTES) + " (ignorée si une couleur est donnée)", "viridis"),
+    ("visible", "2D et 3D",
+     "oui / non — « non » masque une fonction qui sert à en définir d'autres "
+     "(sans effet quand trace(…) est utilisé)", "oui"),
+]
+
+EXAMPLES: list[tuple[str, str]] = [
+    ("Trigonométrie", """\
+f(x) = sin(x)
+    couleur: bleu
+g(x) = cos(x)
+    couleur: orange
+h(x) = f(x) + g(x)
+    couleur: vert
+    épaisseur: 4
+"""),
+    ("Polynôme, dérivée et tangente", """\
+p(x) = x^3 / 4 - 3x
+    épaisseur: 3
+dp(x) = p'(x)                      # dérivée, calculée exactement
+    style: tirets
+t(x) = p(1) + p'(1) (x - 1)        # tangente en x = 1
+    couleur: gris
+"""),
+    ("Dérivées partielles", """\
+s(x, y) = sin(x) * cos(y)
+sx(x, y) = derive(s(x, y), x)      # ∂s/∂x
+    palette: plasma
+
+trace(sx)
+"""),
+    ("Asymptotes", """\
+f(x) = 1 / x
+    couleur: rouge
+g(x) = tan(x)
+    couleur: violet
+    style: pointillés
+"""),
+    ("Choisir ce qui est tracé", """\
+# a sert à définir b et c, mais seules b et c sont tracées
+a(x) = exp(-x^2 / 4)
+b(x) = a(x) * cos(4x)
+c(x) = a(x)
+    couleur: gris
+    style: tirets
+
+trace(b, c)
+"""),
+    ("Surfaces 3D", """\
+selle(x, y) = (x^2 - y^2) / 5
+    palette: plasma
+"""),
+    ("Ondes circulaires", """\
+r(x, y) = sqrt(x^2 + y^2)
+    visible: non
+onde(x, y) = sin(2 r(x, y)) / (1 + r(x, y))
+    palette: turbo
+"""),
+    ("Des courbes vers une surface", """\
+f(x) = sin(x)
+g(x) = cos(x)
+s(x, y) = f(x) * g(y)       # surface construite à partir de f et g
+    couleur: orange
+
+trace(f, s)
+"""),
+]
+
+SHORTCUTS: list[tuple[str, str]] = [
+    ("Ctrl+N / Ctrl+O", "nouveau document / ouvrir un fichier"),
+    ("Ctrl+S / Ctrl+Maj+S", "enregistrer tout de suite / enregistrer sous"),
+    ("F1", "cette aide"),
+    ("Molette", "zoom (2D et 3D)"),
+    ("Glisser", "2D : déplacer la vue — 3D : tourner autour de la surface"),
+    ("Clic droit (2D)", "menu de la vue : recadrer, exporter une image…"),
+    ("Maj (2D)", "mode aimant : le réticule colle à la courbe la plus proche"),
+]
+
+
+def code_html(text: str) -> str:
+    """Bloc de code coloré comme dans l'éditeur."""
+    names = parse_document(text).names
+    lines = []
+    for line in text.rstrip("\n").split("\n"):
+        out, pos = [], 0
+        for start, length, kind in sorted(classify_line(line, names)):
+            if start < pos:
+                continue
+            out.append(escape(line[pos:start]))
+            out.append(_span(line[start:start + length], kind))
+            pos = start + length
+        out.append(escape(line[pos:]))
+        lines.append("".join(out))
+    return "<pre>" + "\n".join(lines) + "</pre>"
+
+
+def _span(text: str, kind: str) -> str:
+    if kind.startswith("swatch:"):
+        # Teinte claire opaque (Qt lit « #rrggbbaa » de travers en HTML).
+        color = QColor(kind.removeprefix("swatch:"))
+        r, g, b = (round(0.35 * c + 0.65 * 246) for c in (color.red(), color.green(), color.blue()))
+        return f'<span style="background-color:#{r:02x}{g:02x}{b:02x}">{escape(text)}</span>'
+    color, bold, italic = STYLES[kind]
+    style = f"color:{color};" + ("font-weight:bold;" if bold else "") + \
+        ("font-style:italic;" if italic else "")
+    return f'<span style="{style}">{escape(text)}</span>'
+
+
+def _table(headers: list[str], rows: list[list[str]]) -> str:
+    head = "".join(f"<th>{h}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
+    return f'<table cellspacing="0" cellpadding="5"><tr>{head}</tr>{body}</table>'
+
+
+def _code(text: str) -> str:
+    return code_html(text).replace("<pre>", "<code>").replace("</pre>", "</code>")
+
+
+def help_html() -> str:
+    functions = _table(
+        ["Fonction", "Rôle", "Exemple"],
+        [[_code(name), desc, _code(example)] for name, (desc, example) in FUNCTION_HELP.items()],
+    )
+    operators = _table(
+        ["Écriture", "Rôle", "Exemple"],
+        [[f"<code>{escape(op)}</code>", desc, _code(ex)] for op, desc, ex in OPERATORS],
+    )
+    properties = _table(
+        ["Propriété", "Pour", "Valeurs", "Défaut"],
+        [[f"<code>{name}</code>", target, values, default]
+         for name, target, values, default in PROPERTIES],
+    )
+    shortcuts = _table(["Touche", "Action"], [[f"<b>{k}</b>", a] for k, a in SHORTCUTS])
+    examples = "".join(
+        f'<h3>{escape(title)} <a href="copy:{i}">Copier</a></h3>{code_html(text)}'
+        for i, (title, text) in enumerate(EXAMPLES)
+    )
+
+    return f"""
+<style>
+  body {{ font-family: 'Segoe UI'; font-size: 10.5pt; }}
+  h1 {{ font-size: 18pt; }}
+  h2 {{ font-size: 13pt; color: #1f4e79; margin-top: 18px; }}
+  h3 {{ font-size: 11pt; margin-bottom: 2px; }}
+  h3 a {{ font-size: 9pt; font-weight: normal; }}
+  pre, code {{ font-family: Consolas, monospace; font-size: 10.5pt; }}
+  pre {{ background: #f6f8fa; padding: 6px; }}
+  th {{ background: #e8eef4; text-align: left; }}
+  td, th {{ border-bottom: 1px solid #dde3ea; }}
+</style>
+
+<h1>Aide de Grapher</h1>
+<p>Sommaire : <a href="#syntaxe">Syntaxe</a> · <a href="#operateurs">Opérateurs</a> ·
+<a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
+<a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
+<a href="#trace">trace</a> ·
+<a href="#proprietes">Propriétés</a> ·
+<a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
+<a href="#fichiers">Fichiers</a> · <a href="#raccourcis">Raccourcis</a></p>
+
+<h2 id="syntaxe"><a name="syntaxe"></a>Syntaxe</h2>
+<p>Une fonction par ligne, sous la forme <code>nom(variables) = formule</code>,
+suivie si besoin de ses propriétés de rendu (une par ligne, indentées).
+Toute fonction doit avoir un nom. Le tracé se met à jour pendant la frappe ;
+une ligne en erreur est surlignée en rose et l'erreur est expliquée sous l'éditeur.</p>
+{code_html('''f(x) = x^2 - 1          # courbe 2D (onglet 2D)
+    couleur: rouge
+h(x, y) = x * y / 5      # surface 3D (onglet 3D)
+''')}
+<ul>
+<li>Variables : <b>x</b> pour une courbe, <b>x</b> et <b>y</b> pour une surface.</li>
+<li>Nom d'une fonction : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>derive</code>,
+fonctions et constantes ci-dessous).</li>
+<li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
+<li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
+</ul>
+
+<h2 id="operateurs"><a name="operateurs"></a>Opérateurs</h2>
+{operators}
+<p>Priorités habituelles : <code>^</code> avant <code>* /</code> avant <code>+ -</code>.
+Attention : <code>-x^2</code> vaut <code>-(x^2)</code>.</p>
+
+<h2 id="fonctions"><a name="fonctions"></a>Fonctions prédéfinies</h2>
+{functions}
+
+<h2 id="constantes"><a name="constantes"></a>Constantes</h2>
+{_table(["Nom", "Valeur"], [[_code("pi"), "π ≈ 3,14159"], [_code("e"), "e ≈ 2,71828"]])}
+<p>Les nombres s'écrivent avec un point : <code>3.14</code>, <code>0.5</code>,
+<code>1e-3</code> (= 0,001).</p>
+
+<h2 id="composition"><a name="composition"></a>Utiliser ses propres fonctions</h2>
+<p>Une fonction peut appeler les fonctions définies <b>plus haut</b> dans le texte,
+avec n'importe quel argument :</p>
+{code_html('''f(x) = sin(x)
+g(x) = cos(x)
+h(x) = f(x) + g(x)
+k(x) = 2 f(3x + 1)
+s(x, y) = f(x) * g(y)     # surface à partir de deux courbes
+d(x) = s(x, 2x)           # courbe à partir d'une surface
+''')}
+<p>Une fonction ne peut pas s'appeler elle-même, et doit être définie avant d'être utilisée.</p>
+
+<h2 id="derivees"><a name="derivees"></a>Dérivées</h2>
+<p>Les dérivées sont calculées <b>exactement</b> (pas d'approximation numérique).
+Deux écritures :</p>
+<p><b>Notation prime</b>, pour une fonction d'une variable définie dans le texte :
+<code>f'</code> (dérivée), <code>f''</code> (dérivée seconde)… Elle s'utilise comme
+<code>f</code>, avec n'importe quel argument, et aussi dans <code>trace</code>.</p>
+{code_html('''f(x) = x^3 / 4 - 3x
+fp(x) = f'(x)
+t(x) = f(1) + f'(1) (x - 1)     # tangente en x = 1
+trace(f, f', f'', t)
+''')}
+<p><b><code>derive(formule, variable…)</code></b>, pour dériver n'importe quelle
+formule, faire des dérivées partielles ou d'ordre supérieur :</p>
+{_table(["Écriture", "Résultat"], [
+    [_code("derive(x^2 sin(x), x)"), "dérivée de x² sin(x)"],
+    [_code("derive(s(x, y), x)"), "dérivée partielle ∂s/∂x"],
+    [_code("derive(s(x, y), x, y)"), "dérivée seconde croisée ∂²s/∂x∂y"],
+    [_code("derive(f(x), x, 2)"), "dérivée seconde, comme f''(x)"],
+])}
+<ul>
+<li><code>f'</code> n'existe que pour vos fonctions d'une variable : pour une surface,
+écrivez <code>derive(s(x, y), x)</code> ; pour une primitive, <code>derive(sin(x), x)</code>.</li>
+<li>Points sans dérivée : <code>abs'</code> vaut -1 ou 1 (0 en 0), la dérivée de
+<code>floor</code> ou <code>ceil</code> vaut 0 (les sauts ne sont pas tracés).</li>
+<li><b>Voir la formule obtenue :</b> sous l'éditeur, une ligne affiche la formule
+développée de la fonction où se trouve le curseur (sur une ligne <code>trace</code>,
+celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, affiche
+aussi sa formule.</li>
+</ul>
+
+<h2 id="trace"><a name="trace"></a>Choisir ce qui est tracé : trace</h2>
+<p>Sans instruction <code>trace</code>, toutes les fonctions sont tracées.
+Avec <code>trace(…)</code>, <b>seules les fonctions citées</b> sont tracées, et la légende
+suit l'ordre de la liste. Les autres servent seulement à définir celles-ci.</p>
+{code_html('''f(x) = sin(x)
+g(x) = cos(x)
+s(x, y) = f(x) * g(y)
+    couleur: orange
+
+trace(f, s)               # g n'est pas tracée
+''')}
+<ul>
+<li>On cite des noms, sans parenthèses ni variables : <code>trace(f, s)</code>,
+pas <code>trace(f(x))</code>. Les dérivées s'y citent aussi : <code>trace(f, f')</code>
+(style par défaut ; pour choisir couleur ou épaisseur, nommez-la :
+<code>fp(x) = f'(x)</code>).</li>
+<li><code>trace</code> peut être placé n'importe où (en général à la fin) et peut citer des
+fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent.</li>
+<li>Quand <code>trace</code> est utilisé, la propriété <code>visible</code> n'a plus d'effet.</li>
+</ul>
+
+<h2 id="proprietes"><a name="proprietes"></a>Propriétés de rendu</h2>
+<p>Lignes <code>propriété: valeur</code> placées sous la fonction concernée.
+Majuscules et accents sont facultatifs (<code>epaisseur</code> = <code>Épaisseur</code>).</p>
+{properties}
+
+<h2 id="commentaires"><a name="commentaires"></a>Commentaires</h2>
+<p>Un commentaire commence par <code>#</code> en début de ligne, ou par <code>#</code>
+suivi d'un espace en fin de ligne. <code>#ff0000</code> (sans espace) reste une couleur.</p>
+
+<h2 id="exemples"><a name="exemples"></a>Exemples</h2>
+<p>« Copier » met l'exemple dans le presse-papiers : collez-le dans l'éditeur avec Ctrl+V.</p>
+{examples}
+
+<h2 id="fichiers"><a name="fichiers"></a>Fichiers</h2>
+<ul>
+<li>Le fichier en cours est <b>enregistré automatiquement</b> une seconde après la dernière frappe.</li>
+<li>Un document sans nom est gardé dans un brouillon, retrouvé au lancement suivant ;
+<b>Fichier › Enregistrer sous</b> lui donne un nom.</li>
+<li>Au démarrage, le dernier fichier ouvert est rechargé ;
+<b>Fichier › Récents</b> liste les 10 derniers.</li>
+</ul>
+
+<h2 id="raccourcis"><a name="raccourcis"></a>Raccourcis et souris</h2>
+{shortcuts}
+<p>En 2D, survoler le graphique affiche un réticule et les coordonnées du curseur.
+En maintenant <b>Maj</b>, le réticule s'accroche à la courbe la plus proche et affiche
+sa valeur exacte, par exemple <code>h(0.85) = 1.411</code>.</p>
+"""
+
+
+class HelpWindow(QWidget):
+    """Fenêtre indépendante : reste ouverte à côté de l'éditeur."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent, Qt.WindowType.Window)
+        self.setWindowTitle("Aide — Grapher")
+        self.resize(780, 860)
+
+        self.browser = QTextBrowser()
+        self.browser.setOpenLinks(False)
+        self.browser.anchorClicked.connect(self._on_link)
+        self.browser.setHtml(help_html())
+
+        self.status = QLabel()
+        self.status.setStyleSheet("color: #067d17; padding: 2px 6px;")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.browser, stretch=1)
+        layout.addWidget(self.status)
+
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.close)
+
+    def _on_link(self, url: QUrl) -> None:
+        if url.scheme() == "copy":
+            title, text = EXAMPLES[int(url.path())]
+            QGuiApplication.clipboard().setText(text)
+            self.status.setText(f"Exemple « {title} » copié : collez-le dans l'éditeur (Ctrl+V).")
+        elif url.hasFragment():
+            self.browser.scrollToAnchor(url.fragment())

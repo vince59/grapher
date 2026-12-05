@@ -1,29 +1,100 @@
-"""Éditeur de texte avec coloration syntaxique et marquage des lignes en erreur."""
+"""Éditeur de texte : coloration syntaxique, numéros de ligne, lignes en erreur."""
 
 from __future__ import annotations
 
 import re
+from typing import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
+    QPainter,
     QSyntaxHighlighter,
     QTextCharFormat,
     QTextCursor,
     QTextFormat,
 )
-from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
+from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
-from grapher.document import HEADER, PROPERTY, comment_start, resolve_color
-from grapher.expression import CONSTANTS, FUNCTIONS, VARIABLES
+from grapher.document import HEADER, PROPERTY, TRACE, comment_start, resolve_color
+from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
 
-_TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[A-Za-z_]\w*)")
+_TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[A-Za-z_]\w*'*)")
+_WORD = re.compile(r"[A-Za-z_]\w*'*")   # nom éventuellement suivi de primes : f, f', f''
 
 
-def _fmt(color: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+# Style de chaque catégorie : (couleur, gras, italique). Partagé par l'éditeur
+# et par l'aide, pour que les exemples aient la même coloration.
+STYLES: dict[str, tuple[str, bool, bool]] = {
+    "function": ("#0033b3", True, False),    # sin, cos, sqrt…
+    "constant": ("#871094", True, False),    # pi, e
+    "number": ("#b35c00", False, False),     # 2, 3.14, 1e-3
+    "variable": ("#c41a16", False, True),    # x, y
+    "name": ("#000000", True, False),        # f dans f(x) = …
+    "user": ("#00897b", True, False),        # appel à f dans h(x) = f(x) + 1
+    "property": ("#067d17", False, False),   # couleur:, épaisseur:…
+    "keyword": ("#c2185b", True, False),     # trace
+    "comment": ("#8c8c8c", False, True),
+}
+
+
+def classify_line(text: str, user_functions: set[str] = frozenset()) -> list[tuple[int, int, str]]:
+    """Découpe une ligne en zones colorées : (début, longueur, catégorie).
+
+    La catégorie est une clé de STYLES, ou « swatch:#rrggbb » pour la valeur
+    d'une propriété couleur (surlignée dans sa propre teinte).
+    """
+    spans: list[tuple[int, int, str]] = []
+    cut = comment_start(text)
+    if cut is not None:
+        spans.append((cut, len(text) - cut, "comment"))
+        text = text[:cut]
+
+    if prop := PROPERTY.match(text):
+        spans.append((prop.start(1), prop.end(1) - prop.start(1) + 1, "property"))
+        value = prop.group(2)
+        if color := resolve_color(value):
+            start = prop.start(2) + len(value) - len(value.lstrip())
+            spans.append((start, len(value.strip()), f"swatch:{color}"))
+        return spans
+
+    def tokens(part: str, offset: int) -> None:
+        for match in _TOKEN.finditer(part):
+            if match.lastgroup == "num":
+                kind = "number"
+            else:
+                word = match.group().rstrip("'")   # f' est colorée comme f
+                kind = ("function" if word in FUNCTIONS or word in SPECIAL_FUNCTIONS else
+                        "user" if word in user_functions else
+                        "constant" if word in CONSTANTS else
+                        "variable" if word in VARIABLES else None)
+            if kind:
+                spans.append((offset + match.start(), len(match.group()), kind))
+
+    if trace := TRACE.match(text):
+        spans.append((trace.start(1), len(trace.group(1)), "keyword"))
+        tokens(trace.group(2), trace.start(2))
+        return spans
+
+    offset = 0
+    if header := HEADER.match(text):
+        spans.append((header.start(1), len(header.group(1)), "name"))
+        tokens(header.group(2), header.start(2))
+        offset = header.start(3)
+    tokens(text[offset:], offset)
+    return spans
+
+
+def _char_format(kind: str) -> QTextCharFormat:
     fmt = QTextCharFormat()
+    if kind.startswith("swatch:"):
+        tint = QColor(kind.removeprefix("swatch:"))
+        tint.setAlpha(90)
+        fmt.setBackground(tint)
+        return fmt
+    color, bold, italic = STYLES[kind]
     fmt.setForeground(QColor(color))
     if bold:
         fmt.setFontWeight(QFont.Weight.Bold)
@@ -32,17 +103,6 @@ def _fmt(color: str, bold: bool = False, italic: bool = False) -> QTextCharForma
 
 
 class Highlighter(QSyntaxHighlighter):
-    FORMATS = {
-        "function": _fmt("#0033b3", bold=True),    # sin, cos, sqrt…
-        "constant": _fmt("#871094", bold=True),    # pi, e
-        "number": _fmt("#b35c00"),                 # 2, 3.14, 1e-3
-        "variable": _fmt("#c41a16", italic=True),  # x, y
-        "name": _fmt("#000000", bold=True),        # f dans f(x) = …
-        "user": _fmt("#00897b", bold=True),        # appel à f dans h(x) = f(x) + 1
-        "property": _fmt("#067d17"),               # couleur:, épaisseur:…
-        "comment": _fmt("#8c8c8c", italic=True),
-    }
-
     def __init__(self, document):
         super().__init__(document)
         self.user_functions: set[str] = set()
@@ -53,48 +113,22 @@ class Highlighter(QSyntaxHighlighter):
             self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:
-        cut = comment_start(text)
-        if cut is not None:
-            self.setFormat(cut, len(text) - cut, self.FORMATS["comment"])
-            text = text[:cut]
+        for start, length, kind in classify_line(text, self.user_functions):
+            self.setFormat(start, length, _char_format(kind))
 
-        if prop := PROPERTY.match(text):
-            self.setFormat(prop.start(1), prop.end(1) - prop.start(1) + 1,
-                           self.FORMATS["property"])
-            self._color_swatch(prop.group(2), prop.start(2))
-            return
 
-        offset = 0
-        if header := HEADER.match(text):
-            self.setFormat(header.start(1), len(header.group(1)), self.FORMATS["name"])
-            self._tokens(header.group(2), header.start(2))
-            offset = header.start(3)
-        self._tokens(text[offset:], offset)
+class LineNumberArea(QWidget):
+    """Marge de gauche affichant les numéros de ligne (dessinée par l'éditeur)."""
 
-    def _tokens(self, text: str, offset: int) -> None:
-        for match in _TOKEN.finditer(text):
-            if match.lastgroup == "num":
-                kind = "number"
-            else:
-                word = match.group()
-                kind = ("function" if word in FUNCTIONS else
-                        "user" if word in self.user_functions else
-                        "constant" if word in CONSTANTS else
-                        "variable" if word in VARIABLES else None)
-            if kind:
-                self.setFormat(offset + match.start(), len(match.group()), self.FORMATS[kind])
+    def __init__(self, editor: Editor):
+        super().__init__(editor)
+        self.editor = editor
 
-    def _color_swatch(self, value: str, offset: int) -> None:
-        """Surligne la valeur d'une couleur avec cette couleur."""
-        color = resolve_color(value)
-        if color is None:
-            return
-        fmt = QTextCharFormat()
-        tint = QColor(color)
-        tint.setAlpha(90)
-        fmt.setBackground(tint)
-        start = offset + len(value) - len(value.lstrip())
-        self.setFormat(start, len(value.strip()), fmt)
+    def sizeHint(self) -> QSize:
+        return QSize(self.editor.line_number_width(), 0)
+
+    def paintEvent(self, event) -> None:
+        self.editor.paint_line_numbers(event)
 
 
 class Editor(QPlainTextEdit):
@@ -109,8 +143,89 @@ class Editor(QPlainTextEdit):
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = Highlighter(self.document())
 
+        self._error_lines: set[int] = set()
+        self._numbers = LineNumberArea(self)
+        self.blockCountChanged.connect(self._update_margin)
+        self.updateRequest.connect(self._scroll_numbers)
+        self.cursorPositionChanged.connect(self._numbers.update)
+        self._update_margin()
+
+        # Infobulle au survol d'un nom : la fenêtre fournit la formule calculée.
+        self.describe: Callable[[str], str | None] = lambda word: None
+
+    # --- infobulle --------------------------------------------------------
+
+    def word_at(self, cursor: QTextCursor) -> str | None:
+        """Nom (avec ses primes) sous le curseur : « f' » dans « h(x) = f'(x) »."""
+        text, column = cursor.block().text(), cursor.positionInBlock()
+        for match in _WORD.finditer(text):
+            if match.start() <= column <= match.end():
+                return match.group()
+        return None
+
+    def viewportEvent(self, event) -> bool:
+        # Les infobulles du texte arrivent par la zone d'affichage (viewport).
+        if event.type() == QEvent.Type.ToolTip:
+            word = self.word_at(self.cursorForPosition(event.pos()))
+            tip = self.describe(word) if word else None
+            if tip:
+                QToolTip.showText(event.globalPos(), tip, self.viewport())
+            else:
+                QToolTip.hideText()
+            return True
+        return super().viewportEvent(event)
+
+    # --- numéros de ligne -------------------------------------------------
+
+    def line_number_width(self) -> int:
+        digits = max(2, len(str(self.blockCount())))
+        return 12 + self.fontMetrics().horizontalAdvance("9") * digits
+
+    def _update_margin(self, *_) -> None:
+        self.setViewportMargins(self.line_number_width(), 0, 0, 0)
+
+    def _scroll_numbers(self, rect, dy) -> None:
+        if dy:
+            self._numbers.scroll(0, dy)
+        else:
+            self._numbers.update(0, rect.y(), self._numbers.width(), rect.height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        area = self.contentsRect()
+        self._numbers.setGeometry(QRect(area.left(), area.top(),
+                                        self.line_number_width(), area.height()))
+
+    def paint_line_numbers(self, event) -> None:
+        painter = QPainter(self._numbers)
+        painter.fillRect(event.rect(), QColor("#f3f3f3"))
+        current = self.textCursor().blockNumber()
+        width = self._numbers.width() - 6
+        height = self.fontMetrics().height()
+
+        block = self.firstVisibleBlock()
+        top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+        while block.isValid() and top <= event.rect().bottom():
+            bottom = top + round(self.blockBoundingRect(block).height())
+            if block.isVisible() and bottom >= event.rect().top():
+                number = block.blockNumber()
+                font = painter.font()
+                font.setBold(number == current)
+                painter.setFont(font)
+                painter.setPen(QColor("#c00000") if number + 1 in self._error_lines
+                               else QColor("#202020") if number == current
+                               else QColor("#9a9a9a"))
+                painter.drawText(0, top, width, height, Qt.AlignmentFlag.AlignRight,
+                                 str(number + 1))
+            block = block.next()
+            top = bottom
+
+    # --- erreurs ----------------------------------------------------------
+
     def mark_errors(self, lines: list[int]) -> None:
         """Surligne en rouge pâle les lignes (numérotées à partir de 1)."""
+        self._error_lines = set(lines)
+        self._numbers.update()
         selections = []
         for number in lines:
             block = self.document().findBlockByNumber(number - 1)

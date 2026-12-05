@@ -1,4 +1,4 @@
-"""Lecture du texte de l'éditeur : fonctions nommées et propriétés de rendu.
+"""Lecture du texte de l'éditeur : fonctions nommées, propriétés, instruction trace.
 
 Format ::
 
@@ -11,9 +11,10 @@ Format ::
     h(x, y) = sin(x) * cos(y)
         palette: plasma
 
-    x^2 - 1          # une formule seule marche aussi (nom automatique)
+    trace(h, f)      # facultatif : seules ces fonctions sont tracées, dans cet ordre
 
 Chaque ligne ``propriété: valeur`` s'applique à la dernière fonction définie.
+Sans ``trace``, toutes les fonctions sont tracées (sauf ``visible: non``).
 """
 
 from __future__ import annotations
@@ -29,16 +30,23 @@ from grapher.expression import (
     CALL,
     CONSTANTS,
     FUNCTIONS,
+    SPECIAL_FUNCTIONS,
     VARIABLES,
     Expression,
     ExpressionError,
     as_function,
+    derivative,
+    format_formula,
     parse,
 )
 
-RESERVED = FUNCTIONS.keys() | CONSTANTS.keys() | VARIABLES.keys()
+KEYWORDS = {"trace"}
+RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
+            | VARIABLES.keys() | KEYWORDS)
 
 HEADER = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=(.*)$")
+TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
+_TRACE_ARG = re.compile(r"([A-Za-z_]\w*)('*)")   # f, f', f''…
 PROPERTY = re.compile(r"^\s*([^\W\d]\w*)\s*:(.*)$")
 _INLINE_COMMENT = re.compile(r"\s#(?=\s|$)")
 
@@ -91,10 +99,10 @@ class Style:
 
 @dataclass
 class FunctionDef:
-    label: str
+    name: str
+    label: str                   # « f(x) », « s(x, y) » : texte de la légende
     expression: Expression
     line: int                    # numéro de ligne (à partir de 1)
-    name: str | None = None      # None pour une formule sans nom
     style: Style = field(default_factory=Style)
 
 
@@ -102,42 +110,69 @@ class FunctionDef:
 class Document:
     functions: list[FunctionDef] = field(default_factory=list)
     errors: list[tuple[int, str]] = field(default_factory=list)
+    # Fonctions citées par trace(...) — y compris f', f''… —, None sans trace.
+    traced: list[FunctionDef] | None = None
+    # Forme symbolique de chaque fonction valide, pour describe().
+    lambdas: dict[str, sp.Lambda] = field(default_factory=dict)
 
     @property
     def names(self) -> set[str]:
-        return {f.name for f in self.functions if f.name}
+        return {f.name for f in self.functions}
+
+    def displayed(self) -> list[FunctionDef]:
+        """Fonctions à tracer : celles de trace(...) dans leur ordre, sinon les visibles."""
+        if self.traced is None:
+            return [f for f in self.functions if f.style.visible]
+        return list(self.traced)
+
+    def describe(self, token: str) -> str | None:
+        """Formule calculée de « f » ou « f' » : « f'(x) = 3x^2/4 - 3 », None si inconnue."""
+        match = _TRACE_ARG.fullmatch(token)
+        if not match or match.group(1) not in self.lambdas:
+            return None
+        name, primes = match.groups()
+        function = self.lambdas[name]
+        if primes:
+            try:
+                function = derivative(function, len(primes), name)
+            except ExpressionError:
+                return None
+        params = ", ".join(str(v) for v in function.variables)
+        return f"{token}({params}) = {format_formula(function.expr)}"
 
     @property
     def curves(self) -> list[FunctionDef]:
         """Courbes 2D à afficher."""
-        return [f for f in self.functions if f.style.visible and not f.expression.is_surface]
+        return [f for f in self.displayed() if not f.expression.is_surface]
 
     @property
     def surfaces(self) -> list[FunctionDef]:
         """Surfaces 3D à afficher."""
-        return [f for f in self.functions if f.style.visible and f.expression.is_surface]
+        return [f for f in self.displayed() if f.expression.is_surface]
 
 
-_SKIP = object()  # propriétés d'une fonction en erreur : ignorées
+_SKIP = object()   # propriétés d'une fonction en erreur : ignorées
+_TRACE = object()  # propriétés placées sous un trace(...) : erreur
 
 
-def _strip_comment(raw: str) -> str:
+def strip_comment(raw: str) -> str:
     cut = comment_start(raw)
     return (raw if cut is None else raw[:cut]).rstrip()
 
 
 def parse_document(text: str) -> Document:
     doc = Document()
-    lines = [_strip_comment(raw) for raw in text.splitlines()]
+    lines = [strip_comment(raw) for raw in text.splitlines()]
 
     # Toutes les fonctions déclarées (pour signaler « définie plus bas »).
     declared: dict[str, int] = {}
     for number, line in enumerate(lines, start=1):
-        if header := HEADER.match(line):
+        if (header := HEADER.match(line)) and header.group(1) not in RESERVED:
             declared.setdefault(header.group(1), number)
 
     functions: dict[str, sp.Lambda] = {}   # fonctions utilisables par la suite
     failed: dict[str, int] = {}            # fonctions en erreur -> ligne
+    traces: list[tuple[int, str]] = []     # (ligne, argument) de chaque trace(...)
     current: FunctionDef | object | None = None
 
     for number, line in enumerate(lines, start=1):
@@ -149,38 +184,101 @@ def parse_document(text: str) -> Document:
             if prop := PROPERTY.match(line):
                 if current is None:
                     raise ExpressionError("propriété sans fonction au-dessus")
+                if current is _TRACE:
+                    raise ExpressionError(
+                        "propriété sous trace(…) : placez-la sous la fonction concernée"
+                    )
                 if current is not _SKIP:
                     _apply_property(current, prop.group(1), prop.group(2))
                 continue
 
+            if trace := TRACE.match(line):
+                current = _TRACE
+                args = [a.strip() for a in trace.group(2).split(",")]
+                if args == [""]:
+                    raise ExpressionError("trace : indiquez au moins une fonction, ex. trace(f, g)")
+                traces.extend((number, arg) for arg in args)
+                continue
+
             current = _SKIP
-            if header := HEADER.match(line):
-                header_name, params, source = header.groups()
-                if header_name in RESERVED:
-                    raise ExpressionError(f"« {header_name} » est un nom réservé")
-                if header_name in functions or header_name in failed:
-                    raise ExpressionError(f"« {header_name} » est déjà définie")
-                name = header_name
-                variables = tuple(p.strip() for p in params.split(","))
-                if variables not in (("x",), ("x", "y")):
-                    raise ExpressionError("variables acceptées : (x) ou (x, y)")
-                label = f"{name}({', '.join(variables)})"
-            else:
-                source, variables, label = line, None, line.strip()
+            header = HEADER.match(line)
+            if not header:
+                raise ExpressionError(_unnamed_hint(line))
+            name, params, source = header.groups()
+            if name in RESERVED:
+                raise ExpressionError(f"« {name} » est un nom réservé")
+            if name in functions or name in failed:
+                name, duplicate = None, name   # ne pas marquer l'original en erreur
+                raise ExpressionError(f"« {duplicate} » est déjà définie")
+            variables = tuple(p.strip() for p in params.split(","))
+            if variables not in (("x",), ("x", "y")):
+                raise ExpressionError("variables acceptées : (x) ou (x, y)")
 
             _check_calls(source, name, number, functions, failed, declared)
             expression = parse(source, variables, functions)
-            if name:
-                functions[name] = as_function(expression)
+            functions[name] = as_function(expression)
 
-            current = FunctionDef(label=label, expression=expression, line=number, name=name)
+            label = f"{name}({', '.join(variables)})"
+            current = FunctionDef(name=name, label=label, expression=expression, line=number)
             doc.functions.append(current)
         except ExpressionError as exc:
             doc.errors.append((number, str(exc)))
             if name:
                 failed[name] = number
 
+    doc.lambdas = functions
+    if traces:
+        doc.traced = _resolve_traces(traces, doc, failed)
+    doc.errors.sort(key=lambda e: e[0])
     return doc
+
+
+def _unnamed_hint(line: str) -> str:
+    """Message pour une ligne qui n'est ni une fonction, ni une propriété, ni trace."""
+    formula = line.strip()
+    if re.match(r"^[yz]\s*=", formula):
+        formula = formula.split("=", 1)[1].strip()
+    if "=" in formula or not formula:
+        return "ligne non reconnue : attendu « nom(x) = formule », « propriété: valeur » ou trace(…)"
+    params = "x, y" if re.search(r"\by\b", formula) else "x"
+    return f"donnez un nom à la fonction : f({params}) = {formula}"
+
+
+def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
+    """Vérifie les noms cités par trace(...) ; renvoie les fonctions à tracer.
+
+    Une dérivée (« f' ») est construite à la volée, avec le style par défaut.
+    """
+    by_name = {f.name: f for f in doc.functions}
+    traced: list[FunctionDef] = []
+    seen: dict[str, int] = {}
+    for number, arg in traces:
+        match = _TRACE_ARG.fullmatch(arg)
+        name = match.group(1) if match else None
+        error = None
+        if not match:
+            error = f"« {arg} » n'est pas un nom de fonction (écrivez trace(f), pas trace(f(x)))"
+        elif arg in seen:
+            error = f"« {arg} » est déjà cité (ligne {seen[arg]})"
+        elif name in failed:
+            error = f"« {name} » est en erreur (ligne {failed[name]})"
+        elif name not in by_name:
+            error = f"« {name} » n'est pas définie"
+        elif arg == name:
+            traced.append(by_name[name])
+        else:
+            try:
+                expression = parse(f"{arg}(x)", ("x",), doc.lambdas)
+            except ExpressionError as exc:
+                error = str(exc)
+            else:
+                traced.append(FunctionDef(name=arg, label=f"{arg}(x)",
+                                          expression=expression, line=number))
+        if error:
+            doc.errors.append((number, f"trace : {error}"))
+        else:
+            seen[arg] = number
+    return traced
 
 
 def _check_calls(source, name, number, functions, failed, declared) -> None:

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QApplication
 
 from grapher.document import FunctionDef
 
@@ -16,6 +19,34 @@ PEN_STYLES = {
     "tirets": Qt.PenStyle.DashLine,
     "pointilles": Qt.PenStyle.DotLine,
 }
+
+
+def format_coord(value: float, pixel: float) -> str:
+    """Arrondit à la précision d'un pixel : 1.2345678 -> « 1.23 » si un pixel vaut 0,01."""
+    decimals = max(0, math.ceil(-math.log10(pixel))) if pixel > 0 else 3
+    text = f"{value:.{min(decimals, 10)}f}"
+    return "0" if text.lstrip("-").strip("0.") == "" else text
+
+
+def nearest_point(
+    curves: list[tuple[np.ndarray, np.ndarray]], x: float, y: float, px: float, py: float
+) -> tuple[int, float, float] | None:
+    """Point de courbe le plus proche de (x, y), distance mesurée en pixels.
+
+    ``px`` / ``py`` : taille d'un pixel en unités du graphique. Renvoie
+    (indice de la courbe, x, y) ou None si aucune courbe n'a de point défini.
+    """
+    best = None
+    for index, (xs, ys) in enumerate(curves):
+        if xs is None or len(xs) == 0:
+            continue
+        d2 = ((xs - x) / px) ** 2 + ((ys - y) / py) ** 2
+        if np.all(np.isnan(d2)):
+            continue
+        i = int(np.nanargmin(d2))
+        if best is None or d2[i] < best[0]:
+            best = (d2[i], index, float(xs[i]), float(ys[i]))
+    return None if best is None else best[1:]
 
 
 class Plot2D(pg.PlotWidget):
@@ -35,6 +66,22 @@ class Plot2D(pg.PlotWidget):
         self._curves: list[tuple[FunctionDef, pg.PlotDataItem]] = []
         self.getViewBox().sigRangeChanged.connect(self._refresh)
 
+        # Réticule et coordonnées sous la souris (le pointeur est masqué).
+        # Maj enfoncée : mode aimant, le réticule colle à la courbe la plus proche.
+        cross_pen = pg.mkPen((120, 120, 120), width=1, style=Qt.PenStyle.DashLine)
+        self._vline = pg.InfiniteLine(angle=90, pen=cross_pen, movable=False)
+        self._hline = pg.InfiniteLine(angle=0, pen=cross_pen, movable=False)
+        self._coords = pg.TextItem(color="k", fill=(255, 255, 255, 230))
+        self._marker = pg.ScatterPlotItem(size=10, pen=pg.mkPen("w", width=1.5))
+        for item in (self._vline, self._hline, self._marker, self._coords):
+            item.setZValue(100)
+            self.addItem(item, ignoreBounds=True)
+        self._show_cursor(False)
+        self._last_scene_pos = None
+        self.scene().sigMouseMoved.connect(self._on_mouse_moved)
+        # Maj appuyée / relâchée sans bouger la souris : on met à jour quand même.
+        QApplication.instance().installEventFilter(self)
+
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for _, item in self._curves:
             self.removeItem(item)  # retire aussi l'entrée de la légende
@@ -45,6 +92,79 @@ class Plot2D(pg.PlotWidget):
             item = self.plot(pen=pen, name=func.label, connect="finite")
             self._curves.append((func, item))
         self._refresh()
+
+    # --- coordonnées sous la souris -----------------------------------------
+
+    def _show_cursor(self, visible: bool) -> None:
+        for item in (self._vline, self._hline, self._coords):
+            item.setVisible(visible)
+        if not visible:
+            self._marker.setVisible(False)
+        # Au-dessus du graphique, seul le réticule sert de pointeur.
+        if visible:
+            self.viewport().setCursor(Qt.CursorShape.BlankCursor)
+        else:
+            self.viewport().unsetCursor()
+
+    def leaveEvent(self, event) -> None:
+        self._last_scene_pos = None
+        self._show_cursor(False)
+        super().leaveEvent(event)
+
+    def eventFilter(self, obj, event) -> bool:
+        if (event.type() in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease)
+                and event.key() == Qt.Key.Key_Shift
+                and self._last_scene_pos is not None):
+            self._on_mouse_moved(self._last_scene_pos)
+        return False
+
+    @staticmethod
+    def _magnet_on() -> bool:
+        return bool(QApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
+
+    def _on_mouse_moved(self, scene_pos) -> None:
+        vb = self.getViewBox()
+        if not vb.sceneBoundingRect().contains(scene_pos):
+            self._last_scene_pos = None
+            self._show_cursor(False)
+            return
+        self._last_scene_pos = scene_pos
+        point = vb.mapSceneToView(scene_pos)
+        x, y = point.x(), point.y()
+        (xmin, xmax), (ymin, ymax) = vb.viewRange()
+        px = (xmax - xmin) / (vb.width() or 1)
+        py = (ymax - ymin) / (vb.height() or 1)
+
+        snapped = None
+        if self._magnet_on():
+            snapped = nearest_point(
+                [item.getData() for _, item in self._curves], x, y, px, py
+            )
+
+        if snapped is None:
+            text = f"x = {format_coord(x, px)} ; y = {format_coord(y, py)}"
+            border = pg.mkPen((160, 160, 160))
+            self._marker.setVisible(False)
+        else:
+            index, x, y = snapped
+            func, item = self._curves[index]
+            color = item.opts["pen"].color()
+            text = f"{func.name}({format_coord(x, px)}) = {format_coord(y, py / 10)}"
+            border = pg.mkPen(color, width=2)
+            self._marker.setData([x], [y], brush=pg.mkBrush(color))
+            self._marker.setVisible(True)
+
+        self._vline.setPos(x)
+        self._hline.setPos(y)
+        self._coords.border = border
+        self._coords.setText(text)
+        self._coords.update()
+        # Étiquette en haut à droite du point, basculée près des bords.
+        right = (x - xmin) / (xmax - xmin) > 0.75
+        top = (y - ymin) / (ymax - ymin) > 0.9
+        self._coords.setAnchor((1.05 if right else -0.05, -0.1 if top else 1.1))
+        self._coords.setPos(x, y)
+        self._show_cursor(True)
 
     def _refresh(self, *_):
         (xmin, xmax), (ymin, ymax) = self.getViewBox().viewRange()

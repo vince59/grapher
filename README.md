@@ -19,8 +19,17 @@ Double-cliquez sur `grapher.bat`, ou :
 
 ## Écrire ses fonctions
 
+L'aide complète du langage (fonctions, opérateurs, propriétés, exemples à copier)
+s'ouvre dans une fenêtre séparée avec **F1** ou le menu **Aide**.
+
 L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
-Menu **Fichier** pour enregistrer / ouvrir (fichiers texte `.graph`, Ctrl+S / Ctrl+O).
+
+Fichiers (menu **Fichier**, fichiers texte `.graph`) :
+- **enregistrement automatique** du fichier en cours, une seconde après la dernière frappe ;
+- un document sans nom est gardé dans un **brouillon** (`%APPDATA%\Grapher\Grapher\brouillon.graph`)
+  et retrouvé au lancement suivant ; **Enregistrer sous** lui donne un nom ;
+- au démarrage, le **dernier fichier ouvert** est rechargé ;
+- **Fichier > Récents** : les 10 derniers fichiers ouverts.
 
 ```
 # commentaire
@@ -31,12 +40,15 @@ f(x) = sin(x)
 
 h(x, y) = sin(x) * cos(y)
     palette: plasma
-
-x^2 - 1        # une formule seule marche aussi
 ```
 
-- `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D.
+- `nom(x) = …` : courbe 2D ; `nom(x, y) = …` : surface 3D. Toute fonction a un nom.
 - Les lignes `propriété: valeur` s'appliquent à la fonction au-dessus.
+- `trace(h, f)` : seules ces fonctions sont tracées, dans cet ordre (sans `trace`, toutes le sont).
+  Il peut être placé n'importe où, en général à la fin.
+- Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
+  `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
+  La formule développée s'affiche sous l'éditeur et au survol d'un nom.
 - Une fonction peut utiliser celles définies **plus haut** :
 
   ```

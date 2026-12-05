@@ -1,11 +1,20 @@
-"""Fenêtre principale : éditeur à gauche, tracés 2D / 3D à droite."""
+"""Fenêtre principale : éditeur à gauche, tracés 2D / 3D à droite.
+
+Fichiers :
+- le fichier en cours est enregistré automatiquement (1 s après la dernière frappe) ;
+- un document sans nom est gardé dans un brouillon, retrouvé au prochain lancement ;
+- au démarrage, le dernier fichier ouvert est rechargé ;
+- Fichier > Récents garde l'historique des fichiers ouverts.
+"""
 
 from __future__ import annotations
 
+import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,12 +28,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from grapher.document import parse_document
+from grapher.document import (
+    HEADER,
+    PROPERTY,
+    TRACE,
+    Document,
+    parse_document,
+    strip_comment,
+)
 from grapher.editor import Editor
+from grapher.help import HelpWindow
 from grapher.plot2d import Plot2D
 from grapher.plot3d import Plot3D
 
 FILE_FILTER = "Graphes (*.graph);;Texte (*.txt);;Tous les fichiers (*)"
+MAX_RECENT = 10
+AUTOSAVE_DELAY_MS = 1000
 
 EXAMPLE = """\
 # Une fonction : nom(x) = formule
@@ -44,13 +63,35 @@ h(x, y) = sin(x) * cos(y)
 """
 
 
+def _same_file(a: str | Path, b: str | Path) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, settings: QSettings | None = None, draft_path: Path | None = None):
         super().__init__()
         self.resize(1300, 800)
-        self.path: Path | None = None
+        self.settings = settings or QSettings()
+        self.draft_path = draft_path or Path(
+            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+        ) / "brouillon.graph"
+        self.path: Path | None = None   # None : document sans nom (brouillon)
+        self._help: HelpWindow | None = None
 
+        self.doc = Document()
         self.editor = Editor()
+        self.editor.describe = lambda word: self.doc.describe(word)
+
+        # Formule calculée de la fonction sous le curseur (dérivées développées).
+        self.formula = QLabel()
+        self.formula.setStyleSheet(
+            "color: #00627a; background: #eef6f8; padding: 3px 6px;"
+            "font-family: Consolas, monospace; font-size: 10pt;"
+        )
+        self.formula.setWordWrap(True)
+        self.formula.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.formula.hide()
+
         self.errors = QLabel()
         self.errors.setStyleSheet("color: #c00;")
         self.errors.setWordWrap(True)
@@ -59,6 +100,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor, stretch=1)
+        layout.addWidget(self.formula)
         layout.addWidget(self.errors)
 
         self.plot2d = Plot2D()
@@ -75,31 +117,109 @@ class MainWindow(QMainWindow):
 
         self._build_menu()
 
-        # Retrace 300 ms après la dernière frappe.
+        # Retrace 300 ms après la dernière frappe, enregistre 1 s après.
         self._redraw_timer = QTimer(self, singleShot=True, interval=300)
         self._redraw_timer.timeout.connect(self.redraw)
-        self.editor.textChanged.connect(self._redraw_timer.start)
+        self._autosave_timer = QTimer(self, singleShot=True, interval=AUTOSAVE_DELAY_MS)
+        self._autosave_timer.timeout.connect(self.autosave)
+        self.editor.textChanged.connect(self._on_text_changed)
+        self.editor.cursorPositionChanged.connect(self._update_formula)
         self.editor.document().modificationChanged.connect(self.setWindowModified)
 
-        self._set_text(EXAMPLE, path=None)
+    # --- démarrage --------------------------------------------------------
 
-    # --- menu et fichiers -------------------------------------------------
+    def restore_session(self, path: Path | None = None) -> None:
+        """Ouvre ``path``, sinon le dernier fichier, sinon le brouillon, sinon l'exemple."""
+        last = self.settings.value("last_file", "", type=str)
+        missing = []
+        for candidate in (path, Path(last) if last else None):
+            if candidate is None:
+                continue
+            if candidate.is_file() and self._load_file(candidate):
+                break
+            missing.append(str(candidate))
+        else:
+            text = EXAMPLE
+            if self.draft_path.is_file():
+                try:
+                    text = self.draft_path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    pass
+            self._set_text(text, path=None)
+
+        if missing:
+            self.statusBar().showMessage(f"Fichier introuvable : {', '.join(missing)}", 10000)
+
+    # --- menu -------------------------------------------------------------
 
     def _build_menu(self) -> None:
         menu = self.menuBar().addMenu("&Fichier")
         menu.addAction("&Nouveau", QKeySequence.StandardKey.New, self.new_file)
         menu.addAction("&Ouvrir…", QKeySequence.StandardKey.Open, self.open_file)
+        self.recent_menu = menu.addMenu("&Récents")
+        self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        menu.addSeparator()
         menu.addAction("&Enregistrer", QKeySequence.StandardKey.Save, self.save)
         menu.addAction("Enregistrer &sous…", QKeySequence.StandardKey.SaveAs, self.save_as)
         menu.addSeparator()
         menu.addAction("&Quitter", QKeySequence.StandardKey.Quit, self.close)
 
+        help_menu = self.menuBar().addMenu("&Aide")
+        help_menu.addAction("&Aide du langage", QKeySequence.StandardKey.HelpContents,
+                            self.show_help)
+
+    def show_help(self) -> None:
+        if self._help is None:
+            self._help = HelpWindow(self)
+        self._help.show()
+        self._help.raise_()
+        self._help.activateWindow()
+
+    def _fill_recent_menu(self) -> None:
+        self.recent_menu.clear()
+        files = self.recent_files()
+        if not files:
+            self.recent_menu.addAction("(aucun)").setEnabled(False)
+            return
+        for i, name in enumerate(files, start=1):
+            path = Path(name)
+            label = f"&{i % 10}  {path.name}    {path.parent}"
+            self.recent_menu.addAction(label, lambda p=path: self.open_path(p))
+        self.recent_menu.addSeparator()
+        self.recent_menu.addAction("Effacer l'historique", self._clear_recent)
+
+    # --- historique (QSettings) ---------------------------------------------
+
+    def recent_files(self) -> list[str]:
+        value = self.settings.value("recent_files", [])
+        if isinstance(value, str):   # QSettings rend une chaîne s'il n'y a qu'un élément
+            value = [value]
+        return [v for v in (value or []) if v]
+
+    def _add_recent(self, path: Path) -> None:
+        files = [f for f in self.recent_files() if not _same_file(f, path)]
+        self.settings.setValue("recent_files", [str(path)] + files[: MAX_RECENT - 1])
+        self.settings.setValue("last_file", str(path))
+
+    def _remove_recent(self, path: Path) -> None:
+        files = [f for f in self.recent_files() if not _same_file(f, path)]
+        self.settings.setValue("recent_files", files)
+
+    def _clear_recent(self) -> None:
+        self.settings.setValue("recent_files", [])
+
+    # --- fichiers ---------------------------------------------------------
+
     def _set_text(self, text: str, path: Path | None) -> None:
         self.path = path
         self.editor.setPlainText(text)
+        self._autosave_timer.stop()
         self.editor.document().setModified(False)
         self.setWindowModified(False)
-        self.setWindowTitle(f"{path.name if path else 'Sans titre'}[*] — Grapher")
+        title = path.name if path else "Sans titre (brouillon)"
+        self.setWindowTitle(f"{title}[*] — Grapher")
+        self.statusBar().showMessage(str(path) if path else "Brouillon non nommé : "
+                                     "Fichier > Enregistrer sous pour lui donner un nom")
         self.redraw()
 
     def _dialog_dir(self) -> str:
@@ -108,68 +228,144 @@ class MainWindow(QMainWindow):
         return QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
 
     def new_file(self) -> None:
-        if self._confirm_discard():
+        if self._leave_current():
             self._set_text("", path=None)
+            self.settings.setValue("last_file", "")
 
     def open_file(self) -> None:
-        if not self._confirm_discard():
-            return
         name, _ = QFileDialog.getOpenFileName(self, "Ouvrir", self._dialog_dir(), FILE_FILTER)
         if name:
-            self.load(Path(name))
+            self.open_path(Path(name))
 
-    def load(self, path: Path) -> None:
+    def open_path(self, path: Path) -> None:
+        if self.path is not None and _same_file(self.path, path):
+            return
+        if not path.is_file():
+            QMessageBox.warning(self, "Ouvrir", f"Fichier introuvable :\n{path}")
+            self._remove_recent(path)
+            return
+        if self._leave_current():
+            self._load_file(path)
+
+    def _load_file(self, path: Path) -> bool:
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             QMessageBox.critical(self, "Ouvrir", f"Impossible de lire {path} :\n{exc}")
-            return
+            return False
         self._set_text(text, path)
+        self._add_recent(path)
+        return True
+
+    def _write(self, path: Path) -> bool:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(self.editor.toPlainText(), encoding="utf-8")
+        except OSError as exc:
+            self.statusBar().showMessage(f"Échec de l'enregistrement de {path} : {exc}")
+            return False
+        return True
+
+    def autosave(self) -> None:
+        """Enregistre le fichier en cours (ou le brouillon) s'il a changé."""
+        self._autosave_timer.stop()
+        if not self.editor.document().isModified():
+            return
+        target = self.path or self.draft_path
+        if self._write(target):
+            self.editor.document().setModified(False)
+            what = self.path.name if self.path else "Brouillon"
+            self.statusBar().showMessage(
+                f"{what} enregistré automatiquement à {datetime.now():%H:%M:%S}", 5000
+            )
 
     def save(self) -> bool:
         if self.path is None:
             return self.save_as()
-        try:
-            self.path.write_text(self.editor.toPlainText(), encoding="utf-8")
-        except OSError as exc:
-            QMessageBox.critical(self, "Enregistrer", f"Impossible d'écrire {self.path} :\n{exc}")
-            return False
-        self.editor.document().setModified(False)
-        return True
+        self.editor.document().setModified(True)  # force l'écriture immédiate
+        self.autosave()
+        return not self.editor.document().isModified()
 
     def save_as(self) -> bool:
         start = str(self.path) if self.path else str(Path(self._dialog_dir()) / "sans titre.graph")
         name, _ = QFileDialog.getSaveFileName(self, "Enregistrer sous", start, FILE_FILTER)
         if not name:
             return False
-        self.path = Path(name)
-        self.setWindowTitle(f"{self.path.name}[*] — Grapher")
-        return self.save()
+        path = Path(name)
+        if not self._write(path):
+            QMessageBox.critical(self, "Enregistrer sous", f"Impossible d'écrire {path}")
+            return False
+        if self.path is None:
+            self.draft_path.unlink(missing_ok=True)  # le brouillon a maintenant un nom
+        self.path = path
+        self.editor.document().setModified(False)
+        self.setWindowTitle(f"{path.name}[*] — Grapher")
+        self.statusBar().showMessage(str(path))
+        self._add_recent(path)
+        return True
 
-    def _confirm_discard(self) -> bool:
-        """True si on peut abandonner le texte actuel (enregistré ou non)."""
-        if not self.editor.document().isModified():
+    def _leave_current(self) -> bool:
+        """Enregistre le document en cours avant d'en changer.
+
+        Un fichier nommé est simplement enregistré. Un brouillon non vide
+        serait écrasé par le document suivant : on propose de le nommer.
+        """
+        self.autosave()
+        if self.path is not None or not self.editor.toPlainText().strip():
             return True
         answer = QMessageBox.question(
-            self, "Grapher", "Enregistrer les modifications ?",
+            self, "Grapher",
+            "Ce brouillon n'a pas de nom. L'enregistrer avant de continuer ?",
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel,
         )
         if answer == QMessageBox.StandardButton.Save:
-            return self.save()
-        return answer == QMessageBox.StandardButton.Discard
+            return self.save_as()
+        if answer == QMessageBox.StandardButton.Discard:
+            self.draft_path.unlink(missing_ok=True)
+            return True
+        return False
 
     def closeEvent(self, event) -> None:
-        if self._confirm_discard():
-            event.accept()
-        else:
-            event.ignore()
+        # Rien à demander : le fichier (ou le brouillon) est enregistré,
+        # et il sera rouvert au prochain lancement.
+        self.autosave()
+        self.settings.setValue("last_file", str(self.path) if self.path else "")
+        self.settings.sync()
+        event.accept()
 
     # --- tracé ------------------------------------------------------------
 
+    def _on_text_changed(self) -> None:
+        self._redraw_timer.start()
+        if self.editor.document().isModified():
+            self._autosave_timer.start()
+
+    def _update_formula(self) -> None:
+        """Affiche la formule calculée de la fonction de la ligne courante.
+
+        Sur une ligne de propriété, c'est la fonction au-dessus ; sur une ligne
+        trace(…), ce sont les fonctions citées (pratique pour voir f', f'').
+        """
+        block = self.editor.textCursor().block()
+        while block.isValid() and PROPERTY.match(strip_comment(block.text())):
+            block = block.previous()
+        line = strip_comment(block.text()) if block.isValid() else ""
+
+        if header := HEADER.match(line):
+            words = [header.group(1)]
+        elif trace := TRACE.match(line):
+            words = [w.strip() for w in trace.group(2).split(",")]
+        else:
+            words = []
+        formulas = [f for f in map(self.doc.describe, words) if f]
+        self.formula.setText("\n".join(formulas))
+        self.formula.setVisible(bool(formulas))
+
     def redraw(self) -> None:
-        doc = parse_document(self.editor.toPlainText())
+        doc = self.doc = parse_document(self.editor.toPlainText())
+        self._update_formula()
 
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
         self.editor.mark_errors([n for n, _ in doc.errors])
@@ -190,8 +386,9 @@ class MainWindow(QMainWindow):
 
 def main() -> None:
     app = QApplication(sys.argv)
+    app.setOrganizationName("Grapher")
+    app.setApplicationName("Grapher")
     window = MainWindow()
-    if len(sys.argv) > 1:
-        window.load(Path(sys.argv[1]))
+    window.restore_session(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
     window.show()
     sys.exit(app.exec())

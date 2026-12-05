@@ -1,6 +1,6 @@
-"""Transforme une formule texte en fonction NumPy vectorisÃ©e.
+"""Transforme une formule texte en fonction NumPy vectorisée.
 
-Exemples acceptÃ©s :
+Exemples acceptés :
     sin(x)            y = x^2 - 3x        2 sin(x) cos(x)
     z = sin(x) * cos(y)                   sqrt(x^2 + y^2)
 
@@ -44,12 +44,88 @@ FUNCTIONS: dict[str, object] = {
     "floor": sp.floor, "ceil": sp.ceiling,
 }
 
-_NAMES = {**VARIABLES, **CONSTANTS, **FUNCTIONS}
-CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+CALL = re.compile(r"\b([A-Za-z_]\w*)'*\s*\(")   # « f( » ou « f'( » -> f
+PRIME = re.compile(r"\b([A-Za-z_]\w*)('+)")      # f', f''…
 
 
 class ExpressionError(ValueError):
     """Le texte saisi n'est pas une expression valide."""
+
+
+def _clean(expr: sp.Expr) -> sp.Expr:
+    """Dérivées que NumPy ne sait pas calculer -> 0.
+
+    La dérivée de floor / ceil est nulle partout sauf aux sauts, que SymPy
+    laisse sous forme Derivative(…) ou DiracDelta.
+    """
+    return expr.replace(lambda e: isinstance(e, (sp.Derivative, sp.DiracDelta)),
+                        lambda e: sp.S.Zero)
+
+
+def derive(expr, *spec):
+    """derive(formule, x) ; derive(formule, x, 2) ; derive(formule, x, y)…"""
+    usage = "derive(formule, x), derive(formule, x, 2) ou derive(formule, x, y)"
+    if not spec:
+        raise ExpressionError(f"derive : indiquez la variable, ex. {usage}")
+    args = []
+    for item in spec:
+        if item in (X, Y):
+            args.append(item)
+        elif isinstance(item, (int, sp.Integer)) and int(item) >= 1 and args:
+            args.append(int(item))
+        else:
+            raise ExpressionError(f"derive : « {item} » n'est pas accepté, écrivez {usage}")
+    return _clean(sp.diff(sp.sympify(expr), *args))
+
+
+SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive}
+
+_NAMES = {**VARIABLES, **CONSTANTS, **FUNCTIONS, **SPECIAL_FUNCTIONS}
+
+
+def derivative(function: sp.Lambda, order: int, name: str = "f") -> sp.Lambda:
+    """Dérivée d'ordre ``order`` d'une fonction d'une variable : f -> f'."""
+    if len(function.variables) != 1:
+        primed = name + "'" * order
+        raise ExpressionError(
+            f"« {primed} » : {name} a deux variables, précisez laquelle "
+            f"avec derive({name}(x, y), x)"
+        )
+    (var,) = function.variables
+    return sp.Lambda(var, _clean(sp.diff(function.expr, var, order)))
+
+
+def format_formula(expr: sp.Expr) -> str:
+    """Écrit une expression SymPy dans la syntaxe de Grapher : 3*x**2/4 -> 3x^2/4."""
+    text = sp.sstr(expr)
+    text = text.replace("**", "^")
+    text = re.sub(r"\bE\b", "e", text)
+    text = re.sub(r"\bAbs\(", "abs(", text)
+    text = re.sub(r"\bceiling\(", "ceil(", text)
+    # 3*x -> 3x, 2*sin(x) -> 2 sin(x) : multiplication implicite après un coefficient
+    # (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
+    text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[A-Za-z(])",
+                  lambda m: m.group(1) + ("" if m.string[m.end()] in "xy(" else " "), text)
+    return text
+
+
+def _expand_primes(source: str, functions: Mapping[str, sp.Lambda], names: dict) -> str:
+    """Remplace f', f''… par des fonctions dérivées (noms internes f__d1, f__d2…)."""
+
+    def replace(match: re.Match) -> str:
+        name, order = match.group(1), len(match.group(2))
+        if name in FUNCTIONS or name in SPECIAL_FUNCTIONS:
+            raise ExpressionError(
+                f"« {name}' » : la notation prime s'applique à vos fonctions ; "
+                f"écrivez derive({name}(x), x)"
+            )
+        if name not in functions:
+            raise ExpressionError(f"fonction inconnue : {name}")
+        internal = f"{name}__d{order}"
+        names[internal] = derivative(functions[name], order, name)
+        return internal
+
+    return PRIME.sub(replace, source)
 
 
 @dataclass(frozen=True)
@@ -60,7 +136,7 @@ class Expression:
     _func: Callable[..., np.ndarray]
 
     def evaluate(self, x: np.ndarray, y: np.ndarray | None = None) -> np.ndarray:
-        """Ã‰value la fonction. Les points non dÃ©finis (log(-1), 1/0â€¦) valent NaN."""
+        """Évalue la fonction. Les points non définis (log(-1), 1/0…) valent NaN."""
         if self.is_surface:
             if y is None:
                 raise ValueError("une surface a besoin de x et de y")
@@ -83,7 +159,7 @@ def _arguments(nargs: sp.FiniteSet) -> str:
 
 
 def as_function(expression: Expression) -> sp.Lambda:
-    """Rend une expression appelable dans d'autres formules : f(2x), f(x) + g(x)â€¦"""
+    """Rend une expression appelable dans d'autres formules : f(2x), f(x) + g(x)…"""
     return sp.Lambda((X, Y) if expression.is_surface else (X,), expression.expr)
 
 
@@ -94,11 +170,11 @@ def parse(
 ) -> Expression:
     """Analyse une formule.
 
-    ``variables`` vaut ("x",) ou ("x", "y") quand la fonction est dÃ©clarÃ©e
-    explicitement (``f(x, y) = â€¦``). Sinon, le type est dÃ©duit de la formule
-    et une partie gauche ``y =`` / ``z =`` est acceptÃ©e.
+    ``variables`` vaut ("x",) ou ("x", "y") quand la fonction est déclarée
+    explicitement (``f(x, y) = …``). Sinon, le type est déduit de la formule
+    et une partie gauche ``y =`` / ``z =`` est acceptée.
 
-    ``functions`` : fonctions dÃ©finies plus haut par l'utilisateur, utilisables
+    ``functions`` : fonctions définies plus haut par l'utilisateur, utilisables
     dans la formule (voir ``as_function``).
     """
     source = text.strip()
@@ -108,7 +184,7 @@ def parse(
         left, _, right = source.partition("=")
         left = left.strip().lower()
         if left not in ("y", "z"):
-            raise ExpressionError(f"partie gauche non reconnue : Â« {left} Â»")
+            raise ExpressionError(f"partie gauche non reconnue : « {left} »")
         force_surface = left == "z"
         source = right.strip()
 
@@ -118,21 +194,25 @@ def parse(
     functions = dict(functions or {})
     names = {**_NAMES, **functions}
 
-    # Sans ce contrÃ´le, SymPy lirait Â« foo(x) Â» comme f*o*o*(x).
+    # Sans ce contrôle, SymPy lirait « foo(x) » comme f*o*o*(x).
     called = {m.group(1) for m in CALL.finditer(source)}
     unknown_calls = sorted(called - names.keys())
     if unknown_calls:
         raise ExpressionError(f"fonction inconnue : {', '.join(unknown_calls)}")
 
+    source = _expand_primes(source, functions, names)
+
     try:
         expr = parse_expr(source, local_dict=names, transformations=_TRANSFORMS)
+    except ExpressionError:
+        raise  # message précis venant de derive(…)
     except BadArgumentsError as exc:
         expected = ", ".join(
             f"{name} attend {_arguments(functions[name].nargs)}"
             for name in sorted(called & functions.keys())
         )
         raise ExpressionError(f"nombre d'arguments incorrect ({expected})") from exc
-    except Exception as exc:  # SyntaxError, TypeError, TokenErrorâ€¦
+    except Exception as exc:  # SyntaxError, TypeError, TokenError…
         raise ExpressionError(f"expression invalide : {source}") from exc
 
     if not isinstance(expr, sp.Expr):
@@ -156,7 +236,7 @@ def parse(
     func = sp.lambdify((X, Y) if is_surface else (X,), expr, modules="numpy")
     expression = Expression(text=text, expr=expr, is_surface=is_surface, _func=func)
 
-    # Essai de calcul : dÃ©tecte les fonctions SymPy que NumPy ne sait pas Ã©valuer.
+    # Essai de calcul : détecte les fonctions SymPy que NumPy ne sait pas évaluer.
     try:
         sample = np.linspace(-1.0, 1.0, 3)
         expression.evaluate(sample, sample if is_surface else None)
