@@ -92,6 +92,18 @@ trace(h {palette: plasma})
 | `épaisseur` | 2D | nombre (défaut 2) |
 | `style` | 2D | `plein`, `tirets`, `pointillés` |
 | `palette` | 3D | `viridis plasma inferno magma cividis turbo` (ignorée si `couleur` est donnée) |
+| `légende` | 2D et 3D | texte ajouté après le nom dans la légende, entre guillemets s'il contient des virgules |
+| `durée` | courbes animées `(x, t)` | longueur de la boucle : t va de 0 à durée puis recommence (défaut 10) |
+| `début`, `fin` | courbes paramétrées `(t)` | valeurs de t du tracé, nombre ou formule (défaut 0 et 2π) |
+| `mobile` | courbes paramétrées `(t)` | `oui` : un point parcourt la courbe en `fin - début` secondes |
+| `ombres` | courbes paramétrées `(t)` | `oui` : le point mobile et ses ombres sur les axes |
+
+**Durée de l'animation.** La barre de lecture fait avancer t de 0 jusqu'à une durée, puis
+tout recommence. Sans réglage, c'est la plus longue des durées des courbes (`durée` d'une
+courbe `(x, t)`, `fin - début` d'un point mobile). Une ligne `animation {durée: 600}`
+(un nombre ou une formule, jusqu'à 36000) fixe cette boucle pour tout le graphique :
+chaque mouvement continue à son rythme jusqu'à la fin de la boucle.
+
 Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil`,
 constantes `pi` et `e`. `^` = puissance, `2x` = `2*x`.
 

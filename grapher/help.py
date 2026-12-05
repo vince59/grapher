@@ -60,7 +60,8 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("palette", "surfaces 3D",
      ", ".join(PALETTES) + " (ignorée si une couleur est donnée)", "viridis"),
     ("durée", "courbes animées (x, t)",
-     "durée d'une boucle : t va de 0 à durée puis recommence (la plus longue l'emporte)", "10"),
+     "durée d'une boucle : t va de 0 à durée puis recommence (la plus longue l'emporte ; "
+     "une ligne animation {durée: …} fixe la boucle de tout le graphique)", "10"),
     ("légende", "2D et 3D",
      'texte ajouté après le nom dans la légende du dessin, entre guillemets "…" ou « … » '
      "s'il contient des virgules", "aucune"),
@@ -525,15 +526,36 @@ f = 0.5
 p(x, t) = sin(2π * (x / λ - f * t))   # onde qui avance vers la droite
 trace(p {durée: 4})                   # t va de 0 à 4, puis recommence
 ''')}
+<h3>Régler la durée de la boucle</h3>
+<p>La barre de lecture fait avancer t de 0 jusqu'à une <b>durée</b>, puis tout recommence
+à 0. Cette durée se règle à trois endroits :</p>
+<table>
+<tr><th>Où</th><th>S'écrit</th><th>Effet</th></tr>
+<tr><td>courbe animée <code>(x, t)</code></td><td><code>trace(p {{durée: 4}})</code></td>
+<td>t va de 0 à 4 pour cette courbe (10 par défaut). Un nombre.</td></tr>
+<tr><td>point mobile d'une courbe paramétrée</td>
+<td><code>trace(c {{mobile: oui, début: 0, fin: 2π}})</code></td>
+<td>le point parcourt t de début à fin, en <code>fin - début</code> secondes, puis
+repart du début (pas de <code>durée</code> ici).</td></tr>
+<tr><td><b>tout le graphique</b>, sur sa propre ligne</td>
+<td><code>animation {{durée: 50 * 12}}</code></td>
+<td>longueur de la boucle de la barre de lecture. Un nombre ou une formule
+(jusqu'à 36000).</td></tr>
+</table>
+<p>Sans ligne <code>animation</code>, la boucle dure autant que la plus longue des durées
+ci-dessus : avec un point qui fait un tour en 12 s et un autre en 22,6 s, tout recommence au
+bout de 22,6 s, et le premier saute de là où il en était à son point de départ.
+<code>animation {{durée: …}}</code> l'emporte sur toutes les durées des courbes. Choisissez
+une durée longue pour laisser chaque mouvement continuer à son rythme : jusqu'à la fin de la
+boucle, chaque courbe animée et chaque point mobile boucle sur son propre parcours, sans
+à-coup.</p>
+{code_html('''terre(t) = [cos(2π t / 12), sin(2π t / 12)]        # un tour en 12 s
+mars(t) = [1.5 cos(2π t / 22.6), 1.5 sin(2π t / 22.6)]   # un tour en 22,6 s
+animation {durée: 600}       # 10 minutes avant que tout recommence
+trace(terre {mobile: oui, fin: 12}, mars {mobile: oui, fin: 22.6})
+''')}
+<h3>À savoir</h3>
 <ul>
-<li><code>durée</code> fixe la longueur de la boucle (10 par défaut). Avec plusieurs courbes
-animées, la plus longue durée l'emporte.</li>
-<li>Une ligne <code>animation {{durée: …}}</code> fixe la boucle de la barre de lecture pour
-<b>tout</b> le graphique, et l'emporte sur les durées des courbes. La valeur peut être une
-formule (<code>animation {{durée: 10 * 2π}}</code>). Utile quand plusieurs mouvements de
-périodes différentes doivent continuer sans que tout recommence trop tôt : chaque point
-mobile boucle sur son propre parcours, sans à-coup, jusqu'à la fin de la boucle (au plus
-36000).</li>
 <li>Courbes fixes et animées se mélangent dans un même <code>trace</code>.</li>
 <li><code>t</code> s'utilise partout : variables et fonctions définies plus haut, dérivées
 (<code>derive(p(x, t), t)</code> donne la vitesse de chaque point).
