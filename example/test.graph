@@ -1,0 +1,6 @@
+# Une fonction : nom(x) = formule
+# puis ses propriétés (facultatives).
+
+f(x) = sin(x)
+g(x) = cos(x)
+h(x) = f(x)+g(x)

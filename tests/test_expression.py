@@ -11,7 +11,7 @@ def test_courbe_simple():
     np.testing.assert_allclose(f.evaluate(x), [0.0, 1.0], atol=1e-12)
 
 
-@pytest.mark.parametrize("text", ["y = x^2", "y=x**2", "x x", "f(x) = x^2"])
+@pytest.mark.parametrize("text", ["y = x^2", "y=x**2", "x x"])
 def test_syntaxes_equivalentes(text):
     np.testing.assert_allclose(parse(text).evaluate(np.array([3.0])), [9.0])
 
@@ -44,7 +44,19 @@ def test_surface_constante_avec_z():
     assert f.evaluate(np.zeros((3, 3)), np.zeros((3, 3))).shape == (3, 3)
 
 
-@pytest.mark.parametrize("text", ["", "sin(", "x + t", "w = x", "y ="])
+def test_fonction_inconnue_nommee():
+    with pytest.raises(ExpressionError, match="fonction inconnue : foo"):
+        parse("2 foo(x)")
+    np.testing.assert_allclose(parse("x(x+1)").evaluate(np.array([2.0])), [6.0])
+
+
+def test_variables_declarees():
+    assert parse("1", variables=("x", "y")).is_surface
+    with pytest.raises(ExpressionError, match="variable inconnue : y"):
+        parse("x + y", variables=("x",))
+
+
+@pytest.mark.parametrize("text", ["", "sin(", "x + t", "w = x", "y =", "foo(x)"])
 def test_erreurs(text):
     with pytest.raises(ExpressionError):
         parse(text)
