@@ -39,7 +39,7 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "inv": ("inverse d'une matrice carrée (comme A^-1)", "inv([2, 0; 0, 4])"),
     "transpose": ("transposée : les lignes deviennent les colonnes", "transpose([1, 2, 3])"),
     "identite": ("matrice identité n×n", "identite(3)"),
-    "norme": ("longueur d'un vecteur", "norme([3, 4])"),
+    "norme": ("longueur d'un vecteur : racine carrée de la somme des carrés, norme([3; 4]) = sqrt(3^2 + 4^2) = 5", "norme([3, 4])"),
 }
 
 OPERATORS: list[tuple[str, str, str]] = [

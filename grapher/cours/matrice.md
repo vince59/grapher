@@ -68,16 +68,53 @@ affiche("produits en lignes : ", transpose(V))
 ## Vecteurs et matrice identité
 
 - Une matrice d'une seule colonne est un **vecteur** : `[3; 4]`. Il peut représenter une
-  flèche, un déplacement, une liste de prix… Sa **norme** est sa longueur : `norme([3; 4])` = 5,
-  par Pythagore.
+  flèche, un déplacement, une liste de prix… Sa **norme** est sa longueur (voir ci-dessous).
 - La **matrice identité** a des 1 sur la diagonale et des 0 ailleurs. Elle joue le rôle du
   nombre 1 : multiplier par elle ne change rien.
 
 ```grapher
 v = [3; 4]
-affiche("longueur de la flèche [3; 4] : ", norme(v))
 affiche("identité 3×3 : ", identite(3))
 affiche("identité × v : ", identite(2) * v)
+```
+
+### La norme : la longueur d'une flèche
+
+Le vecteur `[3; 4]` est un déplacement : **3 pas vers la droite, puis 4 pas vers le haut**. Sa
+norme est la distance à vol d'oiseau entre le départ et l'arrivée : la longueur de la flèche.
+
+Les deux déplacements et la flèche forment un **triangle rectangle** : l'angle droit est au coin
+où l'on tourne. La flèche est le grand côté (l'hypoténuse), et **Pythagore** dit :
+
+`longueur² = 3² + 4² = 9 + 16 = 25`, donc `longueur = sqrt(25) = 5`
+
+En général, pour un vecteur `[a; b]` : **norme = sqrt(a² + b²)**. On met chaque coordonnée au
+carré, on additionne, on prend la racine carrée. Les signes ne comptent pas (un carré est
+toujours positif) : `[-3; 4]` a aussi une norme de 5, c'est la même flèche tournée vers la gauche.
+
+```grapher
+fleche(t) = [3t, 4t]            # de (0, 0) à (3, 4)
+droite(t) = [3t, 0]             # 3 pas vers la droite
+haut(t) = [3, 4t]               # puis 4 pas vers le haut
+trace(droite {début: 0, fin: 1, couleur: gris, style: tirets, légende: "3"})
+trace(haut {début: 0, fin: 1, couleur: gris, style: tirets, légende: "4"})
+trace(fleche {début: 0, fin: 1, épaisseur: 3, couleur: rouge, légende: "la flèche : sqrt(3² + 4²) = 5"})
+affiche("norme([3; 4]) = ", norme([3; 4]), " = sqrt(3^2 + 4^2) = ", sqrt(3^2 + 4^2))
+affiche("norme([-3; 4]) = ", norme([-3; 4]))
+```
+
+**Dans la vie de tous les jours** : en ville, vous marchez 300 m vers l'est puis 400 m vers le
+nord. Vous avez marché 700 m, mais vous n'êtes qu'à **500 m** de votre point de départ à vol
+d'oiseau : c'est la norme du déplacement `[300; 400]`. La différence, c'est le détour.
+
+**Avec plus de coordonnées**, la règle est la même : on ajoute les carrés de toutes les
+coordonnées. Dans l'espace, `[2; 3; 6]` (2 vers l'avant, 3 vers la droite, 6 vers le haut) a pour
+longueur `sqrt(4 + 9 + 36) = sqrt(49) = 7`. Pour une matrice entière, `norme` fait de même avec
+tous ses nombres.
+
+```grapher
+affiche("le détour en ville : ", norme([300; 400]), " m à vol d'oiseau pour 700 m de marche")
+affiche("dans l'espace : norme([2; 3; 6]) = ", norme([2; 3; 6]))
 ```
 
 ## À quoi ça sert ?
