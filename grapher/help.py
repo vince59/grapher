@@ -35,6 +35,11 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "abs": ("valeur absolue", "abs(x)"),
     "floor": ("partie entière (arrondi vers le bas)", "floor(x)"),
     "ceil": ("arrondi vers le haut", "ceil(x)"),
+    "det": ("déterminant d'une matrice carrée", "det([1, 2; 3, 4])"),
+    "inv": ("inverse d'une matrice carrée (comme A^-1)", "inv([2, 0; 0, 4])"),
+    "transpose": ("transposée : les lignes deviennent les colonnes", "transpose([1, 2, 3])"),
+    "identite": ("matrice identité n×n", "identite(3)"),
+    "norme": ("longueur d'un vecteur", "norme([3, 4])"),
 }
 
 OPERATORS: list[tuple[str, str, str]] = [
@@ -220,6 +225,16 @@ def _code(text: str) -> str:
     return code_html(text).replace("<pre>", "<code>").replace("</pre>", "</code>")
 
 
+# Propriétés de format(…) : (clé, valeurs, défaut).
+FORMAT_PROPERTIES = [
+    ("décimales", "chiffres après la virgule, de 0 à 15", "jusqu'à 6, sans zéros inutiles"),
+    ("milliers", 'oui (espace), non, ou un séparateur entre guillemets : ".", "\'"', "non"),
+    ("virgule", 'séparateur décimal : "," ou "."', '","'),
+    ("couleur", "comme dans trace : rouge, bleu… ou #rrggbb (colore le nombre seul)",
+     "couleur du texte"),
+]
+
+
 def help_html() -> str:
     functions = _table(
         ["Fonction", "Rôle", "Exemple"],
@@ -264,7 +279,8 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
-<a href="#affiche">affiche</a> · <a href="#animation">Animation</a> ·
+<a href="#affiche">affiche</a> · <a href="#matrices">Matrices</a> ·
+<a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
@@ -289,7 +305,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>derive</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>derive</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -415,6 +431,58 @@ affiche("aire du disque : ", π * a^2)    # ⟶ aire du disque : 100pi ≈ 314.1
 <li>Comme <code>trace</code>, <code>affiche</code> peut être placé n'importe où et utiliser des
 noms définis plus bas.</li>
 </ul>
+
+<h3>Présenter les nombres : format</h3>
+<p><code>format(valeur {{…}})</code> arrondit et présente un nombre dans <code>affiche</code>.
+Une ligne <code>format {{…}}</code> seule fixe le format de <b>tous</b> les nombres des
+<code>affiche</code> qui la suivent ; <code>format {{}}</code> revient à l'affichage
+automatique (valeur exacte).</p>
+{code_html('''format {décimales: 2, milliers: oui}
+d = 1234567.891
+affiche("distance : ", d, " km")                       # ⟶ distance : 1 234 567,89 km
+affiche("précis : ", format(d {décimales: 4, couleur: rouge}))   # ⟶ 1 234 567,8910
+format {}
+affiche(1/3)                                           # ⟶ 1/3 ≈ 0.333333
+''')}
+{_table(["Propriété", "Valeurs", "Défaut"],
+         [[_code(key), values, default] for key, values, default in FORMAT_PROPERTIES])}
+<p>Dans <code>format(…)</code>, les propriétés données remplacent celles du format par défaut,
+les autres sont gardées.</p>
+
+<h2 id="matrices"><a name="matrices"></a>Matrices et vecteurs</h2>
+<p>Une matrice s'écrit entre crochets : <b>la virgule sépare les colonnes, le point-virgule
+les lignes</b>. La forme Python <code>[[1, 2], [3, 4]]</code> est acceptée aussi. Une grande
+matrice peut s'écrire sur plusieurs lignes : tant que le crochet n'est pas fermé, la ligne
+suivante continue la matrice.</p>
+{code_html('''A = [1, 2; 3, 4]
+v = [1; 2]                     # vecteur colonne
+M = [ 1,  2,  3;
+      4,  5,  6;
+      7,  8, 10]
+affiche("det = ", det(A))      # ⟶ det = -2
+affiche(inv(A))                # ⟶ [-2, 1; 1.5, -0.5]
+affiche(A * v)                 # ⟶ [5; 11]
+affiche(A[1, 2], v[2])         # ⟶ 2 2
+''')}
+{_table(["Écriture", "Sens"], [
+    [_code("A + B"), "somme (deux matrices de même taille)"],
+    [_code("2 A"), "multiplication par un nombre"],
+    [_code("A * B") + ", " + _code("A * v"), "produit matriciel"],
+    [_code("A^2") + ", " + _code("A^-1"), "puissance, inverse (matrice carrée)"],
+    [_code("A[1, 2]") + ", " + _code("v[2]"),
+     "élément ligne 1, colonne 2 ; élément d'un vecteur (indices à partir de 1)"],
+    [_code("det(A)") + ", " + _code("inv(A)") + ", " + _code("transpose(A)"),
+     "déterminant, inverse, transposée"],
+    [_code("identite(3)") + ", " + _code("norme(v)"), "matrice identité, longueur d'un vecteur"],
+])}
+<p>Une fonction peut donner une matrice, par exemple une rotation d'angle x. Elle s'utilise
+dans <code>affiche</code> mais ne se dessine pas :</p>
+{code_html('''R(x) = [cos(x), -sin(x); sin(x), cos(x)]
+affiche(R(π/2) * [1; 0])       # ⟶ [0; 1]
+''')}
+<p>Les calculs sont exacts (<code>1/3</code>, <code>sqrt(2)/2</code>) ; <code>format</code>
+s'applique à chaque élément. La transposée s'écrit <code>transpose(A)</code> : <code>A'</code>
+est réservé aux dérivées.</p>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>
 <p>Une fonction de <code>(x, t)</code> est une <b>courbe animée</b> : <code>t</code> est le

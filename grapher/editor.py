@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
 
 from grapher.document import (
     DISPLAY,
+    FORMAT_LINE,
     PROPERTY,
     HEADER,
     TRACE,
@@ -92,23 +93,14 @@ def classify_line(
                         "user" if word in user_functions else
                         "uservar" if word in user_variables else
                         "constant" if word in CONSTANTS else
-                        "variable" if word in VARIABLES else None)
+                        "variable" if word in VARIABLES else
+                        "keyword" if word == "format" else None)
             if kind:
                 spans.append((offset + match.start(), len(match.group()), kind))
 
-    if display := DISPLAY.match(text):
-        spans.append((display.start(1), len(display.group(1)), "keyword"))
-        tokens(display.group(2), display.start(2))
-        for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
-            spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
-        return spans
-
-    if trace := TRACE.match(text):
-        spans.append((trace.start(1), len(trace.group(1)), "keyword"))
-        tokens(trace.group(2), trace.start(2))
-        # Propriétés entre accolades : « {couleur: rouge, épaisseur: 2} ».
-        for prop in _BRACE_PROPERTY.finditer(trace.group(2)):
-            offset = trace.start(2)
+    def brace_properties(part: str, offset: int) -> None:
+        """Propriétés entre accolades : « {couleur: rouge, épaisseur: 2} »."""
+        for prop in _BRACE_PROPERTY.finditer(part):
             spans.append((offset + prop.start("key"), prop.end("colon") - prop.start("key"),
                           "property"))
             value = prop.group("value").strip()
@@ -116,6 +108,26 @@ def classify_line(
                 spans.append((offset + prop.start("value"), len(value), "string"))
             elif normalize(prop.group("key")) in ("couleur", "color") and (color := resolve_color(value)):
                 spans.append((offset + prop.start("value"), len(value), f"swatch:{color}"))
+
+    if fmt := FORMAT_LINE.match(text):
+        spans.append((fmt.start(1), len(fmt.group(1)), "keyword"))
+        tokens(fmt.group(2), fmt.start(2))
+        brace_properties("{" + fmt.group(2), fmt.start(2) - 1)
+        return spans
+
+    if display := DISPLAY.match(text):
+        spans.append((display.start(1), len(display.group(1)), "keyword"))
+        tokens(display.group(2), display.start(2))
+        if "{" in display.group(2):   # format(a {décimales: 2})
+            brace_properties(display.group(2), display.start(2))
+        for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
+            spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
+        return spans
+
+    if trace := TRACE.match(text):
+        spans.append((trace.start(1), len(trace.group(1)), "keyword"))
+        tokens(trace.group(2), trace.start(2))
+        brace_properties(trace.group(2), trace.start(2))
         return spans
 
     offset = 0
@@ -203,13 +215,17 @@ class Editor(QPlainTextEdit):
 
         # Résultats de affiche(…) : {numéro de ligne: texte}, dessinés au bout de la ligne.
         self.annotations: dict[int, str] = {}
+        # Les mêmes, en morceaux (texte, couleur ou None) : nombres colorés par format.
+        self.annotation_parts: dict[int, list[tuple[str, str | None]]] = {}
 
     # --- résultats de affiche(…) ---------------------------------------------
 
-    def set_annotations(self, outputs: list[tuple[int, str]]) -> None:
+    def set_annotations(self, outputs: list[tuple[int, str]],
+                        parts: dict[int, list[tuple[str, str | None]]] | None = None) -> None:
         annotations = dict(outputs)
-        if annotations != self.annotations:
-            self.annotations = annotations
+        parts = parts or {}
+        if annotations != self.annotations or parts != self.annotation_parts:
+            self.annotations, self.annotation_parts = annotations, dict(parts)
             self.viewport().update()
 
     def paintEvent(self, event) -> None:
@@ -235,14 +251,20 @@ class Editor(QPlainTextEdit):
                 # Le résultat ne cache jamais le code : s'il ne tient pas après la ligne,
                 # un « ⟶ … » le signale (texte complet dans le panneau Résultats).
                 left = rect.right() + 20
-                for label in (f"⟶  {text}", "⟶ …"):
+                number = block.blockNumber() + 1
+                full = [("⟶  ", None), *self.annotation_parts.get(number, [(text, None)])]
+                for pieces in (full, [("⟶ …", None)]):
+                    label = "".join(piece for piece, _ in pieces)
                     width = metrics.horizontalAdvance(label) + 12
                     if left + width <= right_edge:
                         box = QRect(left, rect.top(), width, rect.height())
                         painter.fillRect(box, QColor(238, 243, 247))
-                        painter.setPen(QColor("#4a5d70"))
-                        painter.drawText(box.adjusted(6, 0, 0, 0),
-                                         Qt.AlignmentFlag.AlignVCenter, label)
+                        x = box.left() + 6
+                        for piece, color in pieces:   # chaque morceau dans sa couleur
+                            painter.setPen(QColor(color or "#4a5d70"))
+                            piece_box = QRect(x, box.top(), width, box.height())
+                            painter.drawText(piece_box, Qt.AlignmentFlag.AlignVCenter, piece)
+                            x += metrics.horizontalAdvance(piece)
                         break
             block = block.next()
         painter.end()

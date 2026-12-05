@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
@@ -59,6 +60,20 @@ trace(f {couleur: bleu, épaisseur: 3})
 trace(g {couleur: orange, style: tirets})
 trace(h {palette: viridis})
 """
+
+
+def results_text(doc: Document) -> str:
+    """Contenu du panneau Résultats : texte simple, ou HTML si un nombre est coloré."""
+    if not any(color for parts in doc.output_parts.values() for _, color in parts):
+        return "\n".join(f"L{n} ⟶ {text}" for n, text in doc.outputs)
+    rows = []
+    for number, _ in doc.outputs:
+        cells = "".join(
+            f'<span style="color:{color}">{escape(piece)}</span>' if color else escape(piece)
+            for piece, color in doc.output_parts[number]
+        )
+        rows.append(f"L{number} ⟶ {cells}")
+    return f'<span style="white-space: pre-wrap">{"<br>".join(rows)}</span>'
 
 
 def _same_file(a: str | Path, b: str | Path) -> bool:
@@ -410,17 +425,18 @@ class MainWindow(QMainWindow):
         doc = self.doc = parse_document(self.editor.toPlainText())
         self._update_formula()
 
-        if doc.traced is None and doc.functions:
-            names = ", ".join(f.name for f in doc.functions[:3])
+        drawable = [f for f in doc.functions if not f.expression.is_matrix]
+        if doc.traced is None and drawable:
+            names = ", ".join(f.name for f in drawable[:3])
             self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "
                               f"par exemple  trace({names})")
-        self.hint.setVisible(doc.traced is None and bool(doc.functions))
+        self.hint.setVisible(doc.traced is None and bool(drawable))
 
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
         self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
         self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
-        self.editor.set_annotations(doc.outputs)
-        self.results.setText("\n".join(f"L{n} ⟶ {text}" for n, text in doc.outputs))
+        self.editor.set_annotations(doc.outputs, doc.output_parts)
+        self.results.setText(results_text(doc))
         self.results.setVisible(bool(doc.outputs))
 
         curves, surfaces = doc.curves, doc.surfaces

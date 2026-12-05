@@ -55,6 +55,15 @@ trace(h {palette: plasma})
   `légende: "texte"` ajoute une explication après le nom dans la légende (2D et 3D).
 - `affiche("a = ", a, " m")` (ou `print`) calcule et montre des valeurs : au bout de la ligne
   et dans le panneau Résultats sous l'éditeur.
+- `format(d {décimales: 2, milliers: oui, couleur: rouge})` présente un nombre dans `affiche`
+  (`1 234 567,89`, virgule décimale par défaut, propriété `virgule: "."` sinon). Une ligne
+  `format {décimales: 2}` seule fixe le format de tous les `affiche` qui suivent ;
+  `format {}` revient à l'affichage exact.
+- Matrices : `A = [1, 2; 3, 4]` (virgule : colonnes, point-virgule : lignes ; `[[1, 2], [3, 4]]`
+  accepté), sur plusieurs lignes tant que le crochet est ouvert. `A + B`, `2 A`, `A * B`
+  (produit matriciel), `A^-1`, `A[1, 2]` (indices à partir de 1), `det inv transpose identite
+  norme`. Calcul exact ; une fonction peut rendre une matrice (`R(x) = [cos(x), -sin(x); …]`),
+  utilisable dans `affiche` mais pas dans `trace`.
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.
   La formule développée s'affiche sous l'éditeur et au survol d'un nom.

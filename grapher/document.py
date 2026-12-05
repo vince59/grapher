@@ -20,11 +20,11 @@ import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 
-import numpy as np
 import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
+from grapher.matrix import format_matrix, is_matrix
 
 from grapher.expression import (
     CALL,
@@ -39,12 +39,13 @@ from grapher.expression import (
     derivative,
     format_formula,
     format_value,
+    has_real_value,
     name_span,
     parse,
     parse_constant,
 )
 
-KEYWORDS = {"trace", "affiche", "print"}
+KEYWORDS = {"trace", "affiche", "print", "format"}
 VARIABLE_ROLES = {
     "x": "la variable des fonctions",
     "y": "la deuxième variable des surfaces",
@@ -58,6 +59,9 @@ HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
 VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(.*)$")                   # a = …
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
 DISPLAY = re.compile(r"^\s*(affiche|print)\s*\((.*)\)\s*$")   # affiche("a = ", a)
+FORMAT_LINE = re.compile(r"^\s*(format)\s*\{(.*)\}\s*$")        # format {décimales: 2}
+_FORMAT_START = re.compile(r"^\s*(format)\s*[({]")
+_LOCAL_FORMAT = re.compile(r"\s*(format)\s*\((.*)\)\s*", re.S)   # format(a {décimales: 2})
 _TRACE_ARG = re.compile(r"([^\W\d]\w*)('*)")   # f, f', f''…
 _NAME_USE = re.compile(r"(?<![^\W\d])([^\W\d]\w*)")   # noms utilisés dans une formule
 PROPERTY = re.compile(r"^\s*([^\W\d]\w*)\s*:(.*)$")
@@ -111,6 +115,33 @@ class Style:
     legend: str | None = None    # explication ajoutée après le nom dans la légende
 
 
+@dataclass(frozen=True)
+class NumberFormat:
+    """Présentation d'un nombre dans affiche(…) : format {décimales: 2, milliers: oui}."""
+    decimals: int | None = None   # None : jusqu'à 6 décimales, sans zéros inutiles
+    thousands: str = ""           # séparateur de milliers ("" : aucun)
+    point: str = ","              # séparateur décimal
+    color: str | None = None      # couleur du nombre affiché
+
+
+def format_number(value: float, fmt: NumberFormat) -> str:
+    """1234567.891 avec {décimales: 2, milliers: oui} -> « 1 234 567,89 »."""
+    if fmt.decimals is None:
+        digits = f"{abs(value):.6f}".rstrip("0").rstrip(".")
+    else:
+        digits = f"{abs(value):.{fmt.decimals}f}"
+    integer, _, fraction = digits.partition(".")
+    if fmt.thousands:
+        groups = []
+        while len(integer) > 3:
+            integer, group = integer[:-3], integer[-3:]
+            groups.insert(0, group)
+        integer = fmt.thousands.join([integer, *groups])
+    text = integer + (fmt.point + fraction if fraction else "")
+    negative = value < 0 and any(c in "123456789" for c in digits)   # pas de « -0,00 »
+    return ("-" if negative else "") + text
+
+
 @dataclass
 class FunctionDef:
     name: str
@@ -139,6 +170,11 @@ class Document:
     constants: dict[str, sp.Expr] = field(default_factory=dict)
     # Résultat de chaque affiche(…) / print(…) : (ligne, texte), montré au bout de la ligne.
     outputs: list[tuple[int, str]] = field(default_factory=list)
+    # Même résultat découpé en morceaux (texte, couleur ou None) : nombres colorés par format.
+    output_parts: dict[int, list[tuple[str, str | None]]] = field(default_factory=dict)
+    # Instructions écrites sur plusieurs lignes (matrice dont le crochet reste ouvert) :
+    # ligne de début -> [(ligne, colonne de début dans le texte joint, longueur)].
+    segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
 
     @property
     def names(self) -> set[str]:
@@ -213,9 +249,9 @@ def split_top_level(text: str) -> list[tuple[str, int]]:
                 closing = None
         elif char in QUOTES:
             closing = QUOTES[char]
-        elif char in "{(":
+        elif char in "{([":
             depth += 1
-        elif char in "})":
+        elif char in "})]":
             depth -= 1
         elif char == "," and depth == 0:
             pieces.append((text[start:i], start))
@@ -279,26 +315,34 @@ def _parse_trace(trace: re.Match, number: int, doc: Document) -> list[TraceItem]
             continue
         item = TraceItem(number, match.group(1), (at + match.start(1), at + match.end(1)))
         if match.group(2) is not None:
-            inner = at + match.start(2)
-            for prop, pstart in split_top_level(match.group(2)):
-                if not prop.strip():
-                    continue
-                pmatch = _PROP_ITEM.fullmatch(prop)
-                if not pmatch:
-                    text = prop.strip()
-                    begin = inner + pstart + len(prop) - len(prop.lstrip())
-                    if text.isdigit():   # « épaisseur: 3,5 » coupé à la virgule
-                        message = (f"« {text} » : écrivez les décimales avec un point (3.5), "
-                                   "la virgule sépare les propriétés")
-                    else:
-                        message = f"propriété « {text} » : écrivez clé: valeur, ex. épaisseur: 2"
-                    _report(doc, number, ExpressionError(message, (begin, begin + len(text))))
-                    continue
-                key_cols = (inner + pstart + pmatch.start(1), inner + pstart + pmatch.end(1))
-                value_cols = (inner + pstart + pmatch.start(2), inner + pstart + pmatch.end(2))
-                item.props.append((pmatch.group(1), pmatch.group(2), key_cols, value_cols))
+            item.props = _parse_props(match.group(2), at + match.start(2), number, doc)
         items.append(item)
     return items
+
+
+def _parse_props(content: str, inner: int, number: int, doc: Document,
+                 example: str = "épaisseur: 2"):
+    """« clé: valeur, clé: valeur » (le contenu des accolades, qui commence à la colonne
+    ``inner``) -> [(clé, valeur, colonnes de la clé, colonnes de la valeur)]."""
+    props = []
+    for prop, pstart in split_top_level(content):
+        if not prop.strip():
+            continue
+        pmatch = _PROP_ITEM.fullmatch(prop)
+        if not pmatch:
+            text = prop.strip()
+            begin = inner + pstart + len(prop) - len(prop.lstrip())
+            if text.isdigit():   # « épaisseur: 3,5 » coupé à la virgule
+                message = (f"« {text} » : écrivez les décimales avec un point (3.5), "
+                           "la virgule sépare les propriétés")
+            else:
+                message = f"propriété « {text} » : écrivez clé: valeur, ex. {example}"
+            _report(doc, number, ExpressionError(message, (begin, begin + len(text))))
+            continue
+        key_cols = (inner + pstart + pmatch.start(1), inner + pstart + pmatch.end(1))
+        value_cols = (inner + pstart + pmatch.start(2), inner + pstart + pmatch.end(2))
+        props.append((pmatch.group(1), pmatch.group(2), key_cols, value_cols))
+    return props
 
 
 def strip_comment(raw: str) -> str:
@@ -313,13 +357,59 @@ def _content_span(match: re.Match, group: int) -> tuple[int, int]:
     return start, start + len(text.strip())
 
 
+def _open_brackets(line: str) -> int:
+    """Crochets ouverts et pas encore fermés (hors textes entre guillemets)."""
+    depth, closing = 0, None
+    for char in line:
+        if closing:
+            if char == closing:
+                closing = None
+        elif char in QUOTES:
+            closing = QUOTES[char]
+        elif char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+    return depth
+
+
+def _is_statement(line: str) -> bool:
+    """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
+    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, FORMAT_LINE))
+
+
+def _logical_lines(lines: list[str], doc: Document) -> list[tuple[int, str]]:
+    """Joint les lignes d'une matrice écrite sur plusieurs lignes :
+
+        M = [1, 2;
+             3, 4]
+
+    tant que le crochet reste ouvert, les lignes suivantes (non vides, qui ne
+    commencent pas une autre instruction) prolongent la première.
+    """
+    logical, i = [], 0
+    while i < len(lines):
+        number, text = i + 1, lines[i]
+        segments = [(number, 0, len(text))]
+        while (_open_brackets(text) > 0 and i + 1 < len(lines) and lines[i + 1].strip()
+               and not _is_statement(lines[i + 1])):
+            i += 1
+            segments.append((i + 1, len(text) + 1, len(lines[i])))
+            text = f"{text} {lines[i]}"
+        if len(segments) > 1:
+            doc.segments[number] = segments
+        logical.append((number, text))
+        i += 1
+    return logical
+
+
 def parse_document(text: str) -> Document:
     doc = Document()
-    lines = [strip_comment(raw) for raw in text.splitlines()]
+    lines = _logical_lines([strip_comment(raw) for raw in text.splitlines()], doc)
 
     # Toutes les fonctions et variables déclarées (pour signaler « définie plus bas »).
     declared: dict[str, int] = {}
-    for number, line in enumerate(lines, start=1):
+    for number, line in lines:
         definition = HEADER.match(line) or VARDEF.match(line)
         if definition and definition.group(1) not in RESERVED:
             declared.setdefault(definition.group(1), number)
@@ -328,10 +418,12 @@ def parse_document(text: str) -> Document:
     constants: dict[str, sp.Expr] = {}     # variables utilisables par la suite
     failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
     traces: list[TraceItem] = []           # chaque fonction citée par trace(...)
-    displays: list[tuple[int, re.Match]] = []   # chaque affiche(...), évalué à la fin
+    # Chaque affiche(...), évalué à la fin, avec le format par défaut en vigueur à sa ligne.
+    displays: list[tuple[int, re.Match, NumberFormat | None]] = []
+    number_format: NumberFormat | None = None   # fixé par une ligne « format {…} »
     last_function: str | None = None       # pour suggérer où placer une propriété
 
-    for number, line in enumerate(lines, start=1):
+    for number, line in lines:
         if not line.strip():
             continue
 
@@ -342,8 +434,21 @@ def parse_document(text: str) -> Document:
                     raise ExpressionError(
                         f'{display.group(1)} : indiquez quoi afficher, ex. affiche("a = ", a)',
                         (display.start(1), len(line)))
-                displays.append((number, display))
+                displays.append((number, display, number_format))
                 continue
+
+            if fmt_line := FORMAT_LINE.match(line):
+                # Format par défaut des nombres de affiche, pour les lignes suivantes ;
+                # « format {} » revient à l'affichage automatique.
+                props = _parse_props(fmt_line.group(2), fmt_line.start(2), number, doc,
+                                     "décimales: 2")
+                number_format = (_number_format(NumberFormat(), props, number, doc)
+                                 if fmt_line.group(2).strip() else None)
+                continue
+            if fmt_start := _FORMAT_START.match(line):
+                raise ExpressionError(
+                    "format : écrivez format {décimales: 2, milliers: oui} sur sa ligne, "
+                    "ou affiche(format(a {décimales: 2}))", (fmt_start.start(1), len(line)))
 
             if prop := PROPERTY.match(line):
                 # Ancienne écriture : les propriétés se donnent maintenant dans trace.
@@ -422,17 +527,25 @@ def parse_document(text: str) -> Document:
     doc.constants = constants
     if traces:
         doc.traced = _resolve_traces(traces, doc, failed)
-    for number, display in displays:
-        if (text := _evaluate_display(display, number, doc, failed)) is not None:
-            doc.outputs.append((number, text))
+    for number, display, number_format in displays:
+        parts = _evaluate_display(display, number, doc, failed, number_format)
+        if parts is not None:
+            doc.outputs.append((number, "".join(text for text, _ in parts)))
+            doc.output_parts[number] = parts
     doc.errors.sort(key=lambda e: e[0])
     return doc
 
 
 def _report(doc: Document, number: int, exc: ExpressionError) -> None:
     doc.errors.append((number, str(exc)))
-    if exc.span is not None and exc.span[1] > exc.span[0]:
-        doc.error_spans.append((number, *exc.span))
+    if exc.span is None or exc.span[1] <= exc.span[0]:
+        return
+    start, end = exc.span
+    # Instruction sur plusieurs lignes : la partie fautive est répartie sur ses lignes.
+    for line, offset, length in doc.segments.get(number, [(number, 0, end)]):
+        first, last = max(start, offset) - offset, min(end, offset + length) - offset
+        if last > first:
+            doc.error_spans.append((line, first, last))
 
 
 def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
@@ -447,9 +560,12 @@ def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
     return _content_span(header, 2)
 
 
-def _evaluate_display(display: re.Match, number: int, doc: Document, failed) -> str | None:
-    """Texte produit par « affiche("a = ", a, " m") » ; None (et erreur signalée) si un
-    morceau est invalide. Les morceaux sont séparés par une espace, comme print en Python."""
+def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
+                      number_format: NumberFormat | None = None):
+    """Texte produit par « affiche("a = ", a, " m") », en morceaux (texte, couleur) ;
+    None (et erreur signalée) si un morceau est invalide. Les morceaux sont séparés
+    par une espace, comme print en Python. ``number_format`` : format par défaut des
+    nombres (None : valeur exacte, « 100pi ≈ 314.159 »)."""
     content, base = display.group(2), display.start(2)
     keyword = display.group(1)
 
@@ -467,7 +583,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed) -> 
             (base + quote_at, base + quote_at + 1)))
         return None
 
-    pieces: list[str] = []
+    pieces: list[tuple[str, str | None]] = []
     for piece, start in split_top_level(content):
         if not piece.strip():
             continue
@@ -476,10 +592,20 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed) -> 
         if piece.strip()[0] in QUOTES:          # texte : affiché tel quel
             inner = piece.strip()[1:-1]
             # « … » s'écrit avec des espaces intérieures, qui ne font pas partie du texte.
-            pieces.append(inner.strip() if piece.strip()[0] == "«" else inner)
+            pieces.append((inner.strip() if piece.strip()[0] == "«" else inner, None))
             continue
         try:
-            pieces.append(_display_value(piece, doc, failed))
+            source, fmt = piece, number_format
+            if local := _LOCAL_FORMAT.fullmatch(piece):
+                source, fmt = _local_format(local, base + start, number, doc, number_format)
+            expr = _display_value(source, doc, failed)
+            if fmt is None:
+                pieces.append((format_value(expr), None))
+            elif is_matrix(expr):   # chaque élément au format demandé
+                text = format_matrix(expr, lambda e: format_number(float(sp.N(e)), fmt))
+                pieces.append((text, fmt.color))
+            else:
+                pieces.append((format_number(float(sp.N(expr)), fmt), fmt.color))
         except ExpressionError as exc:
             if exc.span is None:
                 exc.span = span
@@ -489,16 +615,108 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed) -> 
             _report(doc, number, exc)
             return None
 
+    parts: list[tuple[str, str | None]] = []
     text = ""
-    for piece in pieces:   # une espace entre deux morceaux, sauf si le texte en a déjà une
+    for piece, color in pieces:   # une espace entre deux morceaux, sauf s'il y en a déjà une
         if text and not text[-1].isspace() and not piece[:1].isspace():
+            parts.append((" ", None))
             text += " "
+        parts.append((piece, color))
         text += piece
-    return text
+    return parts
 
 
-def _display_value(source: str, doc: Document, failed) -> str:
-    """Valeur d'une expression de affiche(…) : « 100pi ≈ 314.159 »."""
+def _local_format(local: re.Match, at: int, number: int, doc: Document,
+                  default: NumberFormat | None) -> tuple[str, NumberFormat]:
+    """« format(a {décimales: 2}) » (morceau de affiche commençant à la colonne ``at``)
+    -> (formule, à la même position dans le morceau ; format). Les propriétés données
+    remplacent celles du format par défaut, les autres sont gardées."""
+    inner, inner_at = local.group(2), local.start(2)
+    props = []
+    if "{" in inner or "}" in inner:
+        opening, closing = inner.find("{"), inner.rfind("}")
+        if opening < 0 or closing < opening or inner[closing + 1:].strip():
+            bad = opening if opening >= 0 and closing < opening else max(opening, closing)
+            raise ExpressionError(
+                "format : écrivez format(valeur {décimales: 2}), propriétés entre accolades "
+                "après la valeur", (inner_at + bad, inner_at + bad + 1))
+        props = _parse_props(inner[opening + 1:closing], at + inner_at + opening + 1,
+                             number, doc, "décimales: 2")
+        inner = inner[:opening]
+    if not inner.strip():
+        raise ExpressionError("format : indiquez la valeur, ex. format(a {décimales: 2})",
+                              local.span(1))
+    # Des espaces à la place de « format( » : les erreurs gardent leur position.
+    source = " " * inner_at + inner
+    return source, _number_format(default or NumberFormat(), props, number, doc)
+
+
+def _number_format(fmt: NumberFormat, props, number: int, doc: Document) -> NumberFormat:
+    """Applique les propriétés {décimales, milliers, virgule, couleur} ; une propriété
+    fausse est signalée (soulignée) et ignorée."""
+    for key, value, key_span, value_span in props:
+        try:
+            fmt = _set_format_property(fmt, normalize(key), value.strip())
+        except ExpressionError as exc:
+            wrong_key = exc.span == "key" or not value.strip()
+            exc.span = key_span if wrong_key else value_span
+            _report(doc, number, exc)
+    return fmt
+
+
+def _separator(value: str) -> str:
+    """« " " » -> « », « "." » -> « . », « . » -> « . » (guillemets facultatifs)."""
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        return value[1:-1]
+    if len(value) >= 2 and value[0] == "«" and value[-1] == "»":
+        return value[1:-1].strip() or " "
+    return value
+
+
+def _set_format_property(fmt: NumberFormat, key: str, value: str) -> NumberFormat:
+    if key in ("decimales", "decimals"):
+        if not value.isdigit() or int(value) > 15:
+            raise ExpressionError("décimales : un nombre entier de 0 à 15")
+        return replace(fmt, decimals=int(value))
+    if key in ("milliers", "thousands"):
+        word = normalize(value)
+        if word in ("oui", "yes"):
+            separator = " "
+        elif word in ("non", "no"):
+            separator = ""
+        else:
+            separator = _separator(value)
+            if len(separator) != 1 or separator not in " .'’_":
+                raise ExpressionError(
+                    "milliers : oui, non, ou un séparateur entre guillemets : \" \", \".\", \"'\"")
+        if separator and separator == fmt.point:
+            raise ExpressionError(f"milliers : « {separator} » est déjà le séparateur décimal "
+                                  "(propriété virgule)")
+        return replace(fmt, thousands=separator)
+    if key in ("virgule", "decimal"):
+        word = normalize(value)
+        point = {"virgule": ",", "point": "."}.get(word, _separator(value))
+        if point not in (",", "."):
+            raise ExpressionError('virgule : "," ou "." (ou les mots virgule, point)')
+        if point == fmt.thousands:
+            raise ExpressionError(f"virgule : « {point} » est déjà le séparateur de milliers")
+        return replace(fmt, point=point)
+    if key in ("couleur", "color"):
+        color = resolve_color(value)
+        if color is None:
+            raise ExpressionError(f"couleur inconnue : {value} (ex. rouge, #ff8800)")
+        return replace(fmt, color=color)
+    raise ExpressionError(
+        f"propriété inconnue : {key} (décimales, milliers, virgule, couleur)", "key")
+
+
+def _display_value(source: str, doc: Document, failed) -> sp.Expr:
+    """Valeur exacte d'une expression de affiche(…) : un nombre ou une matrice."""
+    for match in CALL.finditer(source):
+        if match.group(1) == "format":
+            raise ExpressionError(
+                "format(…) s'utilise seul dans affiche : affiche(format(a {décimales: 2}))",
+                match.span(1))
     for match in _NAME_USE.finditer(source):
         if match.group(1) in failed:
             used = match.group(1)
@@ -511,13 +729,9 @@ def _display_value(source: str, doc: Document, failed) -> str:
             f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "
             f"précise, ex. f(2) plutôt que f(x)", name_span(source, variables[0])
         )
-    try:
-        value = complex(sp.N(expr))
-    except (TypeError, ValueError):
-        value = complex("nan")
-    if not np.isfinite(value) or abs(value.imag) > 1e-12:
+    if not has_real_value(expr):
         raise ExpressionError(f"« {source.strip()} » n'a pas de valeur réelle")
-    return format_value(expr)
+    return expr
 
 
 def _unnamed_hint(line: str) -> str:
@@ -552,6 +766,9 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             error = f"« {name} » est une variable, pas une fonction : elle ne se dessine pas"
         elif name not in by_name:
             error = f"« {name} » n'est pas définie"
+        elif by_name[name].expression.is_matrix:
+            error = (f"« {name} » donne une matrice : elle ne se dessine pas, "
+                     f"affichez-la avec affiche({name}(1))")
         elif arg == name:
             func = replace(by_name[name], style=Style())
         else:
@@ -604,6 +821,10 @@ def _check_names(source, name, number, functions, constants, failed, declared) -
     # « a(x) » avec a = 2 serait lu comme 2 × x : on refuse l'ambiguïté.
     for match in CALL.finditer(source):
         called = match.group(1)
+        if called == "format":
+            raise ExpressionError(
+                "format(…) s'utilise seulement dans affiche : affiche(format(a {décimales: 2}))",
+                match.span(1))
         if called in constants:
             raise ExpressionError(
                 f"« {called} » est une variable, pas une fonction : "

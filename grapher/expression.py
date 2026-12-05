@@ -17,6 +17,17 @@ from typing import Callable, Mapping, Sequence
 import numpy as np
 import sympy as sp
 from sympy.core.function import AppliedUndef, BadArgumentsError
+from grapher.matrix import (
+    MATRIX_FUNCTIONS,
+    MatrixSyntaxError,
+    format_matrix,
+    function_on_matrix,
+    internal_functions,
+    is_matrix,
+    matrix_error_message,
+    mixing_error,
+    rewrite_brackets,
+)
 from sympy.parsing.sympy_parser import (
     convert_xor,
     implicit_multiplication_application,
@@ -45,6 +56,7 @@ FUNCTIONS: dict[str, object] = {
     "exp": sp.exp, "log": sp.log, "ln": sp.log,
     "sqrt": sp.sqrt, "abs": sp.Abs,
     "floor": sp.floor, "ceil": sp.ceiling,
+    **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
 CALL = re.compile(r"\b([^\W\d]\w*)'*\s*\(")   # « f( » ou « f'( » -> f
@@ -77,7 +89,7 @@ def name_span(source: str, name: str) -> tuple[int, int] | None:
 
 # Caractères permis dans une formule : lettres (tout alphabet), chiffres 0-9, _, espaces
 # et opérateurs. « ² » n'en fait pas partie (Python le range parmi les caractères de mot).
-_OPERATOR_CHARS = set("0123456789_+-*/^().,' \t")
+_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t")
 
 
 def _allowed_char(char: str) -> bool:
@@ -86,7 +98,6 @@ _CHAR_HINTS = {
     "·": "utilisez * pour multiplier", "×": "utilisez * pour multiplier",
     "÷": "utilisez / pour diviser", "−": "utilisez - pour soustraire",
     "–": "utilisez - pour soustraire", "²": "utilisez ^2", "³": "utilisez ^3",
-    "[": "utilisez des parenthèses ( )", "]": "utilisez des parenthèses ( )",
     "{": "utilisez des parenthèses ( )", "}": "utilisez des parenthèses ( )",
     "=": "une formule ne contient qu'un seul =",
 }
@@ -98,16 +109,25 @@ def _check_characters(source: str) -> None:
         if not _allowed_char(char):
             hint = _CHAR_HINTS.get(char, "caractère non accepté dans une formule")
             raise ExpressionError(f"caractère « {char} » non reconnu : {hint}", (i, i + 1))
+    names = {"(": ("parenthèse « ( »", "e"), "[": ("crochet « [ »", "")}
+    pairs = {")": "(", "]": "["}
     opened: list[int] = []
     for i, char in enumerate(source):
-        if char == "(":
+        if char in "([":
             opened.append(i)
-        elif char == ")":
-            if not opened:
-                raise ExpressionError("parenthèse « ) » sans « ( » correspondante", (i, i + 1))
+        elif char in ")]":
+            if not opened or source[opened[-1]] != pairs[char]:
+                what = "parenthèse" if char == ")" else "crochet"
+                if opened:
+                    what, agree = names[source[opened[-1]]]
+                    raise ExpressionError(f"{what} fermé{agree} par « {char} »",
+                                          (opened[-1], i + 1))
+                raise ExpressionError(f"{what} « {char} » sans « {pairs[char]} » correspondant",
+                                      (i, i + 1))
             opened.pop()
     if opened:
-        raise ExpressionError("parenthèse « ( » jamais fermée", (opened[-1], opened[-1] + 1))
+        what, agree = names[source[opened[-1]]]
+        raise ExpressionError(f"{what} jamais fermé{agree}", (opened[-1], opened[-1] + 1))
 
 
 def _clean(expr: sp.Expr) -> sp.Expr:
@@ -156,6 +176,8 @@ def derivative(function: sp.Lambda, order: int, name: str = "f") -> sp.Lambda:
 
 def format_formula(expr: sp.Expr) -> str:
     """Écrit une expression SymPy dans la syntaxe de Grapher : 3*x**2/4 -> 3x^2/4."""
+    if is_matrix(expr):
+        return format_matrix(expr, format_formula)
     # Décimaux lisibles : 0.5 (et non 0.500000000000000), -1.0 devient -1.
     # (SymPy considère Float(-1.0) != -1 : on teste la valeur flottante.)
     expr = expr.replace(lambda e: e.is_Float and float(e).is_integer(),
@@ -209,6 +231,11 @@ class Expression:
     @property
     def is_surface(self) -> bool:
         return Y in self.variables
+
+    @property
+    def is_matrix(self) -> bool:
+        """Fonction dont le résultat est une matrice : R(x) = [cos(x), -sin(x); …]."""
+        return is_matrix(self.expr)
 
     @property
     def is_animated(self) -> bool:
@@ -267,19 +294,44 @@ def parse_constant(
             f"écrivez {name}({params}) = {source}",
             name_span(text, depends[0]),
         )
-    try:
-        value = complex(sp.N(expr))
-    except (TypeError, ValueError):
-        value = complex("nan")
-    if not np.isfinite(value) or abs(value.imag) > 1e-12:
+    if not has_real_value(expr):
         raise ExpressionError(f"« {name} » n'a pas de valeur réelle : {source}",
                               (lead, lead + len(source)))
     return expr
 
 
+def has_real_value(expr: sp.Expr) -> bool:
+    """Nombre (ou matrice de nombres) réel et fini."""
+    for element in (expr if is_matrix(expr) else [expr]):
+        try:
+            value = complex(sp.N(element))
+        except (TypeError, ValueError):
+            return False
+        if not np.isfinite(value) or abs(value.imag) > 1e-12:
+            return False
+    return True
+
+
 def format_value(value: sp.Expr) -> str:
     """« 2pi ≈ 6.28319 » ; les entiers et décimaux restent tels quels, et une fraction
-    qui tombe juste en décimal s'écrit en décimal (5/2 -> 2.5, mais 1/3 ≈ 0.333333)."""
+    qui tombe juste en décimal s'écrit en décimal (5/2 -> 2.5, mais 1/3 ≈ 0.333333).
+
+    Une matrice : « [1, 2; 3, 4] », ou « [sqrt(2)/2, …] ≈ [0.707107, …] »."""
+    if is_matrix(value):
+        exact = format_matrix(value, _exact_text)
+        if all(element.is_Rational or element.is_Float for element in value):
+            return exact
+        return f"{exact} ≈ {format_matrix(value, lambda e: f'{float(sp.N(e)):.6g}')}"
+    exact = _exact_text(value)
+    if exact != format_formula(value):    # décimal fini et court : 5/2 -> 2.5
+        return exact
+    if value.is_Integer or value.is_Float:
+        return exact
+    return f"{exact} ≈ {float(sp.N(value)):.6g}"
+
+
+def _exact_text(value: sp.Expr) -> str:
+    """Écriture exacte ; une fraction au décimal fini et court s'écrit en décimal."""
     exact = format_formula(value)
     if value.is_Integer or value.is_Float:
         return exact
@@ -292,7 +344,7 @@ def format_value(value: sp.Expr) -> str:
         decimal = f"{float(value):.6f}".rstrip("0").rstrip(".")
         if denominator == 1 and sp.Rational(decimal) == value:   # décimal fini et court
             return decimal
-    return f"{exact} ≈ {float(sp.N(value)):.6g}"
+    return exact
 
 
 def parse(
@@ -351,6 +403,13 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         first = min(unknown_calls, key=lambda n: calls[n][0])
         raise ExpressionError(f"fonction inconnue : {first}", calls[first])
 
+    # Matrices : [1, 2; 3, 4] et A[1, 2] deviennent des appels internes.
+    try:
+        source, bracket_spans = rewrite_brackets(source)
+    except MatrixSyntaxError as exc:
+        raise ExpressionError(str(exc), exc.span) from exc
+    names.update(internal_functions(bracket_spans))
+
     source = _expand_primes(source, functions, names)
 
     try:
@@ -359,16 +418,36 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         # Message précis venant de derive(…) : on souligne « derive ».
         exc.span = exc.span or name_span(original, "derive")
         raise
+    except MatrixSyntaxError as exc:
+        # det(2), A[5, 1]… : on souligne la fonction ou les crochets en cause.
+        called = re.match(r"[^\W\d]\w*", str(exc))
+        span = exc.span or (name_span(original, called.group()) if called else None)
+        raise ExpressionError(str(exc), span) from exc
     except BadArgumentsError as exc:
         user_calls = sorted(calls.keys() & functions.keys(), key=lambda n: calls[n][0])
         expected = ", ".join(f"{n} attend {_arguments(functions[n].nargs)}" for n in user_calls)
         span = calls[user_calls[0]] if user_calls else None
         raise ExpressionError(f"nombre d'arguments incorrect ({expected})", span) from exc
-    except Exception as exc:  # SyntaxError, TypeError, TokenError…
+    except (ValueError, TypeError, NotImplementedError) as exc:
+        # Calcul matriciel impossible : dimensions, inverse, matrice + nombre, 2 / A.
+        message = matrix_error_message(exc) or mixing_error(exc)
+        uses_matrix = "__mat" in source or any(is_matrix(v) for v in names.values())
+        if message is None and isinstance(exc, NotImplementedError) and uses_matrix:
+            message = "on ne peut pas diviser par une matrice : multipliez par inv(A)"
+        if message is None:
+            raise ExpressionError(f"expression invalide : {original}", whole) from exc
+        raise ExpressionError(message, whole) from exc
+    except Exception as exc:  # SyntaxError, TokenError…
         raise ExpressionError(f"expression invalide : {original}", whole) from exc
 
     if not isinstance(expr, sp.Expr):
         raise ExpressionError(f"expression invalide : {original}", whole)
+
+    if (applied := function_on_matrix(expr)) is not None:
+        raise ExpressionError(f"{applied} ne s'applique pas à une matrice (seulement à un nombre)",
+                              name_span(original, applied))
+    if is_matrix(expr):
+        expr = sp.ImmutableMatrix(expr)
 
     undefined = sorted({f.func.__name__ for f in expr.atoms(AppliedUndef)})
     if undefined:
@@ -389,6 +468,9 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         raise ExpressionError(f"variable inconnue : {', '.join(unknown)}",
                               spans[0] if spans else whole)
 
+    if is_matrix(expr):   # une matrice ne se dessine pas : pas de version NumPy
+        return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
+
     # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
     # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).
     try:
@@ -399,3 +481,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     except Exception as exc:
         raise ExpressionError(f"impossible de calculer : {original}", whole) from exc
     return expression
+
+
+def _not_drawable(*args):
+    raise ValueError("une fonction matricielle ne se dessine pas")
