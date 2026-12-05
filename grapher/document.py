@@ -44,6 +44,7 @@ from grapher.expression import (
     name_span,
     parse,
     parse_constant,
+    variant_message,
 )
 
 KEYWORDS = {"trace", "affiche", "print", "format", "animation"}
@@ -510,6 +511,9 @@ def parse_document(text: str) -> Document:
                 )
             if new_name in RESERVED:
                 raise ExpressionError(_reserved_message(new_name), name_cols)
+            for i, char in enumerate(new_name):
+                if message := variant_message(char):
+                    raise ExpressionError(message, (name_cols[0] + i, name_cols[0] + i + 1))
             if new_name in functions or new_name in constants or new_name in failed:
                 raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
             name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »

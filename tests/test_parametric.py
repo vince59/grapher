@@ -121,3 +121,14 @@ def test_animation_erreurs():
     assert "animation {durée: 60}" in msgs[1]
     msgs, _ = errors("animation = 3\n")
     assert msgs
+
+
+def test_lettre_variante_refusee():
+    # ϖ (variante de π) était lu comme π : « b = ϖ + 1 » donnait 1 + π.
+    msgs, spans = errors("ϖ = 2\n")
+    assert "variante de « π »" in msgs[1] and spans[1] == "ϖ"
+    msgs, spans = errors("b = ϖ + 1\n")
+    assert "variante" in msgs[1] and spans[1] == "ϖ"
+    msgs, spans = errors("a = 2\nc(t) = [cos(t + ϕ), a]\n")
+    assert "variante de « φ »" in msgs[2] and spans[2] == "ϕ"
+    assert parse_document("φ = 2\nb = φ + 1\naffiche(b)\n").outputs == [(3, "3")]

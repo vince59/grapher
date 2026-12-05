@@ -11,6 +11,7 @@ c'est une surface z = f(x, y) ; sinon c'est une courbe y = f(x).
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Callable, Mapping, Sequence
 
@@ -103,9 +104,21 @@ _CHAR_HINTS = {
 }
 
 
+def variant_message(char: str) -> str | None:
+    """« ϖ » (variante de π), « ϕ », « ϑ »… : Python lit ces lettres comme leur forme
+    usuelle (ϖ_a devient π_a), d'où des résultats faux ou incompréhensibles."""
+    usual = unicodedata.normalize("NFKC", char)
+    if char.isalpha() and usual != char:
+        return (f"« {char} » est une variante de « {usual} » : le programme les confond, "
+                f"écrivez « {usual} » ou choisissez une autre lettre")
+    return None
+
+
 def _check_characters(source: str) -> None:
     """Caractère inconnu, parenthèse non fermée ou en trop : erreur localisée."""
     for i, char in enumerate(source):
+        if message := variant_message(char):
+            raise ExpressionError(message, (i, i + 1))
         if not _allowed_char(char):
             hint = _CHAR_HINTS.get(char, "caractère non accepté dans une formule")
             raise ExpressionError(f"caractère « {char} » non reconnu : {hint}", (i, i + 1))

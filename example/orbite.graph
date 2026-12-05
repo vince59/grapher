@@ -1,6 +1,6 @@
-# La Terre et Mars autour du Soleil
+# Mercure, la Terre et Mars autour du Soleil, sur leurs vraies ellipses
 # Les constantes, en unités du système international
-a = 1.496 * 10^11     # demi-grand axe : distance moyenne au Soleil (m)
+a = 1.496 * 10^11     # demi-grand axe de la Terre : distance moyenne au Soleil (m)
 M = 1.989 * 10^30     # masse du Soleil (kg)
 m = 5.972 * 10^24     # masse de la Terre (kg)
 G = 6.674 * 10^-11    # constante de gravitation
@@ -9,32 +9,72 @@ T = 2π * sqrt(a^3 / (G * (M + m)))   # période : durée d'un tour (s)
 affiche("un tour de la Terre = ", format(T {décimales: 0, milliers: oui}), " s")
 affiche("                    = ", format(T / 86400 {décimales: 2}), " jours")
 
-# Mars : 1,524 fois plus loin. Même formule pour sa période :
-# plus loin, la planète va moins vite ET a plus de chemin à faire (3e loi de Kepler)
+# Les autres planètes : même formule pour la période (3e loi de Kepler) :
+# plus loin, la planète va moins vite ET a plus de chemin à faire
+a_mercure = 0.3871 * a
+m_mercure = 3.301 * 10^23
+T_mercure = 2π * sqrt(a_mercure^3 / (G * (M + m_mercure)))
 a_mars = 1.524 * a
 m_mars = 6.417 * 10^23
 T_mars = 2π * sqrt(a_mars^3 / (G * (M + m_mars)))
+affiche("un tour de Mercure = ", format(T_mercure / 86400 {décimales: 0}), " jours")
 affiche("un tour de Mars = ", format(T_mars / T {décimales: 2}), " années terrestres")
 
-affiche("vitesse de la Terre : ", format(2π a / T / 1000 {décimales: 1}), " km/s")
-affiche("vitesse de Mars : ", format(2π a_mars / T_mars / 1000 {décimales: 1}), " km/s")
+# L'excentricité : 0 pour un cercle, près de 1 pour une ellipse très allongée
+e_mercure = 0.2056
+e_terre = 0.0167
+e_mars = 0.0934
 
-# Le dessin : on change d'unités pour qu'il tienne à l'écran
-# distances en millions de km, t en mois : 1 seconde à l'écran = 1 mois
+# Vitesse moyenne, et vitesses au plus près (périhélie) et au plus loin (aphélie)
+# du Soleil : la planète accélère en s'approchant (2e loi de Kepler)
+format {décimales: 1}
+v_mercure = 2π a_mercure / T_mercure / 1000
+affiche("Mercure : ", v_mercure * sqrt((1 + e_mercure) / (1 - e_mercure)), " km/s au plus près, ", v_mercure * sqrt((1 - e_mercure) / (1 + e_mercure)), " km/s au plus loin")
+v_terre = 2π a / T / 1000
+affiche("Terre : ", v_terre * sqrt((1 + e_terre) / (1 - e_terre)), " km/s au plus près, ", v_terre * sqrt((1 - e_terre) / (1 + e_terre)), " km/s au plus loin")
+v_mars = 2π a_mars / T_mars / 1000
+affiche("Mars : ", v_mars * sqrt((1 + e_mars) / (1 - e_mars)), " km/s au plus près, ", v_mars * sqrt((1 - e_mars) / (1 + e_mars)), " km/s au plus loin")
+affiche("Mars, au plus près du Soleil : ", a_mars (1 - e_mars) / 10^9, " millions de km, au plus loin : ", a_mars (1 + e_mars) / 10^9)
+format {}
+
+# Le mouvement sur l'ellipse, avec le Soleil à l'origine (un foyer de l'ellipse)
+# x = angle « moyen », qui avance régulièrement ; y = excentricité
+# ν(x, y) : le vrai angle de la planète (formule approchée, très précise pour y < 0,3)
+ν(x, y) = x + (2y - y^3 / 4) sin(x) + 5/4 y^2 sin(2x) + 13/12 y^3 sin(3x)
+# ρ(x, y) : distance au Soleil, en fraction du demi-grand axe
+ρ(x, y) = (1 - y^2) / (1 + y cos(ν(x, y)))
+
+# Le dessin : distances en millions de km, t en mois : 1 seconde à l'écran = 1 mois
 mois = 30.44 * 86400            # un mois, en secondes
-r = a / 10^9                    # rayon de l'orbite de la Terre en millions de km (≈ 150)
-ω = 2π * mois / T               # angle parcouru par la Terre en un mois (rad)
+deg = π / 180
+# φ : direction du périhélie (le point le plus proche du Soleil) de chaque planète
+φ_mercure = 77.46 deg
+φ_terre = 102.94 deg
+φ_mars = 336.04 deg
+r_mercure = a_mercure / 10^9
+r = a / 10^9
 r_mars = a_mars / 10^9
+ω_mercure = 2π * mois / T_mercure   # angle moyen parcouru en un mois (rad)
+ω = 2π * mois / T
 ω_mars = 2π * mois / T_mars
 
-terre(t) = [r cos(ω t), r sin(ω t)]
-mars(t) = [r_mars cos(ω_mars t), r_mars sin(ω_mars t)]
-soleil(t) = [7 cos(t), 7 sin(t)]   # (taille exagérée : le vrai rayon est 0,7 million de km)
+mercure(t) = r_mercure ρ(ω_mercure t, e_mercure) * [cos(ν(ω_mercure t, e_mercure) + φ_mercure), sin(ν(ω_mercure t, e_mercure) + φ_mercure)]
+terre(t) = r ρ(ω t, e_terre) * [cos(ν(ω t, e_terre) + φ_terre), sin(ν(ω t, e_terre) + φ_terre)]
+mars(t) = r_mars ρ(ω_mars t, e_mars) * [cos(ν(ω_mars t, e_mars) + φ_mars), sin(ν(ω_mars t, e_mars) + φ_mars)]
 
-# La barre de lecture recommence au bout de 50 ans (600 mois) : la Terre (12 mois)
-# et Mars (22,6 mois) tournent chacune à son rythme, sans retour en arrière d'ici là.
+# Pour comparer : des cercles centrés sur le Soleil, de même rayon moyen.
+# Les orbites s'en écartent : le Soleil n'est pas au centre de l'ellipse.
+cercle_mercure(t) = [r_mercure cos(t), r_mercure sin(t)]
+cercle_mars(t) = [r_mars cos(t), r_mars sin(t)]
+soleil(t) = [5 cos(t), 5 sin(t)]   # (taille exagérée : le vrai rayon est 0,7 million de km)
+
+# La barre de lecture recommence au bout de 50 ans (600 mois) : chaque planète
+# tourne à son rythme, sans retour en arrière d'ici là.
 animation {durée: 50 * 12}
 
 trace(soleil {couleur: orange, épaisseur: 4, légende: "le Soleil"})
+trace(mercure {fin: T_mercure / mois, mobile: oui, couleur: marron, légende: "Mercure"})
 trace(terre {fin: T / mois, mobile: oui, couleur: bleu, légende: "la Terre, 1 s = 1 mois"})
 trace(mars {fin: T_mars / mois, mobile: oui, couleur: rouge, légende: "Mars"})
+trace(cercle_mercure {couleur: gris, style: tirets, épaisseur: 1, légende: "cercle centré sur le Soleil"})
+trace(cercle_mars {couleur: gris, style: tirets, épaisseur: 1, légende: "cercle centré sur le Soleil"})
