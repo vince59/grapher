@@ -28,6 +28,7 @@ import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher.expression import (
+    CALL,
     CONSTANTS,
     FUNCTIONS,
     SPECIAL_FUNCTIONS,
@@ -217,11 +218,20 @@ def parse_document(text: str) -> Document:
 
             current = _SKIP
             definition = HEADER.match(line) or VARDEF.match(line)
-            if not definition or (definition.re is VARDEF and definition.group(1) == "y"):
-                raise ExpressionError(_unnamed_hint(line))   # formule sans nom, « y = … »
+            if not definition:
+                raise ExpressionError(_unnamed_hint(line))   # formule sans nom
             new_name = definition.group(1)
+            if definition.re is VARDEF and new_name in VARIABLES:
+                # « y = 2x + 1 » : une fonction sans nom ; « x = 2 » : x ne prend pas de valeur.
+                source = definition.group(2).strip()
+                if _uses(source, "x") or _uses(source, "y"):
+                    raise ExpressionError(_unnamed_hint(source))
+                raise ExpressionError(
+                    f"« {new_name} » est la variable des fonctions, elle ne peut pas recevoir "
+                    f"de valeur : choisissez un autre nom, ex. {new_name}0 = {source}"
+                )
             if new_name in RESERVED:
-                raise ExpressionError(f"« {new_name} » est un nom réservé")
+                raise ExpressionError(_reserved_message(new_name))
             if new_name in functions or new_name in constants or new_name in failed:
                 raise ExpressionError(f"« {new_name} » est déjà définie")
             name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »
@@ -265,7 +275,7 @@ def _unnamed_hint(line: str) -> str:
         formula = formula.split("=", 1)[1].strip()
     if "=" in formula or not formula:
         return "ligne non reconnue : attendu « nom(x) = formule », « propriété: valeur » ou trace(…)"
-    params = "x, y" if re.search(r"\by\b", formula) else "x"
+    params = "x, y" if _uses(formula, "y") else "x"
     return f"donnez un nom à la fonction : f({params}) = {formula}"
 
 
@@ -308,9 +318,34 @@ def _resolve_traces(traces, doc: Document, failed) -> list[FunctionDef]:
     return traced
 
 
+def _reserved_message(name: str) -> str:
+    if name in CONSTANTS:
+        kind = "une constante prédéfinie"
+    elif name in KEYWORDS or name in SPECIAL_FUNCTIONS:
+        kind = "un mot du langage"
+    elif name in VARIABLES:
+        kind = "la variable des fonctions"
+    else:
+        kind = "une fonction prédéfinie"
+    return f"« {name} » est {kind} (nom réservé) : choisissez un autre nom"
+
+
+def _uses(source: str, variable: str) -> bool:
+    """La formule utilise-t-elle x (ou y) ? Vrai pour « 2x », faux pour « x2 » ou « max »."""
+    return re.search(rf"(?<![A-Za-z_]){variable}(?!\w)", source) is not None
+
+
 def _check_names(source, name, number, functions, constants, failed, declared) -> None:
     """Messages clairs pour les fonctions et variables de l'utilisateur utilisées
-    dans une formule : auto-référence, nom en erreur, nom défini plus bas."""
+    dans une formule : auto-référence, nom en erreur, nom défini plus bas,
+    variable écrite comme une fonction."""
+    # « a(x) » avec a = 2 serait lu comme 2 × x : on refuse l'ambiguïté.
+    for called in dict.fromkeys(m.group(1) for m in CALL.finditer(source)):
+        if called in constants:
+            raise ExpressionError(
+                f"« {called} » est une variable, pas une fonction : "
+                f"pour multiplier, écrivez {called} x ou {called}*(…)"
+            )
     for used in dict.fromkeys(m.group(1) for m in _NAME_USE.finditer(source)):
         if used == name:
             raise ExpressionError(f"« {name} » ne peut pas s'utiliser elle-même")

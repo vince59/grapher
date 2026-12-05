@@ -13,7 +13,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QLabel, QTextBrowser, QVBoxLayout, QWidget
 
 from grapher.document import COLORS, LINE_STYLES, PALETTES, parse_document
-from grapher.editor import STYLES, classify_line
+from grapher.editor import BACKGROUNDS, STYLES, classify_line
 from grapher.expression import FUNCTIONS
 
 # Description et exemple de chaque fonction prédéfinie.
@@ -174,6 +174,8 @@ def _span(text: str, kind: str) -> str:
     color, bold, italic = STYLES[kind]
     style = f"color:{color};" + ("font-weight:bold;" if bold else "") + \
         ("font-style:italic;" if italic else "")
+    if kind in BACKGROUNDS:
+        style += f"background-color:{BACKGROUNDS[kind]};"
     return f'<span style="{style}">{escape(text)}</span>'
 
 
@@ -284,6 +286,11 @@ plus haut (<code>c = f(1)</code>), mais pas <code>x</code> ni <code>y</code>
 la dérivée de <code>k x^2</code> est <code>6x</code>.</li>
 <li>Une variable se définit avant d'être utilisée, n'a pas de propriétés de rendu
 et ne se cite pas dans <code>trace</code>.</li>
+<li>Une variable n'est jamais suivie d'une parenthèse, pour ne pas la confondre avec une
+fonction : écrivez <code>a x</code> ou <code>a*(x + 1)</code>, pas <code>a(x + 1)</code>.
+<code>x</code> et <code>y</code> ne peuvent pas recevoir de valeur.</li>
+<li>Dans l'éditeur, <b>vos fonctions</b> sont en gras bleu-vert et <b>vos variables</b> en
+violet sur fond violet pâle, de leur définition à chacune de leurs utilisations.</li>
 <li>Sa valeur s'affiche sous l'éditeur (curseur sur sa ligne) et au survol de son nom.</li>
 </ul>
 

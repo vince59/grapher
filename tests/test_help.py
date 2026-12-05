@@ -53,6 +53,19 @@ def test_blocs_de_syntaxe_valides():
         assert parse_document(text).errors == [], text
 
 
+def test_une_couleur_par_nom_de_la_definition_a_l_usage():
+    from grapher.editor import classify_line
+
+    def kinds(line):
+        return {line[s:s + n]: k for s, n, k in classify_line(line, {"f"}, {"a"})}
+
+    assert kinds("a = 2")["a"] == "uservar"
+    assert kinds("f(x) = a x")["f"] == "user"
+    assert kinds("f(x) = a x")["a"] == "uservar"
+    assert kinds("g(x) = f(x) + a")["f"] == "user"
+    assert kinds("trace(f)")["f"] == "user"
+
+
 def test_coloration_des_exemples():
     html = code_html("h(x) = f(x) + sin(pi x)\n")
     assert "font-weight:bold" in html            # nom h, fonction sin

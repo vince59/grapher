@@ -70,6 +70,36 @@ def test_variable_constante_pour_les_derivees():
     np.testing.assert_allclose(_values(doc, "d(x)", [2.0]), [12.0])
 
 
+def test_x_et_y_ne_recoivent_pas_de_valeur():
+    doc = parse_document("x = 2\ny = 3\ny = 2y + 1\n")
+    messages = dict(doc.errors)
+    assert messages[1] == ("« x » est la variable des fonctions, elle ne peut pas recevoir "
+                           "de valeur : choisissez un autre nom, ex. x0 = 2")
+    assert "ex. y0 = 3" in messages[2]
+    # « y = 2y + 1 » ressemble à une fonction sans nom : on propose de la nommer.
+    assert messages[3] == "donnez un nom à la fonction : f(x, y) = 2y + 1"
+
+
+def test_variable_ecrite_comme_une_fonction():
+    doc = parse_document(
+        "a = 2\nf(x) = a(x + 1)\ng(x) = a'(x)\nk(x) = a (x + 1)\nh(x) = a*(x + 1) + a x\n"
+    )
+    messages = dict(doc.errors)
+    assert "« a » est une variable, pas une fonction" in messages[2]
+    assert "« a » est une variable" in messages[3]
+    assert "« a » est une variable" in messages[4]   # même avec une espace : on écrit a*(…)
+    assert 5 not in messages
+    np.testing.assert_allclose(_values(doc, "h(x)", [1.0]), [6.0])
+
+
+def test_noms_reserves_expliques():
+    doc = parse_document("pi = 3\nsin(x) = x\ntrace = 1\n")
+    messages = dict(doc.errors)
+    assert "constante prédéfinie" in messages[1]
+    assert "fonction prédéfinie" in messages[2]
+    assert "mot du langage" in messages[3]
+
+
 def test_describe_variable():
     doc = parse_document("lgt = 2\na = 2 pi\nr = 1/3\nd = 2.5\n")
     assert doc.describe("lgt") == "lgt = 2"

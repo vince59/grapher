@@ -32,13 +32,14 @@ STYLES: dict[str, tuple[str, bool, bool]] = {
     "constant": ("#871094", True, False),    # pi, e
     "number": ("#b35c00", False, False),     # 2, 3.14, 1e-3
     "variable": ("#c41a16", False, True),    # x, y
-    "name": ("#000000", True, False),        # f dans f(x) = …
-    "user": ("#00897b", True, False),        # appel à f dans h(x) = f(x) + 1
-    "uservar": ("#7b4fbf", False, False),    # variable « a » définie par a = 2
+    "user": ("#00897b", True, False),        # vos fonctions : f dans f(x) = … et h(x) = f(x)
+    "uservar": ("#6a3fb5", False, False),    # vos variables : a dans a = 2 et f(x) = a x
     "property": ("#067d17", False, False),   # couleur:, épaisseur:…
     "keyword": ("#c2185b", True, False),     # trace
     "comment": ("#8c8c8c", False, True),
 }
+# Fond coloré, en plus : les variables ressortent comme des étiquettes.
+BACKGROUNDS: dict[str, str] = {"uservar": "#efe6ff"}
 
 
 def classify_line(
@@ -85,12 +86,13 @@ def classify_line(
         return spans
 
     offset = 0
+    # Le nom défini prend la même couleur que partout ailleurs : fonction ou variable.
     if header := HEADER.match(text):
-        spans.append((header.start(1), len(header.group(1)), "name"))
+        spans.append((header.start(1), len(header.group(1)), "user"))
         tokens(header.group(2), header.start(2))
         offset = header.start(3)
     elif vardef := VARDEF.match(text):
-        spans.append((vardef.start(1), len(vardef.group(1)), "name"))
+        spans.append((vardef.start(1), len(vardef.group(1)), "uservar"))
         offset = vardef.start(2)
     tokens(text[offset:], offset)
     return spans
@@ -108,6 +110,8 @@ def _char_format(kind: str) -> QTextCharFormat:
     if bold:
         fmt.setFontWeight(QFont.Weight.Bold)
     fmt.setFontItalic(italic)
+    if kind in BACKGROUNDS:
+        fmt.setBackground(QColor(BACKGROUNDS[kind]))
     return fmt
 
 
