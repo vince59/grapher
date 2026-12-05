@@ -31,6 +31,7 @@ from grapher.document import (
     resolve_color,
 )
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
+from grapher.units import UNIT_FUNCTIONS, unit_spans
 from grapher.greek import SHORTCUTS
 
 _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w*'*)")
@@ -54,6 +55,7 @@ STYLES: dict[str, tuple[str, bool, bool]] = {
     "property": ("#067d17", False, False),   # couleur:, épaisseur:…
     "keyword": ("#c2185b", True, False),     # trace
     "string": ("#8b4513", False, False),     # texte libre : légende: "compteur de vitesse"
+    "unit": ("#00796b", False, True),        # km, mL… dans convertir(3.5, km, m)
     "comment": ("#8c8c8c", False, True),
 }
 # Fond coloré, en plus : les variables ressortent comme des étiquettes.
@@ -85,12 +87,19 @@ def classify_line(
         return spans
 
     def tokens(part: str, offset: int) -> None:
+        # Noms d'unités dans convertir(…) / tableau(…) : « m » y est le mètre.
+        units = unit_spans(part)
+        for start, length in units:
+            spans.append((offset + start, length, "unit"))
         for match in _TOKEN.finditer(part):
+            if any(start <= match.start() < start + length for start, length in units):
+                continue
             if match.lastgroup == "num":
                 kind = "number"
             else:
                 word = match.group().rstrip("'")   # f' est colorée comme f
-                kind = ("function" if word in FUNCTIONS or word in SPECIAL_FUNCTIONS else
+                kind = ("function" if word in FUNCTIONS or word in SPECIAL_FUNCTIONS
+                        or word in UNIT_FUNCTIONS else
                         "user" if word in user_functions else
                         "uservar" if word in user_variables else
                         "constant" if word in CONSTANTS else
@@ -255,7 +264,10 @@ class Editor(QPlainTextEdit):
                 # un « ⟶ … » le signale (texte complet dans le panneau Résultats).
                 left = rect.right() + 20
                 number = block.blockNumber() + 1
-                full = [("⟶  ", None), *self.annotation_parts.get(number, [(text, None)])]
+                parts = self.annotation_parts.get(number, [(text, None)])
+                if "\n" in text:   # tableau(…) : la ligne des égalités (tableau dans Résultats)
+                    parts = [(text.rsplit("\n", 1)[1], None)]
+                full = [("⟶  ", None), *parts]
                 for pieces in (full, [("⟶ …", None)]):
                     label = "".join(piece for piece, _ in pieces)
                     width = metrics.horizontalAdvance(label) + 12

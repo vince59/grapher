@@ -18,6 +18,7 @@ from typing import Callable, Mapping, Sequence
 import numpy as np
 import sympy as sp
 from sympy.core.function import AppliedUndef, BadArgumentsError
+from grapher.units import rewrite_units
 from grapher.matrix import (
     MATRIX_FUNCTIONS,
     MatrixSyntaxError,
@@ -423,6 +424,11 @@ def parse(
 
 
 def _parse(source, original, text, variables, functions, constants, force_surface, whole):
+    # convertir(3.5, km, m) -> ((3.5)*(1000)) : les noms d'unités disparaissent ici.
+    try:
+        source = rewrite_units(source)
+    except MatrixSyntaxError as exc:
+        raise ExpressionError(str(exc), exc.span) from exc
     _check_characters(source)
 
     functions = dict(functions or {})

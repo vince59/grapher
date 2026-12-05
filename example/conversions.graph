@@ -1,0 +1,25 @@
+# Conversions d'unités : convertir(valeur, de, vers) et tableau(valeur, unité)
+format {milliers: oui}
+
+# Longueurs
+affiche(tableau(3.5, km))
+affiche("un pas de 70 cm sur 4,2 km : ", format(convertir(4.2, km, cm) / 70 {décimales: 0, milliers: oui}), " pas")
+
+# Contenances : la recette
+affiche("25 cL = ", convertir(25, cL, mL), " mL")
+affiche(tableau(1.25, L))
+
+# Aires : le terrain de 15 m sur 40 m
+aire = 15 * 40
+affiche("aire : ", aire, " m² = ", convertir(aire, m2, a), " a = ", convertir(aire, m2, ha), " ha")
+affiche(tableau(aire, m2))
+
+# Volumes : 1 L = 1 dm³, donc l'aquarium de 80 × 30 × 40 cm
+volume = 80 * 30 * 40
+affiche("aquarium : ", volume, " cm³ = ", convertir(volume, cm3, L), " L")
+affiche("1 m³ = ", convertir(1, m3, L), " L, pas 100 !")
+
+# Masses
+affiche(tableau(3.2, kg))
+m = 5.972 * 10^24     # « m » reste une variable : la masse de la Terre (kg)
+affiche("masse de la Terre : ", format(convertir(m, kg, t) {décimales: 0, milliers: oui}), " t")

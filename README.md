@@ -68,6 +68,11 @@ trace(h {palette: plasma})
   (`1 234 567,89`, virgule décimale par défaut, propriété `virgule: "."` sinon). Une ligne
   `format {décimales: 2}` seule fixe le format de tous les `affiche` qui suivent ;
   `format {}` revient à l'affichage exact.
+- Unités : `convertir(3.5, km, m)` (→ 3500), `convertir(250, mL, L)`, `convertir(1, m3, L)`.
+  Longueurs `km … mm`, aires `km2 … mm2 ha a ca`, volumes `km3 … mm3`, contenances `kL … mL`
+  (1 L = 1 dm³), masses `t q kg … mg`. `affiche(tableau(3.5, km))` montre le tableau de
+  conversion de l'école. Les unités ne sont reconnues que dans `convertir` et `tableau`
+  (ailleurs, `m` reste une variable).
 - Matrices : `A = [1, 2; 3, 4]` (virgule : colonnes, point-virgule : lignes ; `[[1, 2], [3, 4]]`
   accepté), sur plusieurs lignes tant que le crochet est ouvert. `A + B`, `2 A`, `A * B`
   (produit matriciel), `A^-1`, `A[1, 2]` (indices à partir de 1), `det inv transpose identite

@@ -17,6 +17,7 @@ from grapher.document import KEYWORDS, parse_document
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS
 
 FICHES = load_fiches()
+from grapher.units import UNIT_FUNCTIONS
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +32,8 @@ def test_il_y_a_des_fiches():
 @pytest.mark.parametrize("fiche", FICHES.values(), ids=list(FICHES))
 def test_entete_complet(fiche):
     assert fiche.title and fiche.theme and fiche.summary
-    language = FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | KEYWORDS
+    language = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | KEYWORDS
+                | UNIT_FUNCTIONS)
     assert set(fiche.words) <= language, "mots inconnus du langage"
 
 
@@ -119,7 +121,8 @@ def test_gras_autour_du_code():
 
 
 def test_chaque_fonction_a_sa_fiche():
-    sans_fiche = sorted(name for name in FUNCTIONS if fiche_for_word(name) is None)
+    sans_fiche = sorted(name for name in FUNCTIONS.keys() | UNIT_FUNCTIONS
+                        if fiche_for_word(name) is None)
     assert sans_fiche == [], f"fonctions sans fiche Comprendre : {sans_fiche}"
 
 

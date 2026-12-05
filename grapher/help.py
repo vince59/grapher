@@ -287,7 +287,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
-<a href="#affiche">affiche</a> · <a href="#matrices">Matrices</a> ·
+<a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
@@ -315,7 +315,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>derive</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>derive</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -458,6 +458,34 @@ affiche(1/3)                                           # ⟶ 1/3 ≈ 0.333333
          [[_code(key), values, default] for key, values, default in FORMAT_PROPERTIES])}
 <p>Dans <code>format(…)</code>, les propriétés données remplacent celles du format par défaut,
 les autres sont gardées.</p>
+
+<h2 id="unites"><a name="unites"></a>Unités et conversions</h2>
+<p><code>convertir(valeur, unité de départ, unité d'arrivée)</code> donne la même grandeur dans
+une autre unité. Le résultat est un nombre, utilisable dans les calculs. Les noms d'unités ne
+sont reconnus <b>qu'à l'intérieur</b> de <code>convertir</code> et <code>tableau</code> :
+ailleurs, <code>m</code> reste une variable comme les autres.</p>
+{code_html('''affiche(convertir(3.5, km, m))      # ⟶ 3500
+affiche(convertir(250, mL, L))      # ⟶ 0.25
+affiche(convertir(2, hL, L))        # ⟶ 200 (cent litres = un hectolitre)
+d = convertir(12, cm, mm)           # une variable : 120
+affiche(tableau(3.5, km))           # le tableau de conversion, dans Résultats
+''')}
+{_table(["Grandeur", "Unités"], [
+    ["longueur", "km hm dam m dm cm mm"],
+    ["aire", "km2 hm2 dam2 m2 dm2 cm2 mm2 (ou m², cm²…), ha (hectare) a (are) ca (centiare)"],
+    ["volume", "km3 hm3 dam3 m3 dm3 cm3 mm3 (ou m³…)"],
+    ["contenance", "kL hL daL L dL cL mL (ou l minuscule : ml, cl…) ; 1 L = 1 dm³"],
+    ["masse", "t (tonne) q (quintal) kg hg dag g dg cg mg"],
+])}
+<ul>
+<li>Volumes et contenances se convertissent entre eux : <code>convertir(1, m3, L)</code> donne
+1000. Une longueur ne se convertit pas en litres : l'erreur le signale.</li>
+<li><code>tableau(valeur, unité)</code> s'utilise seul dans <code>affiche</code>. Il place les
+chiffres dans le tableau de conversion de l'école (un chiffre par colonne, deux pour les
+aires, trois pour les volumes) et écrit la valeur dans chaque unité. Le tableau complet
+s'affiche dans le panneau Résultats ; au bout de la ligne, seulement les égalités.</li>
+<li>Pour comprendre : menu <b>Comprendre › Les conversions d'unités</b>.</li>
+</ul>
 
 <h2 id="matrices"><a name="matrices"></a>Matrices et vecteurs</h2>
 <p>Une matrice s'écrit entre crochets : <b>la virgule sépare les colonnes, le point-virgule

@@ -17,6 +17,7 @@ Seules les fonctions citées par ``trace`` sont dessinées : sans ``trace``, rie
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -25,7 +26,8 @@ import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
-from grapher.matrix import format_matrix, is_matrix
+from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
+from grapher.units import UNIT_FUNCTIONS, conversion_table, mask_units, tableau_call
 
 from grapher.expression import (
     CALL,
@@ -54,7 +56,7 @@ VARIABLE_ROLES = {
     "t": "la variable du temps (animations)",
 }
 DEFAULT_DURATION = 10.0   # durée d'une boucle d'animation, en unités de t
-RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys()
+RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNIT_FUNCTIONS
             | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
 HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
@@ -649,6 +651,16 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             pieces.append((inner.strip() if piece.strip()[0] == "«" else inner, None))
             continue
         try:
+            try:
+                table = tableau_call(piece)
+            except MatrixSyntaxError as exc:
+                raise ExpressionError(str(exc), exc.span) from exc
+            if table is not None:
+                if len([p for p, _ in split_top_level(content) if p.strip()]) > 1:
+                    raise ExpressionError(
+                        "tableau(…) s'utilise seul dans affiche : affiche(tableau(3.5, km))")
+                pieces.append((_conversion_table(table, piece, doc, failed), None))
+                continue
             source, fmt = piece, number_format
             if local := _LOCAL_FORMAT.fullmatch(piece):
                 source, fmt = _local_format(local, base + start, number, doc, number_format)
@@ -772,6 +784,19 @@ def _set_format_property(fmt: NumberFormat, key: str, value: str) -> NumberForma
         f"propriété inconnue : {key} (décimales, milliers, virgule, couleur)", "key")
 
 
+def _conversion_table(table, piece: str, doc: Document, failed) -> str:
+    """« tableau(3.5, km) » -> le tableau de conversion (plusieurs lignes)."""
+    text, (start, _), unit = table
+    value = _display_value(" " * start + text, doc, failed)
+    if is_matrix(value):
+        raise ExpressionError("tableau : un nombre, pas une matrice", (start, start + len(text)))
+    number = float(sp.N(value))
+    if number < 0:
+        raise ExpressionError("tableau : une valeur positive", (start, start + len(text)))
+    exact = Fraction(str(sp.Rational(value))) if value.is_Rational else Fraction(repr(number))
+    return conversion_table(exact, unit)
+
+
 def _display_value(source: str, doc: Document, failed) -> sp.Expr:
     """Valeur exacte d'une expression de affiche(…) : un nombre ou une matrice."""
     for match in CALL.finditer(source):
@@ -779,7 +804,7 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
             raise ExpressionError(
                 "format(…) s'utilise seul dans affiche : affiche(format(a {décimales: 2}))",
                 match.span(1))
-    for match in _NAME_USE.finditer(source):
+    for match in _NAME_USE.finditer(mask_units(source)):
         if match.group(1) in failed:
             used = match.group(1)
             raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})",
@@ -888,6 +913,7 @@ def _check_names(source, name, number, functions, constants, failed, declared) -
     """Messages clairs pour les fonctions et variables de l'utilisateur utilisées
     dans une formule : auto-référence, nom en erreur, nom défini plus bas,
     variable écrite comme une fonction."""
+    source = mask_units(source)   # « m » dans convertir(3, km, m) est le mètre
     # « a(x) » avec a = 2 serait lu comme 2 × x : on refuse l'ambiguïté.
     for match in CALL.finditer(source):
         called = match.group(1)

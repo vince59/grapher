@@ -65,15 +65,22 @@ trace(h {palette: viridis})
 
 def results_text(doc: Document) -> str:
     """Contenu du panneau Résultats : texte simple, ou HTML si un nombre est coloré."""
+    def row(number: int, text: str, newline: str = "\n") -> str:
+        # tableau(…) : plusieurs lignes, sous « L5 ⟶ », toutes avec le même retrait
+        # (la flèche n'a pas la largeur d'un caractère : les colonnes resteraient décalées).
+        if "\n" not in text:
+            return f"L{number} ⟶ {text}"
+        return f"L{number} ⟶" + "".join(f"{newline}    {line}" for line in text.split("\n"))
+
     if not any(color for parts in doc.output_parts.values() for _, color in parts):
-        return "\n".join(f"L{n} ⟶ {text}" for n, text in doc.outputs)
+        return "\n".join(row(n, text) for n, text in doc.outputs)
     rows = []
     for number, _ in doc.outputs:
         cells = "".join(
             f'<span style="color:{color}">{escape(piece)}</span>' if color else escape(piece)
             for piece, color in doc.output_parts[number]
         )
-        rows.append(f"L{number} ⟶ {cells}")
+        rows.append(row(number, cells, "<br>"))
     return f'<span style="white-space: pre-wrap">{"<br>".join(rows)}</span>'
 
 
