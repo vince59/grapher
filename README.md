@@ -112,11 +112,16 @@ trace(h {palette: plasma})
   `limite(1/x, x, 0, droite)` = +infini (`gauche` : -infini) ; quand il n'y en a pas, un message
   dit pourquoi (valeurs différentes à gauche et à droite, oscillation).
 - Polynômes : `racines(x^3 - 7x + 6, x)` = [-3; 1; 2], `developpe((x + 1)^3)`,
-  `factorise(x^2 - 1)` = (x - 1)(x + 1), et les polynômes d'Hermite `hermite(n, x)`.
+  `factorise(x^2 - 1)` = (x - 1)(x + 1), `simplifie(sin(x)^2 + cos(x)^2)` = 1, et les
+  polynômes d'Hermite `hermite(n, x)` et de Laguerre `laguerre(n, x)`, `laguerre(n, a, x)`.
+- Coordonnées polaires et sphériques : `r(θ) = 1 + cos(θ)` dessine une courbe polaire (2D),
+  `R(θ, φ) = harmonique(2, 0, θ, φ)` une surface autour du centre (3D, bleu positif, rouge
+  négatif) ; `harmonique(l, m, θ, φ)` donne les harmoniques sphériques réelles (orbitales).
 - Fonctions vues comme des vecteurs : `echantillon(sin(x), x, 0, pi, 50)` (les valeurs en 50
   points), `trace(v {intervalle: 0 à pi})` pour redessiner un long vecteur en courbe,
   `derivee_seconde(50, 0, pi)` (la matrice de f''), `diagonale(v)` ; les modes d'une corde sont
-  les vecteurs propres de `-derivee_seconde(…)`.
+  les vecteurs propres de `-derivee_seconde(…)`. `etape_qr(A)` fait une étape de l'algorithme
+  QR, celui qui calcule les valeurs propres.
 - Une fonction peut utiliser celles définies **plus haut** :
 
   ```
@@ -131,7 +136,7 @@ trace(h {palette: plasma})
 |---|---|---|
 | `couleur` | 2D et 3D | `rouge bleu vert orange violet rose marron gris noir jaune cyan blanc`, noms anglais, ou `#rrggbb` |
 | `épaisseur` | 2D | nombre (défaut 2) |
-| `style` | 2D | `plein`, `tirets`, `pointillés` |
+| `style` | 2D | `plein`, `tirets`, `pointillés` ; `bâtons` pour un vecteur tracé (un spectre) |
 | `palette` | 3D | `viridis plasma inferno magma cividis turbo` (ignorée si `couleur` est donnée) |
 | `légende` | 2D et 3D | texte ajouté après le nom dans la légende, entre guillemets s'il contient des virgules |
 | `aire` | courbes `y = f(x)` | `0 à 2` : aire coloriée sous la courbe (hachurée sous l'axe), valeur dans la légende |
