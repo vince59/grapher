@@ -419,3 +419,20 @@ def test_harmonique_et_laguerre():
     assert "abs" not in doc.outputs[1][1] and doc.outputs[2][1] == "1"
     assert parse_document("affiche(harmonique(1, 2, 0, 0))").errors
     assert parse_document("affiche(laguerre(-1, x))").errors
+
+
+def test_nuage_r_theta_phi():
+    import numpy as np
+    from grapher.plot3d import Plot3D
+    doc = parse_document("psi(r, θ, φ) = r exp(-r/2) harmonique(1, 0, θ, φ)\n"
+                         "affiche(psi)\ntrace(psi {coupe: oui})")
+    assert doc.errors == [] and doc.outputs[0][1].startswith("psi(r, θ, φ) = ")
+    func = doc.displayed()[0]
+    assert func.expression.coords == "nuage" and func.style.cut
+    assert func.expression.is_surface and not func.expression.is_animated
+    points, values, reach = Plot3D._cloud_points(func, count=5000)
+    assert points.shape == (5000, 3) and 8 < reach < 15
+    # 2p_z : ψ du signe de z (cos θ), et rien dans le plan z = 0.
+    assert np.all(np.sign(values.real) == np.sign(points[:, 2]))
+    assert "r, θ et φ" in parse_document("p(r, θ, φ) = x r").errors[0][1]
+    assert "nuages" in parse_document("f(x) = x\ntrace(f {coupe: oui})").errors[0][1]

@@ -839,7 +839,7 @@ def format_formula(expr: sp.Expr) -> str:
     # -2x*exp(…) -> -2x exp(…) : une fonction après une variable.
     text = re.sub(r"(?<![\w.^/])(\d*[^\W\d]\w*)\*(?=[^\W\d]\w*\()", r"\1 ", text)
     # sqrt(3)*cos(θ) -> sqrt(3) cos(θ) : une fonction après une parenthèse fermante.
-    text = re.sub(r"\)\*(?=[^\W\d]\w*\()", ") ", text)
+    text = re.sub(r"\)\*(?=[^\W\d])", ") ", text)
     # Le i des complexes aussi : 2i*exp(2i*x) -> 2i exp(2i x).
     text = re.sub(r"(?<![\w.^/])((?:\d+(?:\.\d+)?)?i)\*(?=[^\W\d]|\()", r"\1 ", text)
     return text
@@ -903,7 +903,8 @@ class Expression:
     variables: tuple[sp.Symbol, ...]   # (X,), (X, Y), (X, T) ou (T,)
     _func: Callable[..., np.ndarray]
     # « polaire » : r(θ), dessinée comme la courbe [r cos t, r sin t] ; « spherique » :
-    # R(θ, φ), écrite avec x pour θ et y pour φ, dessinée comme une surface autour du centre.
+    # R(θ, φ), écrite avec x pour θ et y pour φ, dessinée comme une surface autour du centre ;
+    # « nuage » : ψ(r, θ, φ), écrite avec x, y, t, dessinée en nuage de points (densité |ψ|²).
     coords: str = ""
 
     @property
@@ -928,7 +929,7 @@ class Expression:
     @property
     def is_animated(self) -> bool:
         """Courbe qui dépend du temps t : dessinée en 2D et animée."""
-        return T in self.variables and not self.is_parametric
+        return T in self.variables and not self.is_parametric and self.coords != "nuage"
 
     def evaluate_xy(self, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Points (x, y) d'une courbe paramétrée pour les valeurs ``t`` (NaN si non définis)."""

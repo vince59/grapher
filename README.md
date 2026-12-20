@@ -117,6 +117,8 @@ trace(h {palette: plasma})
 - Coordonnées polaires et sphériques : `r(θ) = 1 + cos(θ)` dessine une courbe polaire (2D),
   `R(θ, φ) = harmonique(2, 0, θ, φ)` une surface autour du centre (3D, bleu positif, rouge
   négatif) ; `harmonique(l, m, θ, φ)` donne les harmoniques sphériques réelles (orbitales).
+  `psi(r, θ, φ) = …` dessine un nuage de points selon |ψ|² (le nuage d'un électron),
+  `trace(psi {coupe: oui})` une tranche passant par le centre.
 - Fonctions vues comme des vecteurs : `echantillon(sin(x), x, 0, pi, 50)` (les valeurs en 50
   points), `trace(v {intervalle: 0 à pi})` pour redessiner un long vecteur en courbe,
   `derivee_seconde(50, 0, pi)` (la matrice de f''), `diagonale(v)` ; les modes d'une corde sont

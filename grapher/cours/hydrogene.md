@@ -105,6 +105,40 @@ modèle « planétaire » de Bohr (1913). Mais l'électron n'est pas sur une orb
 à la fois, plus ou moins probablement. C'est un **nuage**, et sa forme selon la direction est
 l'harmonique Y(l, m) : sphérique pour s, deux lobes pour p…
 
+## Le nuage de l'électron
+
+Assemblons tout : la distance (Laguerre) et la direction (l'harmonique) donnent l'onde complète
+**ψ(r, θ, φ)**. Une fonction de r, θ et φ se dessine dans l'onglet 3D comme un **nuage** : Grapher
+tire 40 000 positions de l'électron au hasard, selon la probabilité |ψ|². Là où le nuage est
+dense, l'électron a beaucoup de chances d'être. Bleu où ψ est positive, rouge où elle est
+négative :
+
+```grapher
+psi1s(r, θ, φ) = exp(-r)
+psi2s(r, θ, φ) = (2 - r) exp(-r/2)
+psi2p(r, θ, φ) = r exp(-r/2) harmonique(1, 0, θ, φ)
+psi3d(r, θ, φ) = r^2 exp(-r/3) harmonique(2, 0, θ, φ)
+trace(psi2p)
+```
+
+Remplacez `trace(psi2p)` par `trace(psi1s)`, `trace(psi3d)`… Faites tourner le nuage à la
+souris. Chaque photo d'orbitale dans un livre de chimie est un dessin de ce genre.
+
+Le nuage 2s cache son secret à l'intérieur : `coupe: oui` ne garde qu'une tranche fine qui
+passe par le noyau, comme si on coupait le nuage au couteau :
+
+```grapher
+psi2s(r, θ, φ) = (2 - r) exp(-r/2)
+trace(psi2s {coupe: oui})
+```
+
+Un cœur bleu, une coquille vide en r = 2 (le nœud : l'électron n'y est jamais), puis un grand
+nuage rouge. Même chose pour 3s, avec deux coquilles vides :
+`psi3s(r, θ, φ) = exp(-r/3) laguerre(2, 1, 2r/3)`.
+
+La légende donne l'échelle : « 1 case = r de 3,19 » veut dire qu'un carreau de la grille vaut
+3,19 rayons de Bohr.
+
 ## La lumière de l'hydrogène
 
 Quand l'électron descend d'un niveau à un autre, il émet un grain de lumière (un photon) qui
@@ -128,6 +162,8 @@ série de Balmer (visible), celles vers n = 1 la série de Lyman (ultraviolet).
   l(l + 1)/(2r²).
 - Niveaux : Eₙ = −1/(2n²) hartree = −13,6/n² eV, avec l de 0 à n − 1.
 - Solutions exactes : r^(l+1) e^(−r/n) × un polynôme de Laguerre, qui a n − l − 1 nœuds.
+- ψ(r, θ, φ) se dessine en nuage : dense là où l'électron a des chances d'être ; `coupe: oui`
+  montre l'intérieur et ses nœuds.
 - Les sauts entre niveaux donnent les raies du spectre (656 nm pour 3 → 2).
 
 ## Les pièges classiques

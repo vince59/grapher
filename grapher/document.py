@@ -156,6 +156,7 @@ class Style:
     # trace(v {intervalle: a à b}) d'un long vecteur : ses points (x, valeur), reliés.
     samples: tuple | None = field(default=None, repr=False)
     stems: bool = False
+    cut: bool = False   # nuage ψ(r, θ, φ) : seulement une tranche fine passant par le centre
     sphere_scale: float = 1.0   # surface sphérique : agrandissement appliqué au dessin   # style: bâtons : un trait vertical par nombre, sans les relier
     # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
     origin: tuple[float, float] = (0.0, 0.0)
@@ -294,7 +295,8 @@ class Document:
                 return None
         expr, variables = function.expr, function.variables
         if name in self.angular:   # écrite avec t (ou x, y) : on remet θ et φ
-            names = {X: "θ"} if self.angular[name] == "polaire" else {X: "θ", Y: "φ"}
+            names = {"polaire": {X: "θ"}, "spherique": {X: "θ", Y: "φ"},
+                     "nuage": {X: "r", Y: "θ", T: "φ"}}[self.angular[name]]
             expr = expr.subs({v: sp.Symbol(names[v]) for v in variables})
             variables = [names[v] for v in variables]
         params = ", ".join(str(v) for v in variables)
@@ -652,8 +654,14 @@ def parse_document(text: str) -> Document:
             if angles:   # r(θ) = … : polaire ; R(θ, φ) = … : sphérique
                 offset = definition.start(3)
                 try:
-                    _check_names(_ANGLE_WORD.sub("", source), name, number, functions, constants,
-                                 failed, declared)
+                    bare = _ANGLE_WORD.sub("", source)
+                    if angles == "nuage":
+                        if _XYT_WORD.search(bare):
+                            raise ExpressionError(
+                                f"{name}(r, θ, φ) : la formule s'écrit avec r, θ et φ "
+                                "(pas x, y ni t)")
+                        bare = _R_WORD.sub("", bare)
+                    _check_names(bare, name, number, functions, constants, failed, declared)
                     function, drawn = _angular(source, angles, functions, constants)
                 except ExpressionError as exc:
                     raise exc.shifted(offset) if exc.span else exc
@@ -667,7 +675,8 @@ def parse_document(text: str) -> Document:
                 raise ExpressionError(
                     "variables acceptées : (x) pour une courbe, (x, y) pour une surface, "
                     "(x, t) pour une courbe animée, (t) pour une courbe paramétrée, "
-                    "(θ) en coordonnées polaires, (θ, φ) en coordonnées sphériques",
+                    "(θ) en coordonnées polaires, (θ, φ) en coordonnées sphériques, "
+                    "(r, θ, φ) pour un nuage en 3D",
                     _bad_parameter_span(definition)
                 )
 
@@ -737,7 +746,10 @@ def _report(doc: Document, number: int, exc: ExpressionError) -> None:
 
 
 _ANGLE_NAMES = {"θ": "θ", "theta": "θ", "φ": "φ", "ϕ": "φ", "phi": "φ"}
-_ANGLE_SIGNATURES = {("θ",): "polaire", ("θ", "φ"): "spherique"}
+_ANGLE_NAMES["r"] = "r"
+_ANGLE_SIGNATURES = {("θ",): "polaire", ("θ", "φ"): "spherique", ("r", "θ", "φ"): "nuage"}
+_R_WORD = re.compile(r"(?<![^\W\d])(?<![_'])r(?![\w'])")
+_XYT_WORD = re.compile(r"(?<![^\W\d])(?<![_'])[xyt](?![\w'])")
 # θ seul ou collé à un nombre (3θ), pas dans un nom (atheta) ni après une prime.
 _ANGLE_WORD = re.compile(r"(?<![^\W\d])(?<![_'])(θ|theta|φ|ϕ|phi)(?![\w'])")
 
@@ -753,6 +765,13 @@ def _angular(source: str, kind: str, functions, constants) -> tuple[Expression, 
         along = _ANGLE_WORD.sub(lambda m: "t" if _ANGLE_NAMES[m.group(1)] == "θ" else "φ", source)
         curve = parse(f"[({along}) cos(t), ({along}) sin(t)]", ("t",), functions, constants)
         return function, replace(curve, text=source, coords="polaire")
+    if kind == "nuage":   # ψ(r, θ, φ) : r -> x, θ -> y, φ -> t
+        text = _ANGLE_WORD.sub(lambda m: "y" if _ANGLE_NAMES[m.group(1)] == "θ" else "t",
+                               _R_WORD.sub("x", source))
+        function = parse(text, ("x", "y", "t"), functions, constants)
+        if function.is_matrix:
+            raise ExpressionError("ψ(r, θ, φ) : la formule donne un nombre en chaque point")
+        return function, replace(function, text=source, coords="nuage")
     text = _ANGLE_WORD.sub(lambda m: "x" if _ANGLE_NAMES[m.group(1)] == "θ" else "y", source)
     function = parse(text, ("x", "y"), functions, constants)
     if function.is_matrix:
@@ -1504,6 +1523,12 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
     if key == "mobile":
         func.style.mobile = _yes_no("mobile", value)
         return
+    if key == "coupe":
+        if func.expression.coords != "nuage":
+            raise ExpressionError("« coupe » s'applique aux nuages ψ(r, θ, φ) : "
+                                  "trace(psi {coupe: oui})", "key")
+        func.style.cut = _yes_no("coupe", value)
+        return
     if key in ("ombres", "shadows"):
         func.style.shadows = _yes_no("ombres", value)
         func.style.mobile = func.style.mobile or func.style.shadows   # les ombres d'un point
@@ -1601,6 +1626,6 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, vue, départ, début, fin, mobile, ombres, vitesse)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, vue, départ, début, fin, mobile, ombres, vitesse, coupe)",
             "key",
         )

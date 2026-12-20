@@ -144,6 +144,8 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("vitesse", "courbes paramétrées (t)",
      "oui : la flèche du vecteur vitesse c'(t) accrochée au point mobile ; un nombre : son "
      "échelle (0.3 : trois fois plus courte)", "non"),
+    ("coupe", "nuages ψ(r, θ, φ)",
+     "oui : seulement une tranche fine passant par le centre (l'intérieur se voit)", "non"),
 ]
 
 EXAMPLES: list[tuple[str, str]] = [
@@ -388,7 +390,8 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>),
-<b>(θ)</b> et <b>(θ, φ)</b> pour une distance selon une direction
+<b>(θ)</b> et <b>(θ, φ)</b> pour une distance selon une direction, <b>(r, θ, φ)</b> pour un
+nuage
 (voir <a href="#angles">Polaires et sphériques</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
 <code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
@@ -826,6 +829,10 @@ trace(r, s)
 <li>θ et φ s'écrivent aussi <code>theta</code> et <code>phi</code>.</li>
 <li>Une courbe polaire a les propriétés des courbes paramétrées (<code>début</code>,
 <code>fin</code>, <code>mobile</code>…), avec θ à la place de t.</li>
+<li>Une fonction de <b>r, θ et φ</b>, comme <code>psi(r, θ, φ) = r exp(-r/2)
+harmonique(1, 0, θ, φ)</code>, se dessine en <b>nuage de points</b> (onglet 3D) : des positions
+tirées au hasard selon |ψ|², serrées là où ψ est grande (le nuage d'un électron).
+<code>coupe: oui</code> n'en garde qu'une tranche passant par le centre.</li>
 <li>En 3D, la distance dessinée est |valeur| : <b>bleu</b> là où la fonction est positive,
 <b>rouge</b> là où elle est négative. La plus grande distance est ramenée à 4 cases, la
 légende indique l'agrandissement.</li>
