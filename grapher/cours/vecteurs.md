@@ -148,14 +148,21 @@ Deux propriétés utiles :
 
 - **Le produit scalaire d'un vecteur avec lui-même est le carré de sa longueur** :
   u⃗ · u⃗ = a² + b² = ‖u⃗‖². C'est Pythagore à nouveau.
-- **Il mesure « combien » une flèche avance dans la direction d'une autre** : si e⃗ est
-  unitaire, u⃗ · e⃗ est la longueur de l'ombre de u⃗ sur la droite de e⃗. Avec e⃗ = [1; 0],
-  l'ombre de [3; 4] sur l'axe horizontal vaut 3.
+- **Il dit de combien une flèche avance dans une direction choisie.** Vous faites le
+  déplacement `[3; 4]` : 3 pas vers l'est, 4 vers le nord. De combien vous êtes-vous rapproché
+  de l'est ? On prend la flèche `[1; 0]`, qui pointe vers l'est et mesure 1 pas, et on calcule
+  `scalaire([3; 4], [1; 0]) = 3 × 1 + 4 × 0 = 3` : les 4 pas vers le nord ne comptent pas,
+  ils sont perpendiculaires à l'est. Vers le nord, avec `[0; 1]`, on trouve 4.
+
+  La flèche de direction doit mesurer **1** (être unitaire) : avec `[2; 0]`, qui pointe aussi
+  vers l'est, on trouverait 6, le double, car le résultat est multiplié par sa longueur.
+  C'est ce calcul qui dit quelle part de l'effort fait avancer une valise (voir plus bas).
 
 ```grapher
 u = [3; 4]
 affiche("u · u =", scalaire(u, u), " et norme(u)² =", norme(u)^2)
-affiche("ombre de u sur l'horizontale :", scalaire(u, [1; 0]))
+affiche("vers l'est :", scalaire(u, [1; 0]), "; vers le nord :", scalaire(u, [0; 1]))
+affiche("avec [2; 0], trop longue :", scalaire(u, [2; 0]))
 ```
 
 ## Plus de deux coordonnées
@@ -181,8 +188,41 @@ C'est ainsi qu'on représentera une fonction ψ(x) en physique : par la liste de
   la norme du déplacement `[300; 400]`. La différence, c'est le détour.
 - **Le vent et l'avion** : un avion qui vole à 800 km/h vers l'est dans un vent de 100 km/h vers
   le nord avance selon la somme des deux flèches.
-- **Tirer une valise** : seule l'ombre de la force sur le sol fait avancer la valise ; c'est un
-  produit scalaire. Tirer à la verticale (perpendiculaire au sol) ne la fait pas avancer du tout.
+
+### La valise à roulettes
+
+Vous tirez une valise par sa poignée. La poignée est penchée : votre main tire **vers l'avant
+et vers le haut** à la fois. On peut découper cet effort en deux morceaux :
+
+- un morceau **vers l'avant**, qui fait rouler la valise ;
+- un morceau **vers le haut**, qui soulève un peu la valise mais ne la fait pas avancer d'un
+  centimètre.
+
+Disons que votre effort est la flèche `[30; 40]` : 30 vers l'avant, 40 vers le haut. Seuls les
+30 « vers l'avant » servent à avancer. Le produit scalaire calcule justement ce morceau utile :
+on le fait avec la flèche `[1; 0]`, qui indique le sens de la marche (une flèche de longueur 1,
+tout droit vers l'avant).
+
+`scalaire([30; 40], [1; 0]) = 30 × 1 + 40 × 0 = 30`
+
+| Comment vous tirez | Votre effort | Ce qui fait avancer |
+|---|---|---|
+| poignée penchée | [30; 40] | 30 |
+| tout droit vers l'avant | [50; 0] | 50 : tout l'effort sert |
+| tout droit vers le haut | [0; 50] | **0** : vous soulevez la valise, elle ne roule pas |
+
+Tirer vers le haut ne sert à rien pour avancer, parce que cet effort est **perpendiculaire** au
+sens de la marche : c'est le produit scalaire nul.
+
+```grapher
+effort = [30; 40]
+avant = [30; 0]
+haut = [0; 40]
+trace(effort {couleur: rouge, épaisseur: 3, légende: "votre effort [30; 40]"})
+trace(avant {couleur: vert, légende: "ce qui fait avancer : 30"})
+trace(haut {départ: avant, couleur: gris, style: tirets, légende: "ce qui soulève : 40"})
+affiche("avance :", scalaire(effort, [1; 0]), "; en tirant vers le haut :", scalaire([0; 50], [1; 0]))
+```
 
 ## À retenir
 
