@@ -78,6 +78,11 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
                   "factorise(x^2 - 1)"),
     "hermite": ("polynôme d'Hermite de degré n : H0 = 1, H1 = 2x, H2 = 4x^2 - 2… ; "
                 "H(n+1) = 2x Hn - 2n H(n-1)", "hermite(3, x)"),
+    "harmonique": ("harmonique sphérique réelle Y(l, m) : la forme d'une orbitale (s, p, d…) "
+                   "selon la direction (θ, φ) ; l de 0 à 8, m de -l à l",
+                   "harmonique(1, 0, θ, φ)"),
+    "laguerre": ("polynôme de Laguerre : laguerre(n, x) ; généralisé : laguerre(n, a, x), "
+                 "celui de l'atome d'hydrogène", "laguerre(2, x)"),
     "norme": ("longueur d'un vecteur : racine carrée de la somme des carrés, norme([3; 4]) = sqrt(3^2 + 4^2) = 5", "norme([3, 4])"),
 }
 
@@ -353,6 +358,7 @@ def help_html() -> str:
 <a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> · <a href="#equadiff">Équations différentielles</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
+<a href="#angles">Polaires et sphériques</a> ·
 <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
@@ -377,7 +383,9 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <ul>
 <li>Variables : <b>(x)</b> pour une courbe, <b>(x, y)</b> pour une surface,
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
-<b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
+<b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>),
+<b>(θ)</b> et <b>(θ, φ)</b> pour une distance selon une direction
+(voir <a href="#angles">Polaires et sphériques</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
 <code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
@@ -798,6 +806,25 @@ là où serait le point une unité de t plus tard s'il continuait tout droit. Un
 son échelle (<code>vitesse: 0.3</code> : trois fois plus courte). <code>trace(c')</code> dessine
 le chemin de l'extrémité de ce vecteur.</li>
 </ul>
+
+<h2 id="angles"><a name="angles"></a>Coordonnées polaires et sphériques</h2>
+<p>Une fonction de <b>θ</b> donne une distance au centre pour chaque direction : le point est
+à la distance r(θ), dans la direction de l'angle θ (en radians, depuis l'axe horizontal).
+Une fonction de <b>θ et φ</b> fait de même dans l'espace : θ est l'angle depuis l'axe
+vertical (0 en haut, π en bas), φ l'angle autour de lui ; elle se dessine dans l'onglet 3D.</p>
+{code_html('''r(θ) = 1 + cos(θ)                    # une cardioïde (onglet 2D)
+s(θ, φ) = harmonique(2, 0, θ, φ)     # une orbitale d (onglet 3D)
+trace(r, s)
+''')}
+<ul>
+<li>θ et φ s'écrivent aussi <code>theta</code> et <code>phi</code>.</li>
+<li>Une courbe polaire a les propriétés des courbes paramétrées (<code>début</code>,
+<code>fin</code>, <code>mobile</code>…), avec θ à la place de t.</li>
+<li>En 3D, la distance dessinée est |valeur| : <b>bleu</b> là où la fonction est positive,
+<b>rouge</b> là où elle est négative. La plus grande distance est ramenée à 4 cases, la
+légende indique l'agrandissement.</li>
+</ul>
+<p>Pour comprendre : menu <b>Comprendre › Les coordonnées polaires et sphériques</b>.</p>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>
 <p>Une fonction de <code>(x, t)</code> est une <b>courbe animée</b> : <code>t</code> est le

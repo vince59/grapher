@@ -130,6 +130,55 @@ def hermite(n, x):
     return sp.expand(sp.hermite(int(n), x))
 
 
+def harmonique(l, m, theta, phi):
+    """harmonique(l, m, θ, φ) : l'harmonique sphérique réelle Y(l, m), celle des chimistes
+    (orbitales s, p, d…) ; l ≥ 0, -l ≤ m ≤ l."""
+    l, m = sp.sympify(l), sp.sympify(m)
+    if not (l.is_Integer and m.is_Integer and 0 <= l <= HARMONIC_MAX and abs(m) <= l):
+        raise ExpressionError(f"harmonique : l entier de 0 à {HARMONIC_MAX}, m entier entre -l "
+                              f"et l, ex. harmonique(1, 0, θ, φ)")
+    return _real_harmonic(int(l), int(m))(theta, phi)
+
+
+HARMONIC_MAX = 8
+
+
+@lru_cache(maxsize=None)
+def _real_harmonic(l: int, m: int) -> sp.Lambda:
+    th, ph = sp.Dummy("theta", real=True), sp.Dummy("phi", real=True)
+    # Forme réelle : cos(m φ) pour m > 0, sin(|m| φ) pour m < 0 (sans la phase (-1)^m).
+    legendre = sp.assoc_legendre(l, abs(m), sp.cos(th)) * (-1) ** abs(m)
+    # √(1 - cos²θ) = sin θ, positif pour θ entre 0 et π (sinon SymPy écrit |sin θ|).
+    legendre = sp.powdenest(legendre.subs(1 - sp.cos(th) ** 2, sp.sin(th) ** 2), force=True)
+    norm = sp.sqrt(sp.Rational(2 * l + 1, 4) / sp.pi
+                   * sp.factorial(l - abs(m)) / sp.factorial(l + abs(m)))
+    if m == 0:
+        formula = norm * legendre
+    else:
+        angle = sp.cos(m * ph) if m > 0 else sp.sin(-m * ph)
+        formula = sp.sqrt(2) * norm * legendre * angle
+    formula = sp.simplify(formula).subs(sp.Abs(sp.sin(th)), sp.sin(th))
+    return sp.Lambda((th, ph), formula)
+
+
+def laguerre(n, *rest):
+    """laguerre(n, x) : polynôme de Laguerre ; laguerre(n, a, x) : polynôme de Laguerre
+    généralisé (celui de l'atome d'hydrogène)."""
+    usage = "laguerre(n, x) ou laguerre(n, a, x), ex. laguerre(2, x)"
+    if len(rest) not in (1, 2):
+        raise ExpressionError(f"laguerre : écrivez {usage}")
+    n = sp.sympify(n)
+    if is_matrix(n) or not n.is_Integer or not 0 <= n <= HERMITE_MAX:
+        raise ExpressionError(f"laguerre : le degré n est un nombre entier de 0 à {HERMITE_MAX}, "
+                              f"{usage}")
+    if len(rest) == 1:
+        return sp.expand(sp.laguerre(int(n), rest[0]))
+    alpha = sp.sympify(rest[0])
+    if is_matrix(alpha) or not alpha.is_number or not alpha.is_real or alpha < 0:
+        raise ExpressionError(f"laguerre : a est un nombre positif, {usage}")
+    return sp.expand(sp.assoc_laguerre(int(n), alpha, rest[1]))
+
+
 def developpe(expr):
     """developpe((x + 1)^2) = x² + 2x + 1 : on distribue tous les produits."""
     return sp.expand(expr)
@@ -157,6 +206,8 @@ FUNCTIONS: dict[str, object] = {
     "si": conditions.si,
     # Polynômes : developpe((x + 1)^2), factorise(x^2 - 1), hermite(3, x).
     "developpe": developpe, "factorise": factorise, "hermite": hermite,
+    # Fonctions spéciales de l'atome : harmonique(l, m, θ, φ), laguerre(n, a, x).
+    "harmonique": harmonique, "laguerre": laguerre,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -777,6 +828,8 @@ def format_formula(expr: sp.Expr) -> str:
         return match.group(1) + (" " if spaced else "")
 
     text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[^\W\d]|\()", implicit, text)
+    # sqrt(3)*cos(θ) -> sqrt(3) cos(θ) : une fonction après une parenthèse fermante.
+    text = re.sub(r"\)\*(?=[^\W\d]\w*\()", ") ", text)
     # Le i des complexes aussi : 2i*exp(2i*x) -> 2i exp(2i x).
     text = re.sub(r"(?<![\w.^/])((?:\d+(?:\.\d+)?)?i)\*(?=[^\W\d]|\()", r"\1 ", text)
     return text
@@ -839,6 +892,9 @@ class Expression:
     expr: sp.Expr
     variables: tuple[sp.Symbol, ...]   # (X,), (X, Y), (X, T) ou (T,)
     _func: Callable[..., np.ndarray]
+    # « polaire » : r(θ), dessinée comme la courbe [r cos t, r sin t] ; « spherique » :
+    # R(θ, φ), écrite avec x pour θ et y pour φ, dessinée comme une surface autour du centre.
+    coords: str = ""
 
     @property
     def is_surface(self) -> bool:

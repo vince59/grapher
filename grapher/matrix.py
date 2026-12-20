@@ -340,14 +340,19 @@ def derivee_seconde(n=None, a=None, b=None):
     if not h.is_Rational:   # pi / 10 : on passe en décimal (le calcul sera numérique)
         h = sp.Float(float(h))
     scale = 1 / h ** 2
-    return sp.ImmutableMatrix(n, n, lambda i, j: -2 * scale if i == j
-                              else scale if abs(i - j) == 1 else 0)
+    # Creuse : seules les 3n cases non nulles sont stockées (une matrice 300 × 300 pleine
+    # coûterait une seconde à fabriquer, puis à chaque calcul).
+    entries = {(i, i): -2 * scale for i in range(n)}
+    entries.update({(i, i + 1): scale for i in range(n - 1)})
+    entries.update({(i + 1, i): scale for i in range(n - 1)})
+    return sp.ImmutableSparseMatrix(n, n, entries)
 
 
 def diagonale(value):
     """diagonale([1; 2; 3]) : la matrice avec ces nombres sur la diagonale, 0 ailleurs."""
     matrix = _vector("diagonale", value)
-    return sp.ImmutableMatrix(sp.diag(*matrix))
+    return sp.ImmutableSparseMatrix(len(matrix), len(matrix),
+                                    {(k, k): v for k, v in enumerate(matrix) if v != 0})
 
 
 MATRIX_FUNCTIONS = {"det": det, "inv": inv, "transpose": transpose,

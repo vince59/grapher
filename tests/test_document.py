@@ -377,7 +377,7 @@ def test_describe_affiche_la_formule():
     assert doc.describe("f") == "f(x) = x^3/4 - 3x"
     assert doc.describe("f'") == "f'(x) = 3x^2/4 - 3"
     assert doc.describe("f''") == "f''(x) = 3x/2"
-    assert doc.describe("s") == "s(x, y) = sin(x)*cos(y)"
+    assert doc.describe("s") == "s(x, y) = sin(x) cos(y)"
     assert doc.describe("s'") is None          # pas de prime sur deux variables
     assert doc.describe("sin") is None and doc.describe("zz") is None
 
@@ -396,3 +396,26 @@ def test_nom_seul_de_fonction_dans_derive_et_cie():
     assert doc.errors == []
     assert [t for _, t in doc.outputs] == ["1/(2 sqrt(x))", "2/3 ≈ 0.666667", "2",
                                            "[-sqrt(2); sqrt(2)] ≈ [-1.41421; 1.41421]", "x^2"]
+
+
+def test_coordonnees_polaires_et_spheriques():
+    doc = parse_document("r(θ) = 1 + cos(θ)\nrose(theta) = 2 cos(3theta)\n"
+                         "Y(θ, φ) = harmonique(1, 0, θ, φ)\n"
+                         "affiche(r(pi/2), rose(0), r)\ntrace(r, r', rose, Y)")
+    assert doc.errors == []
+    assert doc.outputs[0][1].startswith("1 2 r(θ) = cos(θ) + 1")
+    coords = [f.expression.coords for f in doc.displayed()]
+    assert coords == ["polaire", "polaire", "polaire", "spherique"]
+    assert parse_document("r(θ) = [1, 2]").errors
+    assert "θ et φ" in parse_document("Y(θ, φ) = θ\ntrace(Y')").errors[0][1]
+
+
+def test_harmonique_et_laguerre():
+    doc = parse_document("affiche(laguerre(2, x), laguerre(1, 1, x))\n"
+                         "p(θ, φ) = harmonique(1, 1, θ, φ)\naffiche(p)\n"
+                         "affiche(integrale(integrale(p(x, y)^2 sin(x), x, 0, pi), y, 0, 2pi))")
+    assert doc.errors == []
+    assert doc.outputs[0][1] == "x^2/2 - 2x + 1 2 - x"
+    assert "abs" not in doc.outputs[1][1] and doc.outputs[2][1] == "1"
+    assert parse_document("affiche(harmonique(1, 2, 0, 0))").errors
+    assert parse_document("affiche(laguerre(-1, x))").errors

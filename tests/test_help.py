@@ -29,6 +29,8 @@ def test_exemples_valides(title, text):
 
 def _as_function(formula: str) -> str:
     """Les tableaux montrent des morceaux de formule : on en fait une fonction."""
+    if "θ" in formula:   # harmonique(1, 0, θ, φ) : une fonction des angles
+        return f"f(θ, φ) = {formula}"
     params = "x, y" if re.search(r"\by\b", formula) else "x"
     return f"f({params}) = {formula}"
 

@@ -4,7 +4,7 @@ theme: Nombres
 mots: en_base, depuis_base
 resume: compter par paquets de 10 (base 10), de 2 (binaire) ou de 16 (hexadécimal) : le même nombre, écrit autrement
 voir: conversions, factorielle
-ordre: 34
+ordre: 37
 ---
 
 # Les bases de numération

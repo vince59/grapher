@@ -46,6 +46,7 @@ from grapher.expression import (
     lambdify_numpy,
     T,
     X,
+    Y,
     Expression,
     ExpressionError,
     as_function,
@@ -154,7 +155,8 @@ class Style:
     vector: bool = False
     # trace(v {intervalle: a à b}) d'un long vecteur : ses points (x, valeur), reliés.
     samples: tuple | None = field(default=None, repr=False)
-    stems: bool = False   # style: bâtons : un trait vertical par nombre, sans les relier
+    stems: bool = False
+    sphere_scale: float = 1.0   # surface sphérique : agrandissement appliqué au dessin   # style: bâtons : un trait vertical par nombre, sans les relier
     # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
     origin: tuple[float, float] = (0.0, 0.0)
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
@@ -236,6 +238,8 @@ class Document:
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
     # Équations différentielles : nom -> l'équation telle qu'écrite (pour describe).
     odes: dict[str, str] = field(default_factory=dict)
+    # Fonctions des angles : « polaire » (r(θ)) ou « spherique » (R(θ, φ)).
+    angular: dict[str, str] = field(default_factory=dict)
     # De quoi chercher leur solution en formule, seulement quand on l'affiche (SymPy peut
     # prendre une demi-seconde : pas à chaque frappe).
     ode_inputs: dict[str, tuple] = field(default_factory=dict)
@@ -288,8 +292,13 @@ class Document:
                 function = derivative(function, len(primes), name)
             except ExpressionError:
                 return None
-        params = ", ".join(str(v) for v in function.variables)
-        return f"{token}({params}) = {format_formula(function.expr)}"
+        expr, variables = function.expr, function.variables
+        if name in self.angular:   # écrite avec t (ou x, y) : on remet θ et φ
+            names = {X: "θ"} if self.angular[name] == "polaire" else {X: "θ", Y: "φ"}
+            expr = expr.subs({v: sp.Symbol(names[v]) for v in variables})
+            variables = [names[v] for v in variables]
+        params = ", ".join(str(v) for v in variables)
+        return f"{token}({params}) = {format_formula(expr)}"
 
     @property
     def curves(self) -> list[FunctionDef]:
@@ -639,10 +648,26 @@ def parse_document(text: str) -> Document:
             last_function = name
             _, params, source = definition.groups()
             variables = tuple(p.strip() for p in params.split(","))
+            angles = _ANGLE_SIGNATURES.get(tuple(_ANGLE_NAMES.get(v, v) for v in variables))
+            if angles:   # r(θ) = … : polaire ; R(θ, φ) = … : sphérique
+                offset = definition.start(3)
+                try:
+                    _check_names(_ANGLE_WORD.sub("", source), name, number, functions, constants,
+                                 failed, declared)
+                    function, drawn = _angular(source, angles, functions, constants)
+                except ExpressionError as exc:
+                    raise exc.shifted(offset) if exc.span else exc
+                functions[name] = as_function(function)
+                label = f"{name}({', '.join(variables)})"
+                doc.functions.append(
+                    FunctionDef(name=name, label=label, expression=drawn, line=number))
+                doc.angular[name] = angles
+                continue
             if variables not in SIGNATURES:
                 raise ExpressionError(
                     "variables acceptées : (x) pour une courbe, (x, y) pour une surface, "
-                    "(x, t) pour une courbe animée, (t) pour une courbe paramétrée",
+                    "(x, t) pour une courbe animée, (t) pour une courbe paramétrée, "
+                    "(θ) en coordonnées polaires, (θ, φ) en coordonnées sphériques",
                     _bad_parameter_span(definition)
                 )
 
@@ -709,6 +734,30 @@ def _report(doc: Document, number: int, exc: ExpressionError) -> None:
         first, last = max(start, offset) - offset, min(end, offset + length) - offset
         if last > first:
             doc.error_spans.append((line, first, last))
+
+
+_ANGLE_NAMES = {"θ": "θ", "theta": "θ", "φ": "φ", "ϕ": "φ", "phi": "φ"}
+_ANGLE_SIGNATURES = {("θ",): "polaire", ("θ", "φ"): "spherique"}
+# θ seul ou collé à un nombre (3θ), pas dans un nom (atheta) ni après une prime.
+_ANGLE_WORD = re.compile(r"(?<![^\W\d])(?<![_'])(θ|theta|φ|ϕ|phi)(?![\w'])")
+
+
+def _angular(source: str, kind: str, functions, constants) -> tuple[Expression, Expression]:
+    """r(θ) = 1 + cos(θ) -> (la fonction r, écrite avec x ; la courbe [r cos θ, r sin θ]) ;
+    R(θ, φ) -> (la fonction, avec x pour θ et y pour φ ; la surface sphérique)."""
+    if kind == "polaire":
+        text = _ANGLE_WORD.sub(lambda m: "x" if _ANGLE_NAMES[m.group(1)] == "θ" else "φ", source)
+        function = parse(text, ("x",), functions, constants)
+        if function.is_matrix:
+            raise ExpressionError("r(θ) : la formule donne la distance au centre, un nombre")
+        along = _ANGLE_WORD.sub(lambda m: "t" if _ANGLE_NAMES[m.group(1)] == "θ" else "φ", source)
+        curve = parse(f"[({along}) cos(t), ({along}) sin(t)]", ("t",), functions, constants)
+        return function, replace(curve, text=source, coords="polaire")
+    text = _ANGLE_WORD.sub(lambda m: "x" if _ANGLE_NAMES[m.group(1)] == "θ" else "y", source)
+    function = parse(text, ("x", "y"), functions, constants)
+    if function.is_matrix:
+        raise ExpressionError("R(θ, φ) : la formule donne la distance au centre, un nombre")
+    return function, replace(function, text=source, coords="spherique")
 
 
 def _bad_parameter_span(header: re.Match) -> tuple[int, int]:
@@ -1052,6 +1101,17 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
                      f"affichez-la avec affiche({name}(1))")
         elif arg == name:
             func = replace(by_name[name], style=Style())
+        elif doc.angular.get(name) == "polaire":
+            # r' : elle aussi une distance selon l'angle, dessinée en polaire.
+            try:
+                expression = parse(f"[{arg}(t) cos(t), {arg}(t) sin(t)]", ("t",), doc.lambdas)
+            except ExpressionError as exc:
+                error = str(exc)
+            else:
+                func = FunctionDef(name=arg, label=f"{arg}(θ)",
+                                   expression=replace(expression, coords="polaire"), line=number)
+        elif doc.angular.get(name):
+            error = f"« {arg} » : pas de dérivée pour une fonction de θ et φ"
         else:
             # f' (courbe) ou c' (courbe paramétrée : le vecteur vitesse, fonction de t).
             var = "t" if by_name[name].expression.is_parametric else "x"
