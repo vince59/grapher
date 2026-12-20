@@ -49,6 +49,7 @@ from grapher.expression import (
     ExpressionError,
     as_function,
     derivative,
+    grid,
     format_formula,
     format_value,
     integrale,
@@ -150,6 +151,8 @@ class Style:
     velocity: float = 0.0
     # trace(z) d'un nombre (complexe) ou d'un vecteur [a; b] : une flèche depuis l'origine.
     vector: bool = False
+    # trace(v {intervalle: a à b}) d'un long vecteur : ses points (x, valeur), reliés.
+    samples: tuple | None = field(default=None, repr=False)
     # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
     origin: tuple[float, float] = (0.0, 0.0)
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
@@ -972,6 +975,8 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             error = f"« {arg} » est déjà cité (ligne {seen[arg]})"
         elif name in failed:
             error = f"« {name} » est en erreur (ligne {failed[name]})"
+        elif name in doc.constants and arg == name and _is_long_vector(doc.constants[name]):
+            func, error = _sampled_function(name, doc.constants[name], item, number, doc)
         elif name in doc.constants:
             func = _vector_function(name, doc.constants[name], number) if arg == name else None
             if func is None:
@@ -1011,6 +1016,44 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             func.style.start, func.style.end = Style.start, Style.end
         traced.append(func)
     return traced
+
+
+def _is_long_vector(value) -> bool:
+    """Un vecteur de plus de 3 nombres : trop long pour une flèche, il se trace en courbe."""
+    return is_matrix(value) and 1 in value.shape and len(value) > 3
+
+
+def _sampled_function(name: str, value, item: TraceItem, number: int, doc: Document):
+    """trace(v {intervalle: a à b}) : un vecteur de n nombres dessiné comme une courbe, ses n
+    points répartis à l'intérieur de [a, b] comme ceux d'echantillon."""
+    n = len(value)
+    usage = (f"« {name} » a {n} nombres : il se trace comme une courbe, en disant sur quel "
+             f"intervalle répartir ses points, ex. trace({name} {{intervalle: 0 à pi}})")
+    bounds = next((v for k, v, _, _ in item.props if normalize(k) == "intervalle"), None)
+    if bounds is None:
+        return None, usage
+    try:
+        a, b = _domain_bounds(bounds, doc)
+    except ExpressionError as exc:
+        return None, str(exc)
+    try:
+        ys = np.array([complex(sp.N(v)) for v in value])
+    except TypeError:
+        return None, f"« {name} » doit contenir des nombres"
+    if np.any(np.abs(ys.imag) > 1e-12 * (1 + np.abs(ys.real))):
+        return None, f"« {name} » contient des nombres complexes : il ne se trace pas en courbe"
+    xs = grid(a, b, n)
+    ys = ys.real
+
+    def numeric(x):
+        return np.interp(np.asarray(x, dtype=float), xs, ys, left=np.nan, right=np.nan)
+
+    curve = type(f"{name}__points", (sp.Function,), {"nargs": 1, "_imp_": staticmethod(numeric)})
+    expr = curve(X)
+    expression = Expression(text=name, expr=expr, variables=(X,), _func=lambdify_numpy((X,), expr))
+    style = Style(samples=(xs, ys))
+    return FunctionDef(name=name, label=f"{name} ({n} points)", expression=expression,
+                       line=number, style=style), None
 
 
 _VECTOR_ONLY = ("couleur", "color", "epaisseur", "width", "style", "legende", "legend",
@@ -1260,6 +1303,11 @@ def _set_domain(func: FunctionDef, value: str, doc: Document) -> None:
     if expression.is_surface or expression.is_parametric:
         raise ExpressionError("« intervalle » s'applique aux courbes y = f(x) ; pour une courbe "
                               "paramétrée, réglez début et fin", "key")
+    func.style.domain = _domain_bounds(value, doc)
+
+
+def _domain_bounds(value: str, doc: Document) -> tuple[float, float]:
+    """« 0 à 30 » -> (0.0, 30.0)."""
     bounds = _AREA_BOUNDS.match(value.strip())
     if not bounds:
         raise ExpressionError("intervalle : écrivez les bornes, ex. intervalle: 0 à 30")
@@ -1272,7 +1320,7 @@ def _set_domain(func: FunctionDef, value: str, doc: Document) -> None:
                               "ou intervalle: -π à π") from exc
     if not all(math.isfinite(f) for f in floats) or floats[0] == floats[1]:
         raise ExpressionError("intervalle : deux bornes différentes, ex. intervalle: 0 à 30")
-    func.style.domain = (min(floats), max(floats))
+    return min(floats), max(floats)
 
 
 def _yes_no(key: str, value: str) -> bool:

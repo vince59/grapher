@@ -70,6 +70,8 @@ def nearest_point(
     return None if best is None else best[1:]
 
 
+DOTS_MAX = 60   # au-delà, les points d'un vecteur tracé se fondent dans la courbe
+
 class Plot2D(pg.PlotWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -78,6 +80,8 @@ class Plot2D(pg.PlotWidget):
         self.showGrid(x=True, y=True, alpha=0.3)
         self.setLabel("bottom", "x")
         self.setLabel("left", "y")
+        for side in ("bottom", "left"):   # 0.2 reste 0.2, pas « 200 (x0.001) »
+            self.getAxis(side).enableAutoSIPrefix(False)
         self.addLine(x=0, pen=pg.mkPen("k", width=1))
         self.addLine(y=0, pen=pg.mkPen("k", width=1))
         self.setXRange(-10, 10)
@@ -205,6 +209,12 @@ class Plot2D(pg.PlotWidget):
                 self._curves.append((part, item))
                 if part.expression.is_parametric:
                     self._add_parametric(part, item, color)
+            if func.style.samples is not None and len(func.style.samples[0]) <= DOTS_MAX:
+                # Un vecteur tracé en courbe : ses nombres sont des points, qu'on montre.
+                xs, ys = func.style.samples
+                dots = pg.ScatterPlotItem(xs, ys, size=7, pen=None, brush=pg.mkBrush(color))
+                self.addItem(dots)
+                self._areas.append(dots)
             if func.style.area:
                 self._add_area(parts[0], color)
             if view_of(func) == "phase":

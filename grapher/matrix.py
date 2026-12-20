@@ -312,9 +312,40 @@ def vecteur_propre(value, k=None):
     return vectors[k][index]
 
 
+def derivee_seconde(n=None, a=None, b=None):
+    """La matrice n × n qui, appliquée aux valeurs d'une fonction en n points (ceux
+    d'echantillon), donne les valeurs approchées de sa dérivée seconde :
+    (f(x - h) - 2 f(x) + f(x + h)) / h², avec h = (b - a) / (n + 1) et f nulle aux bords."""
+    usage = "derivee_seconde(n, a, b), ex. derivee_seconde(9, 0, pi)"
+    if b is None:
+        raise MatrixSyntaxError(f"derivee_seconde : écrivez {usage}")
+    if not (isinstance(n, (int, sp.Integer)) and 2 <= int(n) <= 500):
+        raise MatrixSyntaxError(f"derivee_seconde : n est un nombre entier de points, de 2 à "
+                                f"500 ; écrivez {usage}")
+    a, b = sp.sympify(a), sp.sympify(b)
+    if is_matrix(a) or is_matrix(b) or a.free_symbols or b.free_symbols \
+            or not (a.is_real and b.is_real) or not a < b:
+        raise MatrixSyntaxError(f"derivee_seconde : deux bornes réelles, la première plus "
+                                f"petite ; écrivez {usage}")
+    n = int(n)
+    h = (b - a) / (n + 1)
+    if not h.is_Rational:   # pi / 10 : on passe en décimal (le calcul sera numérique)
+        h = sp.Float(float(h))
+    scale = 1 / h ** 2
+    return sp.ImmutableMatrix(n, n, lambda i, j: -2 * scale if i == j
+                              else scale if abs(i - j) == 1 else 0)
+
+
+def diagonale(value):
+    """diagonale([1; 2; 3]) : la matrice avec ces nombres sur la diagonale, 0 ailleurs."""
+    matrix = _vector("diagonale", value)
+    return sp.ImmutableMatrix(sp.diag(*matrix))
+
+
 MATRIX_FUNCTIONS = {"det": det, "inv": inv, "transpose": transpose,
                     "identite": identite, "norme": norme,
-                    "scalaire": scalaire, "valeurs_propres": valeurs_propres, "vecteur_propre": vecteur_propre}
+                    "scalaire": scalaire, "derivee_seconde": derivee_seconde,
+                    "diagonale": diagonale, "valeurs_propres": valeurs_propres, "vecteur_propre": vecteur_propre}
 
 
 def internal_functions(spans: list[tuple[int, int]]) -> dict[str, object]:
@@ -392,10 +423,28 @@ def function_on_matrix(expr: sp.Basic) -> str | None:
     return None
 
 
+SHOWN = 12   # au-delà, une matrice s'affiche en abrégé : les premiers, « … », les derniers
+
+
+def _kept(count: int) -> list[int | None]:
+    """Indices montrés : tous, ou 0, 1, 2, None (pour « … »), avant-dernier, dernier."""
+    return list(range(count)) if count <= SHOWN else [0, 1, 2, None, count - 2, count - 1]
+
+
 def format_matrix(matrix: sp.MatrixBase, element) -> str:
     """« [1, 2; 3, 4] » ; ``element`` écrit chaque élément. Avec une virgule décimale,
-    les colonnes sont séparées par deux espaces : « [1,5  2; 3  4] »."""
-    texts = [[element(matrix[r, c]) for c in range(matrix.cols)] for r in range(matrix.rows)]
+    les colonnes sont séparées par deux espaces : « [1,5  2; 3  4] ».
+
+    Une grande matrice (un vecteur de 200 valeurs d'une fonction) s'abrège :
+    « [0.0156; 0.0313; 0.0469; …; 0.0156] (200 nombres) »."""
+    rows, cols = _kept(matrix.rows), _kept(matrix.cols)
+    texts = [["…" if r is None or c is None else element(matrix[r, c]) for c in cols]
+             for r in rows]
     decimal_comma = any("," in text for row in texts for text in row)
     separator = "  " if decimal_comma else ", "
-    return "[" + "; ".join(separator.join(row) for row in texts) + "]"
+    out = "[" + "; ".join(separator.join(row) for row in texts) + "]"
+    if None in rows or None in cols:
+        size = (f"{len(matrix)} nombres" if 1 in matrix.shape
+                else f"matrice {matrix.rows}×{matrix.cols}")
+        out += f" ({size})"
+    return out

@@ -3,7 +3,7 @@ titre: Valeurs propres et vecteurs propres
 theme: Matrices
 mots: valeurs_propres, vecteur_propre
 resume: les rares directions qu'une matrice ne fait pas tourner, et de combien elle les étire : la corde de guitare, les niveaux d'énergie
-voir: vecteurs, determinant, produit-matriciel, complexes
+voir: vecteurs, determinant, produit-matriciel, complexes, fonctions-vecteurs
 ordre: 26
 ---
 

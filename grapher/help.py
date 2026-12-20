@@ -67,6 +67,11 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "vecteur_propre": ("vecteur propre de la k-ième valeur propre : une direction que la matrice "
                        "ne fait pas tourner ; vecteur_propre([2, 1; 1, 2], 2) = [1; 1]",
                        "vecteur_propre([2, 1; 1, 2], 2)"),
+    "derivee_seconde": ("matrice n×n de la dérivée seconde, pour des fonctions mesurées en n points "
+                        "entre a et b (et nulles aux bords) : D v ≈ les valeurs de f''",
+                        "derivee_seconde(5, 0, 6)"),
+    "diagonale": ("matrice avec ces nombres sur la diagonale, 0 ailleurs ; diagonale([1; 2]) = "
+                  "[1, 0; 0, 2]", "diagonale([1; 2; 3])"),
     "norme": ("longueur d'un vecteur : racine carrée de la somme des carrés, norme([3; 4]) = sqrt(3^2 + 4^2) = 5", "norme([3, 4])"),
 }
 
@@ -726,6 +731,18 @@ affiche(R(π/2) * [1; 0])       # ⟶ [0; 1]
 <p>Les calculs sont exacts (<code>1/3</code>, <code>sqrt(2)/2</code>) ; <code>format</code>
 s'applique à chaque élément. La transposée s'écrit <code>transpose(A)</code> : <code>A'</code>
 est réservé aux dérivées.</p>
+<p><b>Une fonction vue comme un vecteur.</b> <code>echantillon(f(x), x, a, b, n)</code> mesure
+f en n points régulièrement répartis à l'intérieur de [a, b] et donne le vecteur de ces n
+valeurs. Un vecteur de plus de 3 nombres se trace comme une courbe, en disant où répartir ses
+points ; <code>derivee_seconde(n, a, b)</code> est la matrice qui en fait la dérivée seconde
+(fonctions nulles aux bords).</p>
+{code_html('''v = echantillon(sin(x), x, 0, pi, 20)   # 20 nombres
+D = derivee_seconde(20, 0, pi)
+w = D v                                  # presque -sin : (sin)'' = -sin
+trace(v {intervalle: 0 à pi}, w {intervalle: 0 à pi})
+''')}
+<p>Un grand vecteur s'affiche en abrégé : les premiers nombres, « … », les derniers.
+Pour comprendre : menu <b>Comprendre › Les fonctions comme des vecteurs</b>.</p>
 
 <h2 id="parametrees"><a name="parametrees"></a>Courbes paramétrées</h2>
 <p>Une fonction de <b>t seul</b> qui rend un point <code>[x, y]</code> décrit une courbe

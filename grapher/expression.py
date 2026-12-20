@@ -600,9 +600,63 @@ def limite(expr, *spec):
     return result
 
 
+SAMPLE_MAX = 500   # points d'un échantillon (une matrice 500 × 500 reste rapide)
+
+
+def grid(a: float, b: float, n: int) -> np.ndarray:
+    """Les n points intérieurs de [a, b] : on coupe en n + 1 morceaux égaux et on garde les
+    points de coupe (a et b exclus : aux bords, la fonction est supposée nulle, comme une
+    corde attachée ; c'est ce qui rend derivee_seconde exacte sur les sinus)."""
+    return a + (b - a) * np.arange(1, n + 1) / (n + 1)
+
+
+def _sample_count(n, name: str, usage: str) -> int:
+    if not (isinstance(n, (int, sp.Integer)) and 2 <= int(n) <= SAMPLE_MAX):
+        raise ExpressionError(f"{name} : n est un nombre entier de points, de 2 à {SAMPLE_MAX} ; "
+                              f"écrivez {usage}")
+    return int(n)
+
+
+def _float_bounds(a, b, name: str, usage: str) -> tuple[float, float]:
+    a, b = (_number(v, name, usage) for v in (a, b))
+    if not (a.is_real and b.is_real) or not a < b:
+        raise ExpressionError(f"{name} : deux bornes réelles, la première plus petite ; {usage}")
+    return float(a), float(b)
+
+
+def echantillon(expr, *spec):
+    """echantillon(f(x), x, a, b, n) : le vecteur des valeurs de f en n points régulièrement
+    répartis à l'intérieur de [a, b] (une fonction vue comme un vecteur)."""
+    usage = "echantillon(f(x), x, a, b, n), ex. echantillon(sin(x), x, 0, pi, 9)"
+    if len(spec) != 4 or not isinstance(spec[0], sp.Symbol):
+        raise ExpressionError(f"echantillon : écrivez {usage}")
+    var, expr = spec[0], sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("echantillon : la formule doit donner un nombre")
+    a, b = _float_bounds(spec[1], spec[2], "echantillon", usage)
+    n = _sample_count(spec[3], "echantillon", usage)
+    if expr.free_symbols - {var}:
+        raise ExpressionError(f"echantillon : la formule ne doit dépendre que de {var}")
+    xs = grid(a, b, n)
+    with np.errstate(all="ignore"):
+        values = np.broadcast_to(np.asarray(lambdify_numpy([var], expr)(xs), dtype=complex),
+                                 xs.shape)
+    bad = ~np.isfinite(values)
+    if bad.any():
+        raise ExpressionError(f"echantillon : la formule n'a pas de valeur en {var} = "
+                              f"{xs[bad][0]:.6g}")
+
+    def number(z: complex) -> sp.Expr:   # 10 chiffres : bien assez, et lisible
+        real = sp.Float(float(f"{z.real:.10g}")) if z.real else sp.Integer(0)
+        if abs(z.imag) > 1e-12 * (1 + abs(z.real)):
+            return real + sp.I * sp.Float(float(f"{z.imag:.10g}"))
+        return real
+    return sp.ImmutableMatrix([number(z) for z in values])
+
+
 SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
                                         "integrale": integrale, "somme": somme,
-                                        "limite": limite}
+                                        "limite": limite, "echantillon": echantillon}
 
 # Mots compris seulement comme côté d'une limite : limite(1/x, x, 0, droite). Sans eux, SymPy
 # lirait « droite » comme d × r × o × i × t × e. Une fonction ou une variable de
