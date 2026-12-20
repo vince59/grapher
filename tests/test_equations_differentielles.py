@@ -46,7 +46,7 @@ def test_utilisable_dans_une_autre_fonction():
     doc = parse_document("y'(x) = y(x)\ny(0) = 1\ng(x) = 2 y(x) + y'(x)\ntrace(g)\naffiche(g(1))")
     assert doc.errors == []
     assert doc.describe("g") == "g(x) = 2 y(x) + y'(x)"
-    assert doc.describe("y") == "y : solution de y'(x) = y(x)"
+    assert doc.describe("y") == "y(x) = exp(x)"   # SymPy trouve la formule
     assert abs(doc.displayed()[0].expression.evaluate(np.array([0.0]))[0] - 3) < 1e-9
 
 
@@ -95,3 +95,25 @@ def test_erreurs(src, line, message):
 ])
 def test_notation(line, expected):
     assert line_latex(line) == expected
+
+
+
+def test_formule_exacte_quand_elle_existe():
+    doc = parse_document("T'(x) = -0.1 (T(x) - 20)\nT(0) = 90\naffiche(T)\naffiche(T(x))\n"
+                         "affiche(T')\nq'(x) = 0.3 q(x) (1 - q(x) / 1000)\nq(0) = 10\n"
+                         "affiche(q)\ny''(x) = -y(x)\ny(0) = -2\ny'(0) = 0\naffiche(y')")
+    assert doc.errors == []
+    assert dict(doc.outputs) == {
+        3: "T(x) = 20 + 70 exp(-x/10)", 4: "20 + 70 exp(-x/10)",
+        5: "T'(x) = -0.1 (T(x) - 20)",                       # la règle elle-même
+        8: "q(x) = 1000 exp(3x/10)/(exp(3x/10) + 99)",       # la logistique (Bernoulli)
+        12: "y'(x) = 2 sin(x)"}
+
+
+def test_sans_formule_le_dire():
+    doc = parse_document("a''(x) = -sin(a(x))\na(0) = 0\na'(0) = 1.5\naffiche(a)\n"
+                         "affiche(a(x))")
+    assert doc.outputs == [(4, "a : calculée pas à pas, sans formule ; sa règle : "
+                               "a''(x) = -sin(a(x))")]
+    assert "n'a pas de formule à afficher" in dict(doc.errors)[5]
+    assert doc.output_latex[4].endswith(r"\; a''(x) = {-}\sin(a(x))")

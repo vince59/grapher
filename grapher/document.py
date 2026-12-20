@@ -235,6 +235,14 @@ class Document:
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
     # Équations différentielles : nom -> l'équation telle qu'écrite (pour describe).
     odes: dict[str, str] = field(default_factory=dict)
+    # De quoi chercher leur solution en formule, seulement quand on l'affiche (SymPy peut
+    # prendre une demi-seconde : pas à chaque frappe).
+    ode_inputs: dict[str, tuple] = field(default_factory=dict)
+
+    def ode_formula(self, name: str) -> sp.Expr | None:
+        """La solution de l'équation « name » en formule, None si SymPy ne la trouve pas."""
+        inputs = self.ode_inputs.get(name)
+        return ode.exact_formula(*inputs) if inputs else None
     # Durée de la boucle fixée par une ligne « animation {durée: …} », None sinon.
     loop: float | None = None
 
@@ -265,7 +273,14 @@ class Document:
             return None
         name, primes = match.groups()
         if name in self.odes:
-            return f"{token} : solution de {self.odes[name]}"
+            order = self.odes[name].index("(") - len(name)
+            if len(primes) == order:   # y'' : c'est la règle elle-même
+                return self.odes[name]
+            formula = self.ode_formula(name)
+            if formula is not None:
+                return f"{token}(x) = {format_formula(ode.formula_derivative(formula, X, len(primes)))}"
+            return (f"{token} : calculée pas à pas, sans formule ; sa règle : "
+                    f"{self.odes[name]}")
         function = self.lambdas[name]
         if primes:
             try:
@@ -779,6 +794,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
                 source, fmt = _local_format(local, base + start, number, doc, number_format)
             expr = _display_value(source, doc, failed, formula=fmt is None)
             if expr.free_symbols:   # une formule : affiche(developpe(f(x)))
+                expr = _exact_odes(expr, doc)
                 pieces.append((format_formula(expr), None))
                 kinds.append("value")
             elif fmt is None:
@@ -943,6 +959,25 @@ def _written_in_base(call, doc: Document, failed) -> str:
         return base_text(value, number_base)
     except ValueError as exc:
         raise ExpressionError(f"en_base : {exc}", value_span) from exc
+
+
+def _exact_odes(expr: sp.Expr, doc: Document) -> sp.Expr:
+    """T(x) (solution d'une équation différentielle) -> sa formule, 20 + 70 exp(-x/10) ;
+    sans formule, un message plutôt qu'un « T(x) » qui ne dit rien."""
+    def is_ode(e) -> bool:
+        return hasattr(type(e), "ode_name") and not all(a.is_number for a in e.args)
+
+    for call in expr.atoms(sp.Function):
+        if not is_ode(call):
+            continue
+        name, k = type(call).ode_name, type(call).ode_order
+        formula = doc.ode_formula(name)
+        if formula is None:
+            raise ExpressionError(
+                f"« {name} » est calculée pas à pas : elle n'a pas de formule à afficher "
+                f"(sa règle : {doc.odes[name]}) ; affichez une valeur, ex. {name}(10)")
+        expr = expr.subs(call, ode.formula_derivative(formula, X, k).subs(X, call.args[0]))
+    return expr
 
 
 def _display_value(source: str, doc: Document, failed, formula: bool = False) -> sp.Expr:
@@ -1190,6 +1225,9 @@ def _ode_function(ode_line: re.Match, number: int, starts, doc: Document, functi
                             _func=lambdify_numpy(args, expr))
     equation_text = f"{name}{chr(39) * order}(x) = {source.strip()}"
     doc.odes[name] = equation_text
+    if not found.uses_t:
+        doc.ode_inputs[name] = (equation.expr, state, X, x0, [values[k] for k in range(order)],
+                                found)
     label = f"{name}({', '.join(str(a) for a in args)})"
     return FunctionDef(name=name, label=label, expression=expression, line=number)
 

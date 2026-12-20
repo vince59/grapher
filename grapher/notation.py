@@ -625,6 +625,11 @@ def output_latex(pieces: list[tuple[str, str | None, str]]) -> str | None:
         latex = None
         if kind == "value":
             latex = _value_latex(text)
+        elif kind == "definition" and " ; sa règle : " in text:   # calculée pas à pas
+            before, rule = text.split(" ; sa règle : ", 1)
+            rule_latex = line_latex(rule)
+            latex = (f"{_text(before + ' ; sa règle :')} \\; {rule_latex}" if rule_latex
+                     else None)
         elif kind == "definition":
             latex = line_latex(re.sub(r"\*(?=[^\W\d])", " ", text))
         if latex is None:

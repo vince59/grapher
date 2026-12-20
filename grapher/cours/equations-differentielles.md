@@ -76,15 +76,28 @@ trace(T {couleur: rouge, légende: "café"}, J {couleur: bleu, légende: "jus"})
 ```
 
 Ici, les mathématiciens savent écrire la solution : T(x) = 20 + 70 exp(-x/10) (une
-exponentielle, voir la fiche « Exponentielle et logarithme »). Mais pour la plupart des
-équations différentielles, **aucune formule n'existe** : le calcul pas à pas est alors la seule
-façon de connaître la courbe.
+exponentielle, voir la fiche « Exponentielle et logarithme »). Grapher la cherche aussi, avec
+les mêmes recettes que dans un cours (séparer les variables, deviner une exponentielle…) :
+`affiche(T)` la montre quand il la trouve.
 
 ```grapher
 T'(x) = -0.1 (T(x) - 20)
 T(0) = 90
+affiche(T)
 formule(x) = 20 + 70 exp(-x/10)
 affiche("pas à pas :", T(10), " ; formule :", formule(10))
+```
+
+Mais pour beaucoup d'équations différentielles, **aucune formule n'existe** : c'est démontré
+pour le pendule, par exemple. `affiche` le dit, et le calcul pas à pas est alors la seule façon
+de connaître la courbe (c'est pour cela que Grapher trace toujours pas à pas).
+
+```grapher
+a''(x) = -sin(a(x))      # le pendule
+a(0) = 0
+a'(0) = 1.5
+affiche(a)
+trace(a {intervalle: 0 à 20})
 ```
 
 ## La population

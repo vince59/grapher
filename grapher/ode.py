@@ -13,6 +13,8 @@ dont la version NumPy (``_imp_``) interpole les pas calculés.
 from __future__ import annotations
 
 import math
+import threading
+from functools import lru_cache
 from collections import OrderedDict
 
 import numpy as np
@@ -281,3 +283,109 @@ def functions(name: str, found: OdeSolution) -> list[type]:
     for k in range(found.order + 1):
         classes.append(make(k))
     return classes
+
+
+# --- La formule exacte, quand elle existe ------------------------------------------------
+
+EXACT_TIMEOUT = 3.0
+# Recettes de dsolve essayées, dans l'ordre. Les autres (séries, groupes de Lie, équation
+# « autonome conservée » du pendule…) peuvent calculer sans fin ou rendent une forme implicite.
+SAFE_HINTS = ("nth_linear_constant_coeff_homogeneous",
+              "nth_linear_constant_coeff_undetermined_coefficients",
+              "1st_linear", "Bernoulli", "1st_rational_riccati", "separable",
+              "nth_linear_euler_eq_homogeneous",
+              "nth_linear_constant_coeff_variation_of_parameters", "1st_exact", "factorable")
+_EXACT: OrderedDict = OrderedDict()
+
+
+def _exact_number(value: float) -> sp.Expr:
+    """90.0 -> 90, 1.5 -> 3/2, 3.14159… -> pi : les conditions de départ, en exact."""
+    guess = sp.nsimplify(value, [sp.pi, sp.E], tolerance=1e-12)
+    return guess if abs(float(guess) - value) <= 1e-12 * (1 + abs(value)) \
+        else sp.Rational(repr(value))
+
+
+def _solve_exact(rhs_expr, state, x, x0: float, initial: list[float]):
+    exact = sp.nsimplify(rhs_expr, rational=True)   # -0.1 -> -1/10 : dsolve préfère l'exact
+    unknown = sp.Function("Y")
+    order = len(state)
+    equation = sp.Eq(unknown(x).diff(x, order),
+                     exact.subs({state[k]: unknown(x).diff(x, k) for k in range(order)}))
+    point = _exact_number(x0)
+    conditions = {(unknown(x).diff(x, k) if k else unknown(x)).subs(x, point): _exact_number(v)
+                  for k, v in enumerate(initial)}
+    hints = sp.classify_ode(equation, unknown(x))
+    for hint in (h for h in SAFE_HINTS if h in hints):
+        try:
+            found = sp.dsolve(equation, unknown(x), ics=conditions, hint=hint)
+        except Exception:
+            continue
+        formula = _usable(found, unknown, x)
+        if formula is not None:
+            return formula
+    return None
+
+
+def _usable(found, unknown, x):
+    """La formule de « Y(x) = … », ou None : plusieurs solutions, équation implicite,
+    intégrale non calculée, constante restée inconnue, nombres complexes."""
+    if isinstance(found, list) or found.lhs != unknown(x):
+        return None
+    formula = found.rhs
+    if formula.has(unknown, sp.Integral) or formula.free_symbols - {x}:
+        return None
+    if formula.has(sp.I):
+        formula = sp.simplify(formula.rewrite(sp.cos))
+        if formula.has(sp.I):
+            return None
+    return formula
+
+
+def exact_formula(rhs_expr: sp.Expr, state: tuple[sp.Symbol, ...], x: sp.Symbol,
+                  x0: float, initial: list[float], found: OdeSolution) -> sp.Expr | None:
+    """La solution en formule (20 + 70 exp(-x/10)) si SymPy sait résoudre l'équation, None
+    sinon (le pendule : aucune formule usuelle n'existe). Vérifiée contre le calcul pas à pas,
+    et abandonnée au-delà de quelques secondes."""
+    from grapher.expression import lambdify_numpy
+    key = (sp.srepr(rhs_expr), state, x0, tuple(initial))
+    if key in _EXACT:
+        _EXACT.move_to_end(key)
+        return _EXACT[key]
+    result: list = []
+
+    def run():
+        try:
+            result.append(_solve_exact(rhs_expr, state, x, x0, initial))
+        except Exception:   # équation que dsolve ne sait pas classer
+            result.append(None)
+
+    # Un fil « démon » : s'il calcule encore après le délai, on l'abandonne sans bloquer
+    # ni les autres calculs ni la fermeture de Grapher.
+    worker = threading.Thread(target=run, daemon=True, name="formule-exacte")
+    worker.start()
+    worker.join(EXACT_TIMEOUT)
+    formula = result[0] if result else None
+    if formula is not None:   # la formule doit redonner les valeurs calculées pas à pas
+        try:
+            xs = x0 + np.array([0.0, 0.25, 0.5, 1.0, 2.0, 3.0])
+            computed = found.values(xs, 0, None)
+            keep = np.isfinite(computed)   # au-delà d'une explosion (y' = y²) : rien à comparer
+            with np.errstate(all="ignore"):
+                exact_values = np.broadcast_to(lambdify_numpy((x,), formula)(xs[keep]),
+                                               computed[keep].shape)
+            if keep.sum() < 2 or not np.allclose(exact_values, computed[keep], rtol=1e-6,
+                                                 atol=1e-8):
+                formula = None
+        except Exception:
+            formula = None
+    _EXACT[key] = formula
+    if len(_EXACT) > 32:
+        _EXACT.popitem(last=False)
+    return formula
+
+
+@lru_cache(maxsize=64)
+def formula_derivative(formula: sp.Expr, x: sp.Symbol, k: int) -> sp.Expr:
+    """La dérivée k-ième de la formule exacte, simplifiée (sinon y' s'étale sur trois lignes)."""
+    return sp.simplify(sp.diff(formula, x, k)) if k else formula
+

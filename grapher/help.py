@@ -582,6 +582,9 @@ toutes au même point ; la courbe part de ce point vers la gauche et vers la dro
 <li>La solution s'utilise comme une fonction : <code>y(2)</code>, <code>y'(x)</code>,
 <code>g(x) = 2 y(x)</code>. Calcul numérique (Runge-Kutta, environ 8 chiffres justes) ; la
 courbe s'arrête si la solution devient infinie.</li>
+<li><code>affiche(y)</code> montre la solution en formule quand Grapher la trouve
+(<code>y(x) = cos(x)</code>), sinon il dit qu'elle est calculée pas à pas, sans formule (le
+pendule). <code>affiche(y'')</code> rappelle la règle.</li>
 <li>Pour comprendre : menu <b>Comprendre › Les équations différentielles</b>.</li>
 </ul>
 
