@@ -113,7 +113,9 @@ def lambdify_numpy(args, expr):
 # Paramètres acceptés pour une fonction : courbe, surface, courbe animée.
 SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"), ("t",))
 
-CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E, "i": sp.I}
+CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E, "i": sp.I,
+                                 # Borne d'intégrale : integrale(f, x, 0, infini).
+                                 "infini": sp.oo, "oo": sp.oo}
 
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
@@ -300,8 +302,10 @@ def _is_elementary(expr: sp.Expr) -> bool:
         isinstance(f, _ELEMENTARY) for f in expr.atoms(sp.Function))
 
 
-def _number(value, name: str, usage: str) -> sp.Expr:
+def _number(value, name: str, usage: str, infinite: bool = False) -> sp.Expr:
     value = sp.sympify(value)
+    if infinite and value in (sp.oo, -sp.oo):
+        return value
     if is_matrix(value) or value.free_symbols or not value.is_finite:
         raise ExpressionError(f"{name} : « {format_formula(value)} » n'est pas un nombre, "
                               f"écrivez {usage}")
@@ -347,7 +351,7 @@ def integrale(expr, *spec):
     var, expr = spec[0], sp.sympify(expr)
     if is_matrix(expr):
         raise ExpressionError("integrale : la formule doit être un nombre, pas une matrice")
-    a, b = (_number(v, "integrale", usage) for v in spec[1:])
+    a, b = (_number(v, "integrale", usage, infinite=True) for v in spec[1:])
     if expr.has(sp.Sum):   # valeur approchée directe (voir _integrate_numeric)
         if expr.free_symbols - {var}:
             raise ExpressionError("integrale : avec une somme, la formule ne doit dépendre que "
@@ -363,13 +367,23 @@ def integrale(expr, *spec):
         result = _integrate("integrale", expr, (var, a, b))
         if result.has(sp.Integral) or not _is_elementary(result):
             result = sp.Integral(expr, (var, a, b)).evalf(6)   # valeur approchée
+    between = f"entre {_bound_text(a)} et {_bound_text(b)}"
+    unbounded = not (a.is_finite and b.is_finite)
     if result in (sp.oo, -sp.oo, sp.zoo) or result.has(sp.oo, -sp.oo, sp.zoo):
-        raise ExpressionError(f"integrale : l'aire est infinie entre {format_formula(a)} et "
-                              f"{format_formula(b)} (la courbe part à l'infini)")
+        why = ("la courbe ne descend pas assez vite vers 0 : l'aire s'accumule sans fin"
+               if unbounded else "la courbe part à l'infini")
+        raise ExpressionError(f"integrale : l'aire est infinie {between} ({why})")
+    if result.has(sp.AccumBounds):
+        raise ExpressionError(f"integrale : pas de valeur {between} : l'aire oscille sans se "
+                              "fixer (la courbe ne tend pas vers 0)")
     if not (result.is_number and result.is_finite and result.is_real):
-        raise ExpressionError(f"integrale : pas de valeur entre {format_formula(a)} et "
-                              f"{format_formula(b)} (la fonction n'y est pas définie partout ?)")
+        raise ExpressionError(f"integrale : pas de valeur {between} (la fonction n'y est pas "
+                              "définie partout ?)")
     return result
+
+
+def _bound_text(value: sp.Expr) -> str:
+    return {sp.oo: "l'infini", -sp.oo: "moins l'infini"}.get(value, format_formula(value))
 
 
 SUM_EXACT_TERMS = 200        # au-delà, une somme de nombres est calculée en valeur approchée
@@ -724,8 +738,10 @@ def parse_constant(
     name: str,
     functions: Mapping[str, sp.Lambda] | None = None,
     constants: Mapping[str, sp.Expr] | None = None,
+    infinite: bool = False,
 ) -> sp.Expr:
-    """Valeur d'une variable « nom = formule » : un nombre réel, sans x ni y."""
+    """Valeur d'une variable « nom = formule » : un nombre réel, sans x ni y.
+    infinite : accepte aussi infini et -infini (une borne d'aire)."""
     source = text.strip()
     lead = len(text) - len(text.lstrip())
     expr = parse(text, ("x", "y", "t"), functions, constants).expr
@@ -738,6 +754,8 @@ def parse_constant(
             f"écrivez {name}({params}) = {source}",
             name_span(text, depends[0]),
         )
+    if infinite and expr in (sp.oo, -sp.oo):
+        return expr
     if not has_value(expr):
         raise ExpressionError(f"« {name} » n'a pas de valeur (infinie ou non définie) : {source}",
                               (lead, lead + len(source)))

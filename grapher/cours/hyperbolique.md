@@ -4,7 +4,7 @@ theme: Analyse
 mots: sinh, cosh, tanh
 resume: des cousines de l'exponentielle : la forme d'un câble suspendu (cosh), une vitesse qui plafonne (tanh)
 voir: exponentielle, trigonometrie, derivee, complexes
-ordre: 15
+ordre: 16
 ---
 
 # Les fonctions hyperboliques

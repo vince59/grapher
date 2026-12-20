@@ -384,7 +384,9 @@ Attention : <code>-x^2</code> vaut <code>-(x^2)</code>.</p>
 <h2 id="constantes"><a name="constantes"></a>Constantes</h2>
 {_table(["Nom", "Valeur"], [[_code("pi"), "π ≈ 3,14159"], [_code("e"), "e ≈ 2,71828"],
                             [_code("i"), "le nombre complexe tel que i² = -1 (voir "
-                             '<a href="#complexes">Nombres complexes</a>)']])}
+                             '<a href="#complexes">Nombres complexes</a>)'],
+                            [_code("infini") + ", " + _code("oo"),
+                             "∞, pour les bornes d'une intégrale : integrale(f(x), x, 0, infini)"]])}
 <p>Les nombres s'écrivent avec un point : <code>3.14</code>, <code>0.5</code>,
 <code>1e-3</code> (= 0,001).</p>
 
@@ -486,6 +488,9 @@ trace(v {aire: 0 à 12}, d)           # l'aire coloriée, sa valeur dans la lég
     [_code("primitive(f(x), x, 0, 5)"), "celle qui vaut 5 en x = 0 (toute autre valeur de départ)"],
     [_code("integrale(f(x), x, a, b)"), "l'aire sous la courbe de a à b, comptée en négatif sous l'axe"],
     [_code("trace(f {aire: a à b})"), "colorie cette aire (hachurée sous l'axe), sa valeur dans la légende"],
+    [_code("integrale(exp(-x^2), x, -infini, infini)"),
+     "une borne peut être infinie (<code>infini</code> ou <code>oo</code>) : ici √π ; "
+     "<code>aire: 0 à infini</code> colorie jusqu'où la courbe se voit"],
 ])}
 <ul>
 <li>Une primitive n'existe qu'<b>à une constante près</b> : x³, x³ + 1 et x³ − 5 ont la même
@@ -493,7 +498,11 @@ dérivée. Les deux derniers nombres de <code>primitive</code> choisissent laque
 <li>Certaines fonctions n'ont pas de primitive qui s'écrive avec les fonctions usuelles
 (<code>exp(-x^2)</code>, <code>sin(x)/x</code>) : un message le signale.
 <code>integrale</code> donne alors une <b>valeur approchée</b>.</li>
-<li>Une aire infinie (<code>integrale(1/x, x, 0, 1)</code>) est signalée.</li>
+<li>Une aire infinie (<code>integrale(1/x, x, 0, 1)</code>, <code>integrale(1/x, x, 1,
+infini)</code>) est signalée, comme une aire qui oscille sans se fixer
+(<code>integrale(sin(x), x, 0, infini)</code>).</li>
+<li>Pour comprendre les bornes infinies : menu <b>Comprendre › Les intégrales sur un intervalle
+infini</b>.</li>
 <li>Un calcul trop long (plus de 3 s) est arrêté avec un message, pour que l'éditeur
 ne gèle pas ; il continue en arrière-plan et sert à la frappe suivante.</li>
 <li>Pour comprendre : menu <b>Comprendre › Primitives et intégrales</b>.</li>

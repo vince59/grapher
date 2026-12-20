@@ -17,6 +17,8 @@ Seules les fonctions citées par ``trace`` sont dessinées : sans ``trace``, rie
 from __future__ import annotations
 
 import math
+
+import numpy as np
 from fractions import Fraction
 import re
 import unicodedata
@@ -1215,17 +1217,39 @@ def _set_area(func: FunctionDef, value: str, doc: Document) -> None:
         raise ExpressionError("aire : écrivez les bornes, ex. aire: 0 à 2")
     texts = [bounds.group(1).strip(), bounds.group(2).strip()]
     try:
-        a, b = (parse_constant(text, "aire", doc.lambdas, doc.constants) for text in texts)
+        a, b = (parse_constant(text, "aire", doc.lambdas, doc.constants, infinite=True)
+                for text in texts)
         floats = (float(sp.N(a)), float(sp.N(b)))
     except (ExpressionError, TypeError) as exc:
         raise ExpressionError("aire : des bornes en nombres, ex. aire: 0 à 2 ou aire: -π à π") from exc
-    if not all(math.isfinite(f) for f in floats) or floats[0] == floats[1]:
+    if any(math.isnan(f) for f in floats) or floats[0] == floats[1]:
         raise ExpressionError("aire : deux bornes différentes, ex. aire: 0 à 2")
     value = integrale(expression.expr, X, a, b)
-    func.style.area = floats
+    func.style.area = _drawn_bounds(expression, *floats)
     equals = "≈" if value.is_Float else "="
     text = format_value(value).split(" ≈ ")[-1] if equals == "≈" else format_value(value)
     func.style.area_label = f"aire de {texts[0]} à {texts[1]} {equals} {text}"
+
+
+def _drawn_bounds(expression: Expression, a: float, b: float) -> tuple[float, float]:
+    """aire: 0 à infini : on colorie jusqu'où la courbe se voit encore (moins de 1 % de sa
+    hauteur au-delà, entre 3 et 50 unités) ; la valeur, elle, porte sur tout l'intervalle."""
+    def reach(start: float, direction: int) -> float:
+        x = start + direction * np.geomspace(0.01, 1000, 4000)
+        with np.errstate(all="ignore"):
+            y = np.abs(np.broadcast_to(expression.evaluate(x), x.shape))
+        y = np.where(np.isfinite(y), y, 0)
+        visible = np.nonzero(y > 0.01 * y.max())[0] if y.max() > 0 else []
+        distance = abs(x[visible[-1]] - start) if len(visible) else 3
+        return float(start + direction * min(max(distance * 1.2, 3), 50))
+
+    if math.isinf(a) and math.isinf(b):
+        return reach(0.0, -1), reach(0.0, 1)
+    if math.isinf(a):
+        a = reach(b, 1 if a > 0 else -1)
+    if math.isinf(b):
+        b = reach(a, 1 if b > 0 else -1)
+    return a, b
 
 
 def _set_domain(func: FunctionDef, value: str, doc: Document) -> None:

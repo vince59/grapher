@@ -4,7 +4,7 @@ theme: Nombres complexes
 mots: i, re, im, arg, conj
 resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
 voir: cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
-ordre: 17
+ordre: 18
 ---
 
 # Les nombres complexes

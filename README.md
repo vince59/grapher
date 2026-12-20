@@ -104,6 +104,8 @@ trace(h {palette: plasma})
   `primitive(f(x), x, 0, 5)` (celle qui vaut 5 en 0), `integrale(f(x), x, 0, 2)` (l'aire
   sous la courbe ; valeur approchée quand il n'y a pas de primitive usuelle, comme pour
   `exp(-x^2)`). `trace(f {aire: 0 à 2})` colorie l'aire et donne sa valeur dans la légende.
+  Bornes infinies : `integrale(exp(-x^2), x, -infini, infini)` (= √π ; `oo` accepté aussi),
+  `aire: 1 à infini` ; une aire infinie ou qui oscille est signalée.
 - Une fonction peut utiliser celles définies **plus haut** :
 
   ```

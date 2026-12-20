@@ -61,7 +61,7 @@ def tokenize(source: str) -> list[Token]:
 #   ("pos", n)  ("fact", n)  ("cmp", [n…], [op…])
 
 VARIABLES = {"x", "y", "t"}
-CONSTANTS = {"pi", "π", "e", "i"}
+CONSTANTS = {"pi", "π", "e", "i", "infini", "oo"}
 _COMPARISONS = {"<", ">", "<=", ">=", "==", "!="}
 _BINARY = {"<<": 20, ">>": 20, "+": 30, "-": 30, "*": 40, "/": 40, "^": 60}
 _IMPLICIT = 40
@@ -207,7 +207,7 @@ def parse_formula(source: str):
 _GREEK = {g.key: "\\" + g.key for g in GREEK}
 _GREEK.update({g.key.capitalize(): "\\" + g.key.capitalize() for g in GREEK
                if not g.latin_upper})                 # Delta, Omega (pas Alpha : c'est A)
-_GREEK.update({"pi": "\\pi", "π": "\\pi"})
+_GREEK.update({"pi": "\\pi", "π": "\\pi", "infini": "\\infty", "oo": "\\infty"})
 _FUNCTION_NAMES = {
     "sin": "\\sin", "cos": "\\cos", "tan": "\\tan", "sinh": "\\sinh", "cosh": "\\cosh",
     "tanh": "\\tanh", "asin": "\\arcsin", "acos": "\\arccos", "atan": "\\arctan",

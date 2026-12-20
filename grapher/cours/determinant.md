@@ -4,7 +4,7 @@ theme: Matrices
 mots: det
 resume: un seul nombre qui dit à quel point une matrice étire, écrase ou retourne le plan ; il vaut 0 quand elle aplatit tout, et elle n'a alors pas d'inverse
 voir: matrice, produit-matriciel, inverse, systeme
-ordre: 21
+ordre: 22
 ---
 
 # Le déterminant
