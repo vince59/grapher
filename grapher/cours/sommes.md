@@ -29,12 +29,24 @@ commence** (1) et **où il s'arrête** (5). Grapher les écrit dans le même ord
 |---|---|---|---|---|---|---|
 | n² | 1 | 4 | 9 | 16 | 25 | **55** |
 
-Le compteur s'appelle souvent n ou k. Il n'existe **qu'à l'intérieur** de la somme : dehors, il
-ne veut rien dire.
-
 ```grapher
 affiche("1² + 2² + 3² + 4² + 5² =", somme(n^2, n, 1, 5))
 affiche("1 + 3 + 5 + … + 19 =", somme(2n - 1, n, 1, 10), "(les 10 premiers impairs : 10²)")
+```
+
+### Un compteur muet
+
+**Le compteur n'a pas besoin d'être défini : il prend lui-même les valeurs 1, 2, 3, 4, 5,
+puis disparaît.** Une fois l'addition faite, il ne reste qu'un nombre, 55, qui ne dépend plus
+de n. On parle de **variable muette** : on peut changer son nom sans rien changer au résultat.
+`somme(k^2, k, 1, 5)` vaut aussi 55. Le compteur s'appelle souvent n ou k, et il n'existe
+**qu'à l'intérieur** de la somme : dehors, il ne veut rien dire.
+
+C'est la même idée que le x d'une intégrale, qui parcourt l'intervalle puis disparaît : une
+intégrale est une sorte de somme, d'une infinité de tranches très fines.
+
+```grapher
+affiche("avec n :", somme(n^2, n, 1, 5), "; avec k :", somme(k^2, k, 1, 5))
 ```
 
 ## L'astuce du jeune Gauss
@@ -109,7 +121,8 @@ trace(deux {couleur: orange, légende: "2 sinus"}, vingt {couleur: bleu, légend
 ## À retenir
 
 - `somme(formule, n, a, b)` additionne la formule pour n = a, a + 1, …, b.
-- Le compteur (n, k…) n'existe qu'à l'intérieur de la somme ; les bornes sont des entiers.
+- Le compteur (n, k…) est une **variable muette** : il n'existe qu'à l'intérieur de la somme,
+  et son nom ne change rien au résultat. Les bornes sont des entiers.
 - Une somme de nombres donne un nombre ; une somme qui contient x est une fonction, qui se
   trace, se dérive et s'intègre.
 - Une somme infinie peut s'approcher d'un nombre (π²/6, e…) ou grandir sans fin (1/n).

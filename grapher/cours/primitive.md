@@ -120,12 +120,36 @@ affiche("aire sous x^2 de 0 à 3 : ", integrale(x^2, x, 0, 3), " = 3^3 / 3 - 0")
 trace(P {couleur: bleu}, Q {couleur: vert}, R {couleur: violet})
 ```
 
+## La variable muette : pourquoi x n'a pas besoin de valeur
+
+**Dans une intégrale, x n'est pas une valeur : c'est le chemin sur lequel on avance pour
+mesurer l'aire.** Dans `integrale(exp(-x^2), x, -10, 10)`, x parcourt toutes les valeurs de -10
+à 10, l'une après l'autre. Une fois le trajet fini, il ne reste qu'**un nombre** : l'aire. Elle
+ne dépend plus de x, comme la distance parcourue ne dépend plus de l'heure une fois le trajet
+terminé.
+
+C'est le rôle du **dx** dans la notation ∫ e^(-x²) dx : il dit quelle variable on fait varier.
+On appelle x une **variable muette**, parce qu'on peut changer son nom sans rien changer au
+résultat : ∫ e^(-t²) dt donne la même aire.
+
+À l'inverse, `aire = exp(-x^2)` seul est refusé : sans intégrale, x n'a pas de valeur précise,
+et ce n'est pas un nombre.
+
+```grapher
+aire = integrale(exp(-x^2), x, -10, 10)
+affiche("avec x :", aire)
+affiche("avec t :", integrale(exp(-t^2), t, -10, 10), "(la même aire)")
+affiche("c'est très proche de √π :", sqrt(pi))
+```
+
 ## À retenir
 
 - La primitive fait l'inverse de la dérivée : de la vitesse, elle retrouve la distance.
 - Elle est définie **à une constante près** (le point de départ).
 - L'intégrale de a à b est **l'aire sous la courbe**, comptée en négatif sous l'axe.
 - On la calcule avec une primitive : F(b) − F(a).
+- Dans `integrale(f(x), x, a, b)`, x est une **variable muette** : elle parcourt l'intervalle,
+  puis disparaît ; le résultat est un nombre.
 - `trace(f {aire: 0 à 2})` la colorie et donne sa valeur dans la légende.
 
 ## Le piège classique
