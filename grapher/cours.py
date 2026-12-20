@@ -35,6 +35,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QSplitter,
+    QStackedWidget,
     QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
@@ -146,7 +147,24 @@ def markdown_html(body: str) -> str:
     """Le petit Markdown des fiches : titres, paragraphes, listes, code, exemples, images."""
     from grapher.help import code_html
 
-    html: list[str] = []
+    html = []
+    for part in markdown_parts(body):
+        if part[0] == "html":
+            html.append(part[1])
+        else:
+            _, code, example = part
+            html.append(f'<div class="example">{code_html(code)}</div>')
+            html.append(f'<p class="try"><a href="essayer:{example}">'
+                        "▶ Ouvrir dans l'éditeur</a></p>")
+    return "\n".join(html)
+
+
+def markdown_parts(body: str) -> list[tuple]:
+    """La fiche en morceaux : ("html", texte mis en forme) et ("example", code, rang) pour
+    chaque bloc grapher (dans la page vivante, il devient une cellule qu'on modifie)."""
+    from grapher.help import code_html
+
+    html: list = []
     paragraph: list[str] = []
     items: list[str] = []
     example = 0
@@ -176,11 +194,11 @@ def markdown_html(body: str) -> str:
                 block.append(lines[i])
                 i += 1
             code = "\n".join(block) + "\n"
-            html.append(f'<div class="example">{code_html(code)}</div>')
             if language == EXAMPLE_LANGUAGE:
-                html.append(f'<p class="try"><a href="essayer:{example}">'
-                            "▶ Ouvrir dans l'éditeur</a></p>")
+                html.append(("example", code, example))
                 example += 1
+            else:
+                html.append(f'<div class="example">{code_html(code)}</div>')
         elif stripped.startswith("|"):   # tableau : | a | b |, la 2e ligne est |---|---|
             flush()
             rows = []
@@ -218,7 +236,16 @@ def markdown_html(body: str) -> str:
             paragraph.append(stripped)
         i += 1
     flush()
-    return "\n".join(html)
+    # Les morceaux de texte consécutifs n'en font qu'un.
+    parts: list[tuple] = []
+    for piece in html:
+        if isinstance(piece, tuple):
+            parts.append(piece)
+        elif parts and parts[-1][0] == "html":
+            parts[-1] = ("html", parts[-1][1] + "\n" + piece)
+        else:
+            parts.append(("html", piece))
+    return parts
 
 
 STYLE = """
@@ -231,6 +258,30 @@ p.try { margin-top: 2px; }
 td.resume { color: #4a5d70; font-style: italic; }
 </style>
 """
+
+
+def fiche_parts(fiche: Fiche) -> list[tuple]:
+    """La fiche en morceaux pour la page vivante : comme fiche_html, mais chaque exemple
+    reste un morceau ("example", code, rang)."""
+    parts = markdown_parts(fiche.body)
+    header = (f'<p style="color:#7a8a99">{escape(fiche.theme)} · '
+              f'<i>{escape(fiche.summary)}</i></p>')
+    if parts and parts[0][0] == "html":
+        parts[0] = ("html", parts[0][1].replace("</h1>", "</h1>" + header, 1))
+    if see := _see_html(fiche):
+        parts.append(("html", see))
+    return parts
+
+
+def _see_html(fiche: Fiche) -> str:
+    fiches = load_fiches()
+    links = []
+    for other in fiche.see:
+        if other in fiches:
+            links.append(f'<a href="fiche:{other}">{escape(fiches[other].title)}</a>')
+        else:
+            links.append(f"{escape(other.replace('-', ' '))} <i>(à venir)</i>")
+    return f"<h2>Voir aussi</h2><p>{' · '.join(links)}</p>" if links else ""
 
 
 def fiche_html(fiche: Fiche) -> str:
@@ -296,9 +347,13 @@ class CoursWindow(QWidget):
         font.setPointSize(font.pointSize() + 1)
         self.browser.setFont(font)
 
+        # L'accueil (une page de liens) ou la fiche ouverte, en page vivante.
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.browser)
+        self.live = None
         splitter = QSplitter()
         splitter.addWidget(self.tree)
-        splitter.addWidget(self.browser)
+        splitter.addWidget(self.pages)
         splitter.setSizes([280, 700])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -334,11 +389,20 @@ class CoursWindow(QWidget):
     def show_index(self) -> None:
         self.current = None
         self.browser.setHtml(index_html())
+        self.pages.setCurrentWidget(self.browser)
 
     def show_fiche(self, fiche_id: str) -> None:
         fiche = load_fiches()[fiche_id]
         self.current = fiche
-        self.browser.setHtml(fiche_html(fiche))
+        from grapher.cahier import LivePage   # import tardif : cahier importe l'éditeur
+
+        if self.live is not None:
+            self.pages.removeWidget(self.live)
+            self.live.setParent(None)
+            self.live.deleteLater()
+        self.live = LivePage(fiche_parts(fiche), self._on_link, self.open_example)
+        self.pages.addWidget(self.live)
+        self.pages.setCurrentWidget(self.live)
         self.setWindowTitle(f"{fiche.title} — Comprendre — Grapher")
         self._select(fiche_id)
 

@@ -171,3 +171,36 @@ def test_comprendre_et_aide_en_onglets(qapp, tmp_path):
     window._set_text("", None)
     window.open_example("s(x, y) = x y\ntrace(s)")
     assert window.tabs.currentWidget() is window.plot3d
+
+
+def test_page_vivante(qapp, tmp_path):
+    from grapher.cours import fiche_parts
+
+    parts = fiche_parts(FICHES["fourier"])
+    examples = [p for p in parts if p[0] == "example"]
+    assert [p[1] for p in examples] == FICHES["fourier"].examples
+    assert "Voir aussi" in parts[-1][1]
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
+    window._set_text("", None)
+    window.show_cours("determinant")
+    page = window._cours.live
+    assert len(page.cells) == len(FICHES["determinant"].examples)
+    page.evaluate_all()
+    cell = page.cells[0]
+    assert cell.doc.errors == [] and cell.reset_button.isHidden()
+
+    # Modifier le code recalcule la cellule ; « Rétablir » revient au code de la fiche.
+    cell.editor.setPlainText("A = [1, 2; 3, 4]\naffiche(det(A))")
+    cell.evaluate()
+    assert cell.doc.outputs == [(2, "-2")] and not cell.reset_button.isHidden()
+    cell.reset()
+    assert cell.code().strip() == FICHES["determinant"].examples[0].strip()
+
+    # « Ouvrir dans l'éditeur » emporte le code modifié.
+    cell.editor.setPlainText("f(x) = x^2\ntrace(f)")
+    window._set_text("", None)
+    cell.open_in_editor(cell.code())
+    assert window.editor.toPlainText().startswith("f(x) = x^2")
+    assert window.tabs.currentWidget() is window.view2d

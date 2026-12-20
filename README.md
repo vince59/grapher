@@ -32,9 +32,13 @@ lancement prend quelques secondes (décompression).
 L'aide complète du langage (fonctions, opérateurs, propriétés, exemples à copier)
 s'ouvre dans une fenêtre séparée avec **F1** ou le menu **Aide**.
 
-Le menu **Comprendre** (Ctrl+K) ouvre des fiches de cours : l'idée, des situations de la vie
-de tous les jours, des exemples à ouvrir dans l'éditeur. **Ctrl+clic** ou **F1** sur un mot
-(`det`…) ouvre sa fiche. Les fiches sont des fichiers Markdown dans `grapher/cours/`.
+Le menu **Comprendre** (Ctrl+K) ouvre des fiches de cours dans l'onglet Comprendre : l'idée,
+des situations de la vie de tous les jours, et des exemples **vivants** : chaque exemple est un
+petit éditeur, avec ses résultats et son dessin sous le code, recalculés pendant qu'on le
+modifie (« Rétablir » revient au code de la fiche, « Ouvrir dans l'éditeur » l'emporte dans
+l'éditeur principal ; la molette fait défiler la fiche, Ctrl+molette zoome dans un dessin).
+**Ctrl+clic** ou **F1** sur un mot (`det`…) ouvre sa fiche. Les fiches sont des fichiers
+Markdown dans `grapher/cours/`.
 
 L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
 
