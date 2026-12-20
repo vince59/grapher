@@ -138,7 +138,8 @@ Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor
 constantes `pi`, `e` et `i`. Bases de numération : `en_base(255, 2)` écrit `11111111` (dans `affiche`),
 `depuis_base("FF", 16)` vaut 255, et `0b101`, `0xFF` s'écrivent directement. Algèbre de Boole : `et`, `ou`, `oux` (ou exclusif) chiffre binaire par chiffre binaire,
 `non` (0 ou 1), et les décalages `<<`, `>>`. Comparaisons `<`, `>`, `<=`, `>=`, `==`, `!=` (1 si vrai, 0 sinon)
-et fonctions par morceaux : `si(x < 0, -x, x)`, `si(x < 0, 0, x < 1, 5, 0)`. `^` = puissance, `!` = factorielle (`5!`, `(3!)!` ; `!!` refusé), `2x` = `2*x`.
+et fonctions par morceaux : `si(x < 0, -x, x)`, `si(x < 0, 0, x < 1, 5, 0)`. Sommes Σ : `somme(n^2, n, 1, 10)`,
+`somme(sin(n x)/n, n, 1, 20)` (une fonction de x, qui se trace). `^` = puissance, `!` = factorielle (`5!`, `(3!)!` ; `!!` refusé), `2x` = `2*x`.
 
 ## Tests
 

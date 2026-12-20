@@ -49,6 +49,7 @@ from grapher.expression import (
     format_value,
     integrale,
     complex_parts,
+    evaluate_sums,
     complex_text,
     has_value,
     name_span,
@@ -873,7 +874,7 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
             used = match.group(1)
             raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})",
                                   match.span(1))
-    expr = parse(source, ("x", "y", "t"), doc.lambdas, doc.constants).expr
+    expr = evaluate_sums(parse(source, ("x", "y", "t"), doc.lambdas, doc.constants).expr)
     if expr.free_symbols:
         variables = sorted(str(s) for s in expr.free_symbols)
         raise ExpressionError(

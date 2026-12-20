@@ -173,6 +173,10 @@ class GrapherPrinter(StrPrinter):
     def _print_BooleanFalse(self, expr):
         return "0"
 
+    def _print_Sum(self, expr):
+        (index, a, b), = expr.limits
+        return f"somme({self._print(expr.function)}, {index}, {a}, {b})"
+
     def _print_Piecewise(self, expr):
         pieces = list(expr.args)
         if len(pieces) == 2 and pieces[0].expr == 1 and pieces[1] == (0, True):

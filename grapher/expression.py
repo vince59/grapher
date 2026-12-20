@@ -316,20 +316,23 @@ def primitive(expr, *spec):
     var, expr = spec[0], sp.sympify(expr)
     if is_matrix(expr):
         raise ExpressionError("primitive : la formule doit être un nombre, pas une matrice")
-    result = _integrate("primitive", expr, var)
-    if not _is_elementary(result):
+    if expr.has(sp.Sum):
+        result = _integrate_sums("primitive", expr, var)
+    else:
+        result = _integrate("primitive", expr, var)
+    if not _is_elementary(result.replace(lambda e: isinstance(e, sp.Sum), lambda e: e.function)):
         raise ExpressionError(
             f"primitive : « {format_formula(expr)} » n'a pas de primitive qui s'écrive avec "
             f"les fonctions usuelles ; l'aire entre deux bornes se calcule quand même : "
             f"integrale({format_formula(expr)}, {var}, 0, 1)")
     if len(spec) == 3:
         x0, y0 = (_number(v, "primitive", usage) for v in spec[1:])
-        at = result.subs(var, x0)
+        at = evaluate_sums(result.subs(var, x0))
         if not (at.is_finite and at.is_real):
             raise ExpressionError(f"primitive : elle n'est pas définie en {var} = "
                                   f"{format_formula(x0)}, choisissez un autre point")
         return result - at + y0
-    at = result.subs(var, 0)
+    at = evaluate_sums(result.subs(var, 0))
     if at.is_finite and at.is_real and at != 0:   # celle qui vaut 0 en 0
         return result - at
     return result
@@ -344,15 +347,21 @@ def integrale(expr, *spec):
     if is_matrix(expr):
         raise ExpressionError("integrale : la formule doit être un nombre, pas une matrice")
     a, b = (_number(v, "integrale", usage) for v in spec[1:])
-    if expr.free_symbols - {var}:
+    if expr.has(sp.Sum):   # valeur approchée directe (voir _integrate_numeric)
+        if expr.free_symbols - {var}:
+            raise ExpressionError("integrale : avec une somme, la formule ne doit dépendre que "
+                                  f"de {var}")
+        result = _integrate_numeric(expr, var, a, b)
+    elif expr.free_symbols - {var}:
         # integrale(f(x, y), x, 0, 1) : une fonction de y, exacte seulement
         result = _integrate("integrale", expr, (var, a, b))
         if result.has(sp.Integral):
             raise ExpressionError(f"integrale : impossible de calculer {usage}")
         return result
-    result = _integrate("integrale", expr, (var, a, b))
-    if result.has(sp.Integral) or not _is_elementary(result):
-        result = sp.Integral(expr, (var, a, b)).evalf(6)   # valeur approchée
+    else:
+        result = _integrate("integrale", expr, (var, a, b))
+        if result.has(sp.Integral) or not _is_elementary(result):
+            result = sp.Integral(expr, (var, a, b)).evalf(6)   # valeur approchée
     if result in (sp.oo, -sp.oo, sp.zoo) or result.has(sp.oo, -sp.oo, sp.zoo):
         raise ExpressionError(f"integrale : l'aire est infinie entre {format_formula(a)} et "
                               f"{format_formula(b)} (la courbe part à l'infini)")
@@ -362,8 +371,127 @@ def integrale(expr, *spec):
     return result
 
 
+SUM_EXACT_TERMS = 200        # au-delà, une somme de nombres est calculée en valeur approchée
+SUM_MAX_TERMS = 1_000_000    # somme de nombres
+SUM_FRACTION_DIGITS = 20     # une fraction plus longue est donnée en valeur approchée
+SUM_MAX_CURVE_TERMS = 10_000 # somme qui dépend de x (recalculée à chaque point du tracé)
+
+
+def _readable(value: sp.Expr) -> sp.Expr:
+    """1/1 + 1/2 + … + 1/100 : une fraction de 40 chiffres n'apprend rien, sa valeur si.
+    (Seulement sur le résultat final : 4/pi × S - 4/pi × S doit rester exactement 0.)"""
+    digits = lambda n: int(abs(int(n)).bit_length() * 0.30103) + 1   # sans str() : 4300 chiffres max
+    if value.is_Rational and (digits(value.q) > SUM_FRACTION_DIGITS
+                              or digits(value.p) > exact.MAX_DIGITS):
+        return sp.Float(value, 15)
+    if value.is_number and value.has(sp.Float):
+        return value.evalf(15)
+    return value
+
+
+def _sum_numbers(term, index, a: int, b: int) -> sp.Expr:
+    """Valeur de la somme d'une formule sans x : exacte si elle est courte et lisible,
+    approchée sinon (H(10000) serait une fraction de milliers de chiffres)."""
+    if b - a + 1 <= SUM_EXACT_TERMS:
+        result = sp.Sum(term, (index, a, b)).doit()
+        if result.has(sp.zoo, sp.nan, sp.oo, -sp.oo):
+            raise ExpressionError("somme : un des termes n'a pas de valeur (division par 0 ?)")
+        if result.is_Add and len(result.args) > 10:   # sin(1) + sin(2) + … : la valeur
+            return result.evalf(15)
+        return result
+    point = lambdify_numpy([index], term)
+    with np.errstate(all="ignore"):
+        values = np.broadcast_to(np.asarray(point(np.arange(a, b + 1, dtype=float)),
+                                            dtype=complex), (b - a + 1,))
+    if not np.isfinite(values).all():
+        raise ExpressionError("somme : un des termes n'a pas de valeur (division par 0 ?)")
+    real = math.fsum(values.real)
+    imag = math.fsum(values.imag)
+    return sp.Float(real, 15) + (sp.I * sp.Float(imag, 15) if imag else 0)
+
+
+def somme(expr, *spec):
+    """somme(formule, n, a, b) : formule(a) + formule(a + 1) + … + formule(b)."""
+    usage = "somme(formule, n, a, b), ex. somme(n^2, n, 1, 10)"
+    if len(spec) != 3:
+        raise ExpressionError(f"somme : écrivez {usage}")
+    index = spec[0]
+    if not isinstance(index, sp.Symbol) or index in (X, Y, T):
+        raise ExpressionError(
+            "somme : le compteur est un nom libre, comme n ou k (pas x, y, t, i ni une "
+            f"variable qui a déjà une valeur) ; écrivez {usage}")
+    expr = sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("somme : la formule doit être un nombre, pas une matrice")
+    bounds = []
+    for bound in spec[1:]:
+        bound = _number(bound, "somme", usage)
+        if not (bound.is_integer or (bound.is_Float and float(bound).is_integer())):
+            raise ExpressionError(f"somme : les bornes sont des entiers, écrivez {usage}")
+        bounds.append(int(bound))
+    a, b = bounds
+    # Le signe du compteur aide SymPy : n ≥ 1 n'est jamais nul (primitive de sin(n x)/n).
+    sign = {"positive": True} if a >= 1 else {"nonnegative": True} if a >= 0 else {}
+    counter = sp.Symbol(index.name, integer=True, **sign)
+    term = expr.xreplace({index: counter})
+    if b < a:
+        return sp.Integer(0)   # aucun terme
+    count = b - a + 1
+    if term.free_symbols - {counter}:
+        if count > SUM_MAX_CURVE_TERMS:
+            raise ExpressionError(f"somme : au plus {SUM_MAX_CURVE_TERMS} termes pour une "
+                                  f"formule qui dépend de x (ici {count})")
+        return sp.Sum(term, (counter, a, b))
+    if count > SUM_MAX_TERMS:
+        raise ExpressionError(f"somme : au plus {SUM_MAX_TERMS} termes (ici {count})")
+    return _readable(_sum_numbers(term, counter, a, b))
+
+
+def evaluate_sums(expr: sp.Expr) -> sp.Expr:
+    """Les sommes devenues sans x (f(2) avec f(x) = somme(…)) remplacées par leur valeur."""
+    if not expr.has(sp.Sum):
+        return expr
+    result = expr.replace(
+        lambda e: isinstance(e, sp.Sum) and not e.free_symbols,
+        lambda e: _sum_numbers(e.function, e.limits[0][0], int(e.limits[0][1]),
+                               int(e.limits[0][2])))
+    return _readable(result)   # 4/pi × 3.18… : une valeur approchée rend tout approché
+
+
+def _integrate_sums(name: str, expr: sp.Expr, var: sp.Symbol) -> sp.Expr:
+    """Primitive terme à terme : (4/pi) somme(sin(n x)/n, …) -> (4/pi) somme(-cos(n x)/n², …).
+    SymPy, lui, chercherait longtemps une primitive de la somme entière."""
+    total = sp.Integer(0)
+    for part in sp.Add.make_args(sp.expand(expr, deep=False)):
+        sums = [f for f in sp.Mul.make_args(part) if isinstance(f, sp.Sum)]
+        rest = sp.Mul(*[f for f in sp.Mul.make_args(part) if not isinstance(f, sp.Sum)])
+        if not sums:
+            total += _integrate(name, part, var)
+        elif len(sums) == 1 and not rest.has(var) and not rest.has(sp.Sum):
+            inner = _integrate(name, sums[0].function, var)
+            total += rest * sp.Sum(inner, *sums[0].limits)
+        else:
+            raise ExpressionError(f"{name} : seulement pour un nombre fois une somme, "
+                                  f"ex. 2 somme(sin(n x)/n, n, 1, 10)")
+    return total
+
+
+def _integrate_numeric(expr: sp.Expr, var: sp.Symbol, a, b) -> sp.Expr:
+    """Intégrale approchée à partir de la fonction rapide du tracé (une somme de 300 sinus :
+    SymPy mettrait des minutes, mpmath quelques centièmes de seconde)."""
+    import mpmath
+    point = lambdify_numpy([var], expr)
+    try:
+        value = complex(mpmath.quad(lambda v: complex(point(float(v))), [float(a), float(b)]))
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError):
+        return sp.nan
+    if not (math.isfinite(value.real) and math.isfinite(value.imag)):
+        return sp.nan
+    return sp.Float(value.real, 6) + (sp.I * sp.Float(value.imag, 6) if value.imag else 0)
+
+
 SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
-                                        "integrale": integrale}
+                                        "integrale": integrale, "somme": somme}
 
 _NAMES = {**VARIABLES, **CONSTANTS, **FUNCTIONS, **SPECIAL_FUNCTIONS}
 

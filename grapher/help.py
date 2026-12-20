@@ -323,7 +323,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
-<a href="#primitives">Primitives et intégrales</a> ·
+<a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
@@ -352,7 +352,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -482,6 +482,22 @@ dérivée. Les deux derniers nombres de <code>primitive</code> choisissent laque
 <li>Un calcul trop long (plus de 3 s) est arrêté avec un message, pour que l'éditeur
 ne gèle pas ; il continue en arrière-plan et sert à la frappe suivante.</li>
 <li>Pour comprendre : menu <b>Comprendre › Primitives et intégrales</b>.</li>
+</ul>
+
+<h2 id="sommes"><a name="sommes"></a>Sommes : le symbole Σ</h2>
+<p><code>somme(formule, n, a, b)</code> additionne la formule pour n = a, a + 1, … jusqu'à b.
+Le compteur (<code>n</code>, <code>k</code>…) est un nom libre, qui n'existe qu'à l'intérieur de
+la somme. Les bornes sont des entiers.</p>
+{code_html('''affiche(somme(n, n, 1, 100))                 # ⟶ 5050 : 1 + 2 + … + 100
+affiche(somme(1/n^2, n, 1, 100000))         # ⟶ 1.64492… : proche de π²/6
+carre(x) = 4/pi somme(sin((2k - 1) x)/(2k - 1), k, 1, 20)   # un signal carré en sinus
+trace(carre)
+''')}
+<ul>
+<li>Une somme de nombres est exacte jusqu'à 200 termes (<code>somme(1/n, n, 1, 10)</code> donne
+7381/2520), approchée au-delà ; au plus un million de termes.</li>
+<li>Une somme qui dépend de x se trace, se dérive et s'intègre (au plus 10 000 termes).</li>
+<li>Pour comprendre : menu <b>Comprendre › Les sommes</b>.</li>
 </ul>
 
 <h2 id="affiche"><a name="affiche"></a>Afficher des valeurs : affiche (ou print)</h2>
