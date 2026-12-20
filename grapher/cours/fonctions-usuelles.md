@@ -4,7 +4,7 @@ theme: Fonctions
 mots: sqrt, abs, floor, ceil
 resume: la racine carrée (le côté d'un carré), la valeur absolue (un écart sans signe), les arrondis (compter par paquets entiers)
 voir: fonction, exponentielle
-ordre: 2
+ordre: 3
 ---
 
 # Racine, valeur absolue et arrondis

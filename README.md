@@ -109,6 +109,8 @@ trace(h {palette: plasma})
 - Limites : `limite(sin(x)/x, x, 0)` = 1, `limite((1 + 1/x)^x, x, infini)` = e,
   `limite(1/x, x, 0, droite)` = +infini (`gauche` : -infini) ; quand il n'y en a pas, un message
   dit pourquoi (valeurs différentes à gauche et à droite, oscillation).
+- Polynômes : `racines(x^3 - 7x + 6, x)` = [-3; 1; 2], `developpe((x + 1)^3)`,
+  `factorise(x^2 - 1)` = (x - 1)(x + 1), et les polynômes d'Hermite `hermite(n, x)`.
 - Fonctions vues comme des vecteurs : `echantillon(sin(x), x, 0, pi, 50)` (les valeurs en 50
   points), `trace(v {intervalle: 0 à pi})` pour redessiner un long vecteur en courbe,
   `derivee_seconde(50, 0, pi)` (la matrice de f''), `diagonale(v)` ; les modes d'une corde sont

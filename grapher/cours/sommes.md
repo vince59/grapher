@@ -4,7 +4,7 @@ theme: Analyse
 mots: somme
 resume: additionner beaucoup de termes d'un coup : 1 + 2 + … + 100, des fractions qui approchent π, et des sinus qui dessinent un signal carré
 voir: limites, fonctions-par-morceaux, primitive, trigonometrie, factorielle
-ordre: 14
+ordre: 15
 ---
 
 # Les sommes : le symbole Σ

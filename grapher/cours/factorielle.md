@@ -4,7 +4,7 @@ theme: Dénombrement
 mots: factorielle
 resume: le nombre de façons de ranger des objets les uns derrière les autres : 5! = 1 × 2 × 3 × 4 × 5 = 120
 voir: arrangement, combinaison, fonction, exponentielle
-ordre: 7
+ordre: 8
 ---
 
 # La factorielle

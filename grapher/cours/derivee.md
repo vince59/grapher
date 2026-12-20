@@ -4,7 +4,7 @@ theme: Analyse
 mots: derive
 resume: la vitesse à laquelle une fonction change, à un instant précis : la pente de sa courbe
 voir: limites, fonction, primitive, courbes-parametrees, exponentielle
-ordre: 11
+ordre: 12
 ---
 
 # La dérivée

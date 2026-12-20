@@ -348,6 +348,8 @@ def _call(name: str, args: list) -> str:
         return f"\\binom{{{a[0]}}}{{{a[1]}}}"
     if name == "arrangement" and n == 2:
         return f"A_{{{a[0]}}}^{{{a[1]}}}"
+    if name == "hermite" and n == 2:
+        return f"H_{{{a[0]}}}\\left({a[1]}\\right)"
     if name == "conj" and n == 1:
         return f"\\overline{{{a[0]}}}"
     if name == "inv" and n == 1:

@@ -4,7 +4,7 @@ theme: Analyse
 mots:
 resume: suivre un point qui se déplace : à chaque instant t, sa position (x, y)
 voir: fonction, cercle-trigonometrique, derivee
-ordre: 16
+ordre: 17
 ---
 
 # Les courbes paramétrées

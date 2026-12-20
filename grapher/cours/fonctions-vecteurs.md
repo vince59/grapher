@@ -4,7 +4,7 @@ theme: Matrices
 mots: echantillon, derivee_seconde, diagonale
 resume: mesurer une fonction en n points en fait un vecteur de n nombres ; le produit scalaire devient une intégrale, la dérivée seconde une matrice, et la corde de guitare se calcule avec des valeurs propres
 voir: vecteurs, valeurs-propres, produit-matriciel, primitive, derivee
-ordre: 27
+ordre: 28
 ---
 
 # Les fonctions comme des vecteurs

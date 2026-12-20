@@ -4,7 +4,7 @@ theme: Analyse
 mots: exp, log, ln, e
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
 voir: limites, fonction, derivee, hyperbolique, factorielle
-ordre: 12
+ordre: 13
 ---
 
 # Exponentielle et logarithme

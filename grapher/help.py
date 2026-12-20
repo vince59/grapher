@@ -72,6 +72,12 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
                         "derivee_seconde(5, 0, 6)"),
     "diagonale": ("matrice avec ces nombres sur la diagonale, 0 ailleurs ; diagonale([1; 2]) = "
                   "[1, 0; 0, 2]", "diagonale([1; 2; 3])"),
+    "developpe": ("développe : distribue tous les produits ; developpe((x + 1)^2) = x^2 + 2x + 1",
+                  "developpe((x + 1)^3)"),
+    "factorise": ("factorise : écrit en produit de facteurs ; factorise(x^2 - 1) = (x - 1)(x + 1)",
+                  "factorise(x^2 - 1)"),
+    "hermite": ("polynôme d'Hermite de degré n : H0 = 1, H1 = 2x, H2 = 4x^2 - 2… ; "
+                "H(n+1) = 2x Hn - 2n H(n-1)", "hermite(3, x)"),
     "norme": ("longueur d'un vecteur : racine carrée de la somme des carrés, norme([3; 4]) = sqrt(3^2 + 4^2) = 5", "norme([3, 4])"),
 }
 
@@ -342,7 +348,7 @@ def help_html() -> str:
 <p>Sommaire : <a href="#syntaxe">Syntaxe</a> · <a href="#operateurs">Opérateurs</a> ·
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
-<a href="#composition">Utiliser ses fonctions</a> · <a href="#limites">Limites</a> · <a href="#derivees">Dérivées</a> ·
+<a href="#composition">Utiliser ses fonctions</a> · <a href="#polynomes">Polynômes</a> · <a href="#limites">Limites</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> · <a href="#equadiff">Équations différentielles</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
@@ -465,6 +471,18 @@ affiche(limite(1/x, x, 0, droite))          # ⟶ +infini (gauche : -infini)
 une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
 <li>Pour comprendre : menu <b>Comprendre › Les limites</b>.</li>
 </ul>
+
+<h2 id="polynomes"><a name="polynomes"></a>Polynômes</h2>
+<p>Un polynôme est une somme de puissances entières de x, comme <code>x^3 - 2x + 1</code>.
+<code>racines(p(x), x)</code> donne les nombres réels où il s'annule, du plus petit au plus
+grand ; <code>developpe</code> et <code>factorise</code> le récrivent (la forme obtenue
+s'affiche sous l'éditeur).</p>
+{code_html('''affiche(racines(x^2 - 2, x))       # ⟶ [-sqrt(2); sqrt(2)]
+p(x) = developpe((x + 1)^3)        # ⟶ x^3 + 3x^2 + 3x + 1
+q(x) = factorise(x^2 - 1)          # ⟶ (x - 1)(x + 1)
+h(x) = hermite(3, x)               # ⟶ 8x^3 - 12x
+''')}
+<p>Pour comprendre : menu <b>Comprendre › Les polynômes</b>.</p>
 
 <h2 id="derivees"><a name="derivees"></a>Dérivées</h2>
 <p>Les dérivées sont calculées <b>exactement</b> (pas d'approximation numérique).

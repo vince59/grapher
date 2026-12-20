@@ -4,7 +4,7 @@ theme: Analyse
 mots: limite
 resume: vers quoi se dirige f(x) quand x s'approche d'un nombre ou de l'infini ; le trou dans la courbe, la gauche et la droite, les asymptotes, les courses vers l'infini
 voir: fonction, fonctions-par-morceaux, derivee, exponentielle, integrales-infinies
-ordre: 10
+ordre: 11
 ---
 
 # Les limites

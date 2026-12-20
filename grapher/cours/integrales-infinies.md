@@ -4,7 +4,7 @@ theme: Analyse
 mots: infini, oo
 resume: une courbe qui ne s'arrête jamais peut n'enfermer qu'une aire finie, si elle s'aplatit assez vite : 1/x² oui, 1/x non ; la cloche de Gauss et son aire √π
 voir: limites, primitive, sommes, exponentielle
-ordre: 15
+ordre: 16
 ---
 
 # Les intégrales sur un intervalle infini

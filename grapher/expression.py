@@ -117,6 +117,29 @@ CONSTANTS: dict[str, sp.Expr] = {"pi": sp.pi, "π": sp.pi, "e": sp.E, "i": sp.I,
                                  # Borne d'intégrale : integrale(f, x, 0, infini).
                                  "infini": sp.oo, "oo": sp.oo}
 
+HERMITE_MAX = 60
+
+
+def hermite(n, x):
+    """hermite(n, x) : le polynôme d'Hermite de degré n (H0 = 1, H1 = 2x, H2 = 4x² - 2…),
+    celui des physiciens : H(n+1) = 2x H(n) - 2n H(n-1)."""
+    n = sp.sympify(n)
+    if is_matrix(n) or not n.is_Integer or not 0 <= n <= HERMITE_MAX:
+        raise ExpressionError(f"hermite : le degré n est un nombre entier de 0 à {HERMITE_MAX}, "
+                              f"ex. hermite(3, x)")
+    return sp.expand(sp.hermite(int(n), x))
+
+
+def developpe(expr):
+    """developpe((x + 1)^2) = x² + 2x + 1 : on distribue tous les produits."""
+    return sp.expand(expr)
+
+
+def factorise(expr):
+    """factorise(x^2 - 1) = (x - 1)(x + 1) : l'inverse de developpe."""
+    return sp.factor(expr)
+
+
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
     "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
@@ -132,6 +155,8 @@ FUNCTIONS: dict[str, object] = {
     **logique.LOGIC_FUNCTIONS,
     # Fonctions par morceaux : si(x < 0, -x, x).
     "si": conditions.si,
+    # Polynômes : developpe((x + 1)^2), factorise(x^2 - 1), hermite(3, x).
+    "developpe": developpe, "factorise": factorise, "hermite": hermite,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -654,9 +679,43 @@ def echantillon(expr, *spec):
     return sp.ImmutableMatrix([number(z) for z in values])
 
 
+def racines(expr, *spec):
+    """racines(p(x), x) : les nombres réels où le polynôme p s'annule, du plus petit au plus
+    grand, dans un vecteur (exacts quand c'est possible, sinon à 10 chiffres)."""
+    usage = "racines(p(x), x), ex. racines(x^2 - 2, x)"
+    if len(spec) != 1 or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
+        raise ExpressionError(f"racines : écrivez {usage}")
+    var, expr = spec[0], sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("racines : la formule doit donner un nombre")
+    try:
+        poly = sp.Poly(sp.expand(expr), var)
+    except sp.PolynomialError:
+        poly = None
+    if poly is None or poly.free_symbols - {var} or not poly.is_univariate and poly.degree() > 0:
+        raise ExpressionError(f"racines : la formule doit être un polynôme en {var} (des "
+                              f"puissances entières de {var}, comme {var}^3 - 2{var} + 1)")
+    if poly.is_zero:
+        raise ExpressionError("racines : le polynôme nul s'annule partout")
+    if poly.degree() == 0:
+        raise ExpressionError(f"racines : {format_formula(expr)} ne dépend pas de {var} et ne "
+                              f"s'annule jamais")
+    found = []
+    for root in sp.real_roots(poly):
+        if isinstance(root, sp.CRootOf):   # pas d'écriture exacte simple
+            root = sp.Float(float(f"{float(root.evalf(15)):.10g}"))
+        if not found or root != found[-1]:   # une racine double ne compte qu'une fois
+            found.append(root)
+    if not found:
+        raise ExpressionError(f"racines : {format_formula(expr)} ne s'annule jamais pour un "
+                              f"nombre réel (la courbe ne coupe pas l'axe)")
+    return sp.ImmutableMatrix(found)
+
+
 SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
                                         "integrale": integrale, "somme": somme,
-                                        "limite": limite, "echantillon": echantillon}
+                                        "limite": limite, "echantillon": echantillon,
+                                        "racines": racines}
 
 # Mots compris seulement comme côté d'une limite : limite(1/x, x, 0, droite). Sans eux, SymPy
 # lirait « droite » comme d × r × o × i × t × e. Une fonction ou une variable de
@@ -697,6 +756,9 @@ def format_formula(expr: sp.Expr) -> str:
     text = re.sub(r"\bfactorial\(", "factorielle(", text)
     text = re.sub(r"\bbinomial\(", "combinaison(", text)
     text = re.sub(r"\bFallingFactorial\(", "arrangement(", text)
+    # Produits de facteurs (factorise) : (x - 1)*(x + 1) -> (x - 1)(x + 1), x*(x - 1) -> x (x - 1).
+    text = text.replace(")*(", ")(")
+    text = re.sub(r"(?<![\w.])(?!(?:pi|e|i)\*)([^\W\d]\w*)\*\(", r"\1 (", text)
     # 3*x -> 3x, 2*pi -> 2pi, 2*sin(x) -> 2 sin(x) : multiplication implicite après
     # un coefficient (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
     def implicit(match: re.Match) -> str:
