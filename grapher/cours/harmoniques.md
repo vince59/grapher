@@ -31,7 +31,7 @@ Il y a donc 1 harmonique pour l = 0, 3 pour l = 1, 5 pour l = 2… (2l + 1 à ch
 ## Les dessiner
 
 Dans Grapher, `harmonique(l, m, θ, φ)`. La surface est à la distance |Y| du centre dans chaque
-direction ; **bleu** où Y est positive, **rouge** où elle est négative (onglet 3D) :
+direction ; **bleu** où Y est positive, **rouge** où elle est négative (en 3D) :
 
 ```grapher
 s(θ, φ) = harmonique(0, 0, θ, φ)

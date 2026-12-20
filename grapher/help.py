@@ -380,9 +380,9 @@ def help_html() -> str:
 montre et comment</b> (couleur, épaisseur… entre accolades).
 Le tracé se met à jour pendant la frappe ; une ligne en erreur est surlignée en rose,
 <b>la partie fautive est soulignée d'une vague rouge</b>, et l'erreur est expliquée
-sous l'éditeur.</p>
-{code_html('''f(x) = x^2 - 1          # courbe 2D (onglet 2D)
-h(x, y) = x * y / 5      # surface 3D (onglet 3D)
+sous la cellule.</p>
+{code_html('''f(x) = x^2 - 1          # courbe 2D
+h(x, y) = x * y / 5      # surface 3D
 
 trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 ''')}
@@ -438,9 +438,9 @@ et ne se cite pas dans <code>trace</code>.</li>
 <li>Une variable n'est jamais suivie d'une parenthèse, pour ne pas la confondre avec une
 fonction : écrivez <code>a x</code> ou <code>a*(x + 1)</code>, pas <code>a(x + 1)</code>.
 <code>x</code> et <code>y</code> ne peuvent pas recevoir de valeur.</li>
-<li>Dans l'éditeur, <b>vos fonctions</b> sont en gras bleu-vert et <b>vos variables</b> en
+<li>Dans le code, <b>vos fonctions</b> sont en gras bleu-vert et <b>vos variables</b> en
 violet sur fond violet pâle, de leur définition à chacune de leurs utilisations.</li>
-<li>Sa valeur s'affiche sous l'éditeur (curseur sur sa ligne) et au survol de son nom.</li>
+<li>Sa valeur s'affiche en bas de la fenêtre (curseur sur sa ligne) et au survol de son nom.</li>
 </ul>
 
 <h2 id="grec"><a name="grec"></a>Lettres grecques</h2>
@@ -493,7 +493,7 @@ une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
 <code>racines(p(x), x)</code> donne les nombres réels où il s'annule, du plus petit au plus
 grand ; <code>developpe</code> et <code>factorise</code> le récrivent (<code>simplifie</code>
 cherche la forme la plus courte, pour toute formule) (la forme obtenue
-s'affiche sous l'éditeur).</p>
+s'affiche en bas de la fenêtre).</p>
 {code_html('''affiche(racines(x^2 - 2, x))       # ⟶ [-sqrt(2); sqrt(2)]
 p(x) = developpe((x + 1)^3)        # ⟶ x^3 + 3x^2 + 3x + 1
 q(x) = factorise(x^2 - 1)          # ⟶ (x - 1)(x + 1)
@@ -526,7 +526,7 @@ formule, faire des dérivées partielles ou d'ordre supérieur :</p>
 écrivez <code>derive(s(x, y), x)</code> ; pour une fonction prédéfinie, <code>derive(sin(x), x)</code>.</li>
 <li>Points sans dérivée : <code>abs'</code> vaut -1 ou 1 (0 en 0), la dérivée de
 <code>floor</code> ou <code>ceil</code> vaut 0 (les sauts ne sont pas tracés).</li>
-<li><b>Voir la formule obtenue :</b> sous l'éditeur, une ligne affiche la formule
+<li><b>Voir la formule obtenue :</b> en bas de la fenêtre, une ligne affiche la formule
 développée de la fonction où se trouve le curseur (sur une ligne <code>trace</code>,
 celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, affiche
 aussi sa formule.</li>
@@ -610,7 +610,7 @@ pendule). <code>affiche(y'')</code> rappelle la règle.</li>
 <p><code>affiche(…)</code> calcule et montre des valeurs : des textes entre guillemets et des
 expressions, séparés par des virgules, comme le <code>print</code> de Python
 (<code>print</code> est accepté aussi). Le résultat s'affiche <b>au bout de la ligne</b>,
-en gris, et dans le panneau <b>Résultats</b> sous l'éditeur, <b>en notation mathématique</b>
+en gris, et dans le panneau <b>Résultats</b> sous la cellule, <b>en notation mathématique</b>
 (fractions, racines, matrices : comme au tableau ; en texte si
 <b>Affichage › Notation mathématique</b> est décochée). Il se met à jour pendant la frappe.</p>
 {code_html('''a = 10
@@ -820,9 +820,9 @@ le chemin de l'extrémité de ce vecteur.</li>
 <p>Une fonction de <b>θ</b> donne une distance au centre pour chaque direction : le point est
 à la distance r(θ), dans la direction de l'angle θ (en radians, depuis l'axe horizontal).
 Une fonction de <b>θ et φ</b> fait de même dans l'espace : θ est l'angle depuis l'axe
-vertical (0 en haut, π en bas), φ l'angle autour de lui ; elle se dessine dans l'onglet 3D.</p>
-{code_html('''r(θ) = 1 + cos(θ)                    # une cardioïde (onglet 2D)
-s(θ, φ) = harmonique(2, 0, θ, φ)     # une orbitale d (onglet 3D)
+vertical (0 en haut, π en bas), φ l'angle autour de lui ; elle se dessine en 3D.</p>
+{code_html('''r(θ) = 1 + cos(θ)                    # une cardioïde (2D)
+s(θ, φ) = harmonique(2, 0, θ, φ)     # une orbitale d (3D)
 trace(r, s)
 ''')}
 <ul>
@@ -830,7 +830,7 @@ trace(r, s)
 <li>Une courbe polaire a les propriétés des courbes paramétrées (<code>début</code>,
 <code>fin</code>, <code>mobile</code>…), avec θ à la place de t.</li>
 <li>Une fonction de <b>r, θ et φ</b>, comme <code>psi(r, θ, φ) = r exp(-r/2)
-harmonique(1, 0, θ, φ)</code>, se dessine en <b>nuage de points</b> (onglet 3D) : des positions
+harmonique(1, 0, θ, φ)</code>, se dessine en <b>nuage de points</b> (en 3D) : des positions
 tirées au hasard selon |ψ|², serrées là où ψ est grande (le nuage d'un électron).
 <code>coupe: oui</code> n'en garde qu'une tranche passant par le centre.</li>
 <li>En 3D, la distance dessinée est |valeur| : <b>bleu</b> là où la fonction est positive,
@@ -841,7 +841,7 @@ légende indique l'agrandissement.</li>
 
 <h2 id="animation"><a name="animation"></a>Animation : le temps t</h2>
 <p>Une fonction de <code>(x, t)</code> est une <b>courbe animée</b> : <code>t</code> est le
-temps. Elle se dessine dans l'onglet 2D, et une barre apparaît sous le graphique :
+temps. Elle se dessine en 2D, et une barre apparaît sous le graphique :
 lecture / pause, retour à t = 0, curseur pour choisir l'instant, valeur de t et vitesse
 (×0.25 à ×4). À vitesse ×1, une seconde réelle vaut une unité de t.</p>
 {code_html('''λ = 2π
@@ -889,7 +889,7 @@ trace(terre {mobile: oui, fin: 12}, mars {mobile: oui, fin: 22.6})
 <h2 id="trace"><a name="trace"></a>Choisir ce qui est dessiné : trace</h2>
 <p><b>Seules les fonctions citées dans <code>trace(…)</code> sont dessinées</b>, et la
 légende suit l'ordre de la liste. Sans <code>trace</code>, rien n'est dessiné (un rappel
-s'affiche sous l'éditeur). Les fonctions non citées servent seulement à en définir d'autres.
+s'affiche sous la cellule). Les fonctions non citées servent seulement à en définir d'autres.
 Le rendu de chaque fonction se règle entre accolades, juste après son nom.</p>
 {code_html('''f(x) = sin(x)
 g(x) = cos(x)
@@ -926,7 +926,7 @@ trace(v {couleur: rouge, légende: "vitesse, en km/h"})    # affiche : v(x) — 
 suivi d'un espace en fin de ligne. <code>#ff0000</code> (sans espace) reste une couleur.</p>
 
 <h2 id="exemples"><a name="exemples"></a>Exemples</h2>
-<p>« Copier » met l'exemple dans le presse-papiers : collez-le dans l'éditeur avec Ctrl+V.</p>
+<p>« Copier » met l'exemple dans le presse-papiers : collez-le dans une cellule avec Ctrl+V.</p>
 {examples}
 
 <h2 id="fichiers"><a name="fichiers"></a>Fichiers</h2>
@@ -938,10 +938,12 @@ suivi d'un espace en fin de ligne. <code>#ff0000</code> (sans espace) reste une 
 <b>Fichier › Récents</b> liste les 10 derniers.</li>
 </ul>
 
-<h2 id="cahiers"><a name="cahiers"></a>Cahiers</h2>
-<p>L'onglet <b>Cahier</b> est un document à soi qui mélange du texte et des cellules de code,
-comme les fiches de Comprendre. Chaque cellule a ses résultats et son dessin, recalculés pendant
-la frappe.</p>
+<h2 id="cahiers"><a name="cahiers"></a>Le document : texte et cellules</h2>
+<p>Un document est un <b>cahier</b> : du texte et des cellules de code, comme les fiches de
+Comprendre. Chaque cellule a ses résultats et son dessin juste en dessous, recalculés pendant
+la frappe. <b>Une cellule voit tout ce qui est défini dans les cellules au-dessus</b> ; une
+nouvelle définition d'un nom remplace l'ancienne (ce qui a été défini avant la garde). Ce
+qu'une cellule dessine ou affiche reste dans cette cellule.</p>
 <ul>
 <li><b>Double-clic sur un texte</b> pour l'écrire (Markdown : <code>**gras**</code>,
 <code>*italique*</code>, <code>`code`</code>, <code># titre</code>, <code>- liste</code>) ;
@@ -949,12 +951,17 @@ la frappe.</p>
 <li>À droite de chaque bloc : ↑ ↓ pour le déplacer, ✕ pour le supprimer, +T et +C pour ajouter
 un texte ou une cellule de code en dessous. Les boutons « + Texte » et « + Code » en bas
 ajoutent à la fin.</li>
-<li>Un cahier s'enregistre automatiquement, dans un fichier <code>.cahier</code> (du Markdown,
-lisible dans n'importe quel éditeur de texte) ou dans un brouillon tant qu'il n'a pas de nom.
-<b>Fichier › Nouveau cahier</b> (Ctrl+Maj+N) et <b>Ouvrir un cahier</b> ; Ctrl+S dans
-l'onglet Cahier enregistre le cahier.</li>
-<li>En haut de chaque fiche, <b>Copier dans un cahier</b> en fait un nouveau cahier (avec vos
-changements dans les exemples), pour l'annoter et la garder.</li>
+<li><b>⤢ Agrandir</b> (Ctrl+E pour la cellule en cours) ouvre le dessin dans une grande
+fenêtre, animation comprise ; elle suit les changements de la cellule. Ctrl+molette zoome dans
+un dessin, la molette seule fait défiler le document.</li>
+<li><b>Insertion › Texte / Cellule de code</b> (Ctrl+Maj+T, Ctrl+Maj+C) ajoute sous la cellule
+en cours.</li>
+<li>Le fichier <code>.graph</code> est du Markdown, les cellules dans des blocs
+<code>```grapher</code> ; un document d'une seule cellule, sans texte, reste du code seul
+(comme les anciens fichiers).</li>
+<li>Dans une fiche, <b>Ajouter à mon cahier</b> met l'exemple dans une cellule à la fin du
+document ; <b>Copier dans un nouveau cahier</b> fait de la fiche entière un nouveau document,
+pour l'annoter et la garder.</li>
 </ul>
 
 <h2 id="raccourcis"><a name="raccourcis"></a>Raccourcis et souris</h2>

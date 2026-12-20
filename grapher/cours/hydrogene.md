@@ -108,7 +108,7 @@ l'harmonique Y(l, m) : sphérique pour s, deux lobes pour p…
 ## Le nuage de l'électron
 
 Assemblons tout : la distance (Laguerre) et la direction (l'harmonique) donnent l'onde complète
-**ψ(r, θ, φ)**. Une fonction de r, θ et φ se dessine dans l'onglet 3D comme un **nuage** : Grapher
+**ψ(r, θ, φ)**. Une fonction de r, θ et φ se dessine en 3D comme un **nuage** : Grapher
 tire 40 000 positions de l'électron au hasard, selon la probabilité |ψ|². Là où le nuage est
 dense, l'électron a beaucoup de chances d'être. Bleu où ψ est positive, rouge où elle est
 négative :

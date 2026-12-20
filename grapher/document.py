@@ -506,7 +506,9 @@ def _logical_lines(lines: list[str], doc: Document) -> list[tuple[int, str]]:
     return logical
 
 
-def parse_document(text: str) -> Document:
+def parse_document(text: str, redefine: bool = False) -> Document:
+    """``redefine`` (cahiers) : une nouvelle définition d'un nom remplace l'ancienne, comme dans
+    Jupyter ; ce qui a été défini avant avec l'ancienne la garde. Sinon : « déjà définie »."""
     doc = Document()
     lines = _logical_lines([strip_comment(raw) for raw in text.splitlines()], doc)
 
@@ -635,7 +637,9 @@ def parse_document(text: str) -> Document:
                 if message := variant_message(char):
                     raise ExpressionError(message, (name_cols[0] + i, name_cols[0] + i + 1))
             if new_name in functions or new_name in constants or new_name in failed:
-                raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
+                if not redefine:
+                    raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
+                _forget(new_name, doc, functions, constants, failed)
             name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »
 
             if definition.re is VARDEF:
@@ -731,6 +735,16 @@ def _set_animation(props, number: int, doc: Document) -> None:
         except ExpressionError as exc:
             exc.span = key_span if exc.span == "key" or not value.strip() else value_span
             _report(doc, number, exc)
+
+
+def _forget(name: str, doc: Document, functions, constants, failed) -> None:
+    """Oublie l'ancienne définition de ``name`` (cahier : elle va être remplacée)."""
+    functions.pop(name, None)
+    constants.pop(name, None)
+    failed.pop(name, None)
+    doc.functions = [f for f in doc.functions if f.name != name]
+    doc.angular.pop(name, None)
+    doc.odes.pop(name, None)
 
 
 def _report(doc: Document, number: int, exc: ExpressionError) -> None:

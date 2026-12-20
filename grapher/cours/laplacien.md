@@ -69,7 +69,7 @@ trace(bosse, laplacien {couleur: rouge})
 ```
 
 (On regarde une coupe le long de l'axe x ; `trace(b, L)` montre les deux surfaces dans
-l'onglet 3D.) Le laplacien vaut −4 au sommet (le point est au-dessus de ses voisins) et devient
+la vue 3D.) Le laplacien vaut −4 au sommet (le point est au-dessus de ses voisins) et devient
 positif sur les bords de la bosse, là où la surface se creuse vers le haut.
 
 ## La chaleur, et tout le reste

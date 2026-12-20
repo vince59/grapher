@@ -65,7 +65,7 @@ Dans l'espace, il faut deux angles pour choisir une direction, exactement comme 
 Le point est alors en x = r sin θ cos φ, y = r sin θ sin φ, z = r cos θ.
 
 Une fonction R(θ, φ) donne une distance pour chaque direction : elle dessine une surface
-autour du centre (onglet 3D). R = 1 est une sphère ; une formule qui dépend de θ la déforme :
+autour du centre (en 3D). R = 1 est une sphère ; une formule qui dépend de θ la déforme :
 
 ```grapher
 boule(θ, φ) = 1

@@ -18,7 +18,7 @@ Chaque fiche est un fichier Markdown de ``grapher/cours/`` :
     affiche(det(A))
     ```
 
-Chaque bloc ``grapher`` reçoit un lien « Ouvrir dans l'éditeur ».
+Chaque bloc ``grapher`` reçoit un lien « Ajouter à mon cahier ».
 Une ligne ``![description](images/nom.png)`` affiche une image de ``grapher/cours/images/``.
 """
 
@@ -155,7 +155,7 @@ def markdown_html(body: str) -> str:
             _, code, example = part
             html.append(f'<div class="example">{code_html(code)}</div>')
             html.append(f'<p class="try"><a href="essayer:{example}">'
-                        "▶ Ouvrir dans l'éditeur</a></p>")
+                        "▶ Ajouter à mon cahier</a></p>")
     return "\n".join(html)
 
 
@@ -325,11 +325,11 @@ def index_html() -> str:
 class CoursWindow(QWidget):
     """Fenêtre « Comprendre » : liste des fiches à gauche, fiche à droite.
 
-    ``open_example(code)`` est appelée par « Ouvrir dans l'éditeur ».
+    ``open_example(code)`` est appelée par « Ajouter à mon cahier ».
     """
 
     def __init__(self, open_example: Callable[[str], None], parent=None, window: bool = True):
-        # window=False : un onglet de la fenêtre principale plutôt qu'une fenêtre à part.
+        # window=False : dans le panneau de la fenêtre principale plutôt qu'une fenêtre à part.
         super().__init__(parent, Qt.WindowType.Window if window else Qt.WindowType.Widget)
         self.setWindowTitle("Comprendre — Grapher")
         self.resize(980, 760)

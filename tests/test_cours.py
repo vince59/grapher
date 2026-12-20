@@ -92,7 +92,7 @@ def test_markdown():
     assert "Voir aussi" in page and "(à venir)" in page
 
 
-def test_fenetre_et_ouverture_dans_l_editeur(qapp, tmp_path):
+def test_fenetre_et_ajout_au_cahier(qapp, tmp_path):
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
     window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
     window._set_text("", None)
@@ -109,7 +109,8 @@ def test_fenetre_et_ouverture_dans_l_editeur(qapp, tmp_path):
     # Un brouillon non vide demanderait confirmation : on part d'un document vide.
     window._set_text("", None)
     cours._on_link(QUrl("essayer:0"))
-    assert window.editor.toPlainText() == FICHES["determinant"].examples[0]
+    assert window.text() == FICHES["determinant"].examples[0]
+    window.autosave()
     assert window.path is None and (tmp_path / "draft.graph").read_text(encoding="utf-8")
     assert window.doc.outputs[0][1] == "au départ : 1"
     cours.close()
@@ -162,15 +163,15 @@ def test_comprendre_et_aide_en_onglets(qapp, tmp_path):
     window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
     window._set_text("f(x) = x\ntrace(f)\n", None)
     window.show_cours("hydrogene")
-    assert window.tabs.currentWidget() is window._cours
+    assert not window.side.isHidden() and window.side.currentWidget() is window._cours
     window.redraw()   # la frappe retrace, mais ne quitte pas la fiche
-    assert window.tabs.currentWidget() is window._cours
+    assert window.side.currentWidget() is window._cours
     window.show_help()
-    assert window.tabs.currentWidget() is window._help
-    # Ouvrir un exemple montre son dessin.
-    window._set_text("", None)
+    assert window.side.currentWidget() is window._help
+    # Ajouter un exemple au document : une cellule, avec son dessin (3D à la demande).
     window.open_example("s(x, y) = x y\ntrace(s)")
-    assert window.tabs.currentWidget() is window.plot3d
+    cell = window.notebook.cells()[-1]
+    assert cell.doc.surfaces and not cell.button3d.isHidden()
 
 
 def test_page_vivante(qapp, tmp_path):
@@ -198,9 +199,9 @@ def test_page_vivante(qapp, tmp_path):
     cell.reset()
     assert cell.code().strip() == FICHES["determinant"].examples[0].strip()
 
-    # « Ouvrir dans l'éditeur » emporte le code modifié.
+    # « Ajouter à mon cahier » emporte le code modifié.
     cell.editor.setPlainText("f(x) = x^2\ntrace(f)")
     window._set_text("", None)
     cell.open_in_editor(cell.code())
-    assert window.editor.toPlainText().startswith("f(x) = x^2")
-    assert window.tabs.currentWidget() is window.view2d
+    assert window.text().startswith("f(x) = x^2")
+    assert window.cell.doc.curves

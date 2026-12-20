@@ -195,9 +195,9 @@ def test_intervalle_dessine_et_cadre(qapp, tmp_path):
 def test_recentrer(qapp, tmp_path):
     window = MainWindow(settings=QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat),
                         draft_path=tmp_path / "d.graph")
-    view = window.plot2d.getViewBox()
     # Sans bornes : même largeur, hauteur ajustée à la courbe.
     window._set_text("f(x) = 1000 * 1.03^x\ntrace(f)\n", None)
+    view = window.plot2d.getViewBox()
     view.setRange(xRange=(-10, 10), yRange=(-5, 5), padding=0)
     window.fit_view()
     (xmin, xmax), (ymin, ymax) = view.viewRange()
@@ -205,12 +205,14 @@ def test_recentrer(qapp, tmp_path):
     assert 700 < ymin < 760 and 1330 < ymax < 1400   # 1000 × 1,03^±10 : 744 à 1344
     # Avec un intervalle : la vue revient dessus, même après un déplacement.
     window._set_text("f(x) = 1000 * 1.03^x\ntrace(f {intervalle: 0 à 30})\n", None)
+    view = window.plot2d.getViewBox()
     view.setRange(xRange=(100, 200), yRange=(-5, 5), padding=0)
     window.plot2d.fit_button.click()
     (xmin, xmax), (ymin, ymax) = view.viewRange()
     assert -2 < xmin <= 0 and 30 <= xmax < 32 and 900 < ymin <= 1000 and ymax >= 2427
     # Courbe paramétrée : entière, repère orthonormé gardé.
     window._set_text("c(t) = [3 cos(t), 3 sin(t)]\ntrace(c)\n", None)
+    view = window.plot2d.getViewBox()
     view.setRange(xRange=(50, 60), yRange=(50, 60), padding=0)
     window.fit_view()
     (xmin, xmax), (ymin, ymax) = view.viewRange()

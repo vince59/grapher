@@ -1,14 +1,24 @@
-"""Page vivante : une fiche dont chaque exemple est une cellule qu'on modifie sur place.
+"""Cahiers : du texte et des cellules de code, chacune avec ses résultats et son dessin.
 
-Le texte de la fiche alterne avec des cellules : un petit éditeur (le code de l'exemple), ses
-erreurs, ses résultats (affiche) et son dessin, recalculés pendant la frappe, comme dans
-l'éditeur principal. Les cellules ne sont calculées qu'en arrivant à l'écran (une fiche peut
-contenir des calculs de plusieurs secondes). La molette fait défiler la page ; Ctrl+molette
-zoome dans un dessin.
+Deux usages :
+- le document de la fenêtre principale (``Notebook``) : un cahier qu'on écrit, enregistré dans
+  un fichier .graph. Ses cellules partagent leurs définitions, comme dans Jupyter : une
+  cellule voit tout ce qui est défini dans les cellules au-dessus (une redéfinition remplace
+  l'ancienne) ;
+- une fiche Comprendre (``LivePage``) : son texte, et ses exemples en cellules indépendantes
+  qu'on modifie sur place.
+
+Les cellules ne sont calculées qu'en arrivant à l'écran (un calcul peut prendre plusieurs
+secondes). La molette fait défiler la page ; Ctrl+molette zoome dans un dessin ; « Agrandir »
+ouvre le dessin dans une grande fenêtre.
+
+Fichier : du Markdown, les cellules dans des blocs ```grapher. Un document d'une seule
+cellule, sans texte, s'enregistre comme du code seul (les anciens fichiers .graph).
 """
 
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
@@ -21,12 +31,14 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSplitter,
     QTextBrowser,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from grapher.document import Document, parse_document
+from grapher.document import Document, parse_document, strip_comment
 from grapher.editor import Editor
 from grapher.mathview import ResultsPanel
 
@@ -36,7 +48,11 @@ CAMERA_DISTANCE = 16
 EDIT_DELAY_MS = 400   # recalcul après la dernière frappe
 PRELOAD = 300         # une cellule est calculée quand elle arrive à moins de 300 px de l'écran
 CELL_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #d8dee4; border-radius: 6px; }")
+CURRENT_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #6e9fd0; border-radius: 6px; }")
 BUTTON_STYLE = "QPushButton { padding: 2px 10px; }"
+TOOL_STYLE = ("QToolButton { border: none; color: #8c959f; padding: 1px 4px; }"
+              "QToolButton:hover { color: #1f3b57; background: #e6ebf0; border-radius: 3px; }")
+NOTE_STYLE = "color: #8c959f; border: none; font-size: 9pt;"
 
 
 class _WheelToPage(QObject):
@@ -55,8 +71,131 @@ class _WheelToPage(QObject):
         return False
 
 
+# --- fichier : Markdown et blocs ```grapher -----------------------------------------------
+
+def split_cahier(text: str) -> list[tuple[str, str]]:
+    """Un cahier (du Markdown) en blocs : ("texte", markdown) et ("code", code) pour chaque
+    bloc ```grapher."""
+    blocks: list[tuple[str, str]] = []
+    lines = text.splitlines()
+    buffer: list[str] = []
+
+    def flush() -> None:
+        if "\n".join(buffer).strip():
+            blocks.append(("texte", "\n".join(buffer).strip("\n")))
+        buffer.clear()
+
+    i = 0
+    while i < len(lines):
+        if lines[i].strip() == "```grapher":
+            flush()
+            code = []
+            i += 1
+            while i < len(lines) and lines[i].strip() != "```":
+                code.append(lines[i])
+                i += 1
+            blocks.append(("code", "\n".join(code) + "\n"))
+        else:
+            buffer.append(lines[i])
+        i += 1
+    flush()
+    return blocks
+
+
+def join_cahier(blocks: list[tuple[str, str]]) -> str:
+    parts = []
+    for kind, content in blocks:
+        if kind == "texte":
+            parts.append(content.strip("\n"))
+        else:
+            parts.append("```grapher\n" + content.rstrip("\n") + "\n```")
+    return "\n\n".join(parts) + "\n"
+
+
+def document_blocks(text: str) -> list[tuple[str, str]]:
+    """Le contenu d'un fichier : un cahier (avec des blocs ```grapher), sinon du code seul (une
+    seule cellule, comme les anciens fichiers .graph)."""
+    if re.search(r"^\s*```grapher\s*$", text, flags=re.M):
+        return split_cahier(text)
+    return [("code", text)]
+
+
+def document_text(blocks: list[tuple[str, str]]) -> str:
+    """Le fichier : une seule cellule sans texte reste du code seul (lisible par les anciennes
+    versions) ; sinon du Markdown."""
+    if len(blocks) == 1 and blocks[0][0] == "code":
+        code = blocks[0][1]
+        return code if code.endswith("\n") or not code else code + "\n"
+    return join_cahier(blocks)
+
+
+def fiche_as_cahier(body: str, codes: list[str]) -> str:
+    """Le texte d'une fiche en cahier ; ``codes`` remplace ses exemples, dans l'ordre (les
+    exemples tels que modifiés dans la page)."""
+    blocks, codes = split_cahier(body), list(codes)
+    blocks = [(kind, codes.pop(0) if kind == "code" and codes else content)
+              for kind, content in blocks]
+    return join_cahier(blocks)
+
+
+# --- définitions partagées entre cellules -----------------------------------------------
+
+_DISPLAY = re.compile(r"\s*(trace|affiche|print|animation)\b")
+
+
+def _without_displays(lines: list[str]) -> list[str]:
+    """Les lignes d'une cellule du dessus, sans ce qu'elle montre (trace, affiche, animation) :
+    remplacées par des lignes vides (les numéros de ligne ne bougent pas)."""
+    kept, depth, skipping = [], 0, False
+    for line in lines:
+        code = strip_comment(line)
+        if not skipping and _DISPLAY.match(code):
+            skipping, depth = True, 0
+        if skipping:
+            depth += code.count("(") - code.count(")")
+            kept.append("")
+            skipping = depth > 0   # trace(… sur plusieurs lignes
+        else:
+            kept.append(line)
+    return kept
+
+
+def evaluate_shared(previous: list[str], code: str) -> tuple[Document, int]:
+    """Calcule ``code`` avec les définitions des cellules du dessus (``previous``, dans
+    l'ordre). Rend le document, ramené à la cellule : ses lignes, ses erreurs, ses résultats et
+    ses dessins seulement ; et le nombre de lignes du dessus."""
+    lines: list[str] = []
+    spans: list[tuple[int, int, int]] = []   # (numéro de cellule, première ligne, nombre)
+    for number, previous_code in enumerate(previous, 1):
+        cell_lines = _without_displays(previous_code.rstrip("\n").split("\n"))
+        spans.append((number, len(lines) + 1, len(cell_lines)))
+        lines.extend(cell_lines)
+    offset = len(lines)
+    doc = parse_document("\n".join(lines + [code]), redefine=True)
+
+    def where(line: int) -> str:
+        if line > offset:
+            return f"ligne {line - offset}"
+        for number, first, count in spans:
+            if first <= line < first + count:
+                return f"cellule {number}, ligne {line - first + 1}"
+        return f"ligne {line}"
+
+    mine = lambda line: line > offset   # noqa: E731
+    doc.outputs = [(n - offset, text) for n, text in doc.outputs if mine(n)]
+    doc.output_parts = {n - offset: v for n, v in doc.output_parts.items() if mine(n)}
+    doc.output_latex = {n - offset: v for n, v in doc.output_latex.items() if mine(n)}
+    doc.errors = [(n - offset, re.sub(r"\(ligne (\d+)\)",
+                                      lambda m: f"({where(int(m.group(1)))})", message))
+                  for n, message in doc.errors if mine(n)]
+    doc.error_spans = [(n - offset, a, b) for n, a, b in doc.error_spans if mine(n)]
+    return doc, offset
+
+
+# --- morceaux de page --------------------------------------------------------------------
+
 class TextPart(QTextBrowser):
-    """Un morceau de texte de la fiche, à sa hauteur exacte (pas de barre de défilement)."""
+    """Un morceau de texte mis en forme, à sa hauteur exacte (pas de barre de défilement)."""
 
     def __init__(self, html: str, on_link: Callable[[QUrl], None], parent=None):
         super().__init__(parent)
@@ -86,6 +225,8 @@ class TextPart(QTextBrowser):
 class CellEditor(Editor):
     """L'éditeur d'une cellule : il prend la hauteur de son code."""
 
+    focused = Signal()
+
     def __init__(self, code: str, parent=None):
         super().__init__(parent)
         self.setPlainText(code.rstrip("\n"))
@@ -109,26 +250,88 @@ class CellEditor(Editor):
         super().resizeEvent(event)
         QTimer.singleShot(0, self._fit)
 
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        self.focused.emit()
+
+
+class BigView(QWidget):
+    """« Agrandir » : le dessin d'une cellule dans une grande fenêtre, qui suit la cellule."""
+
+    def __init__(self, cell: "Cell"):
+        super().__init__(cell.window(), Qt.WindowType.Window)
+        self.cell = cell
+        self.setWindowTitle("Dessin — Grapher")
+        self.resize(1000, 720)
+        from grapher.animation import AnimationBar
+        from grapher.plot2d import Plot2D
+        from grapher.plot3d import Plot3D
+
+        self.plot2d = Plot2D()
+        self.animation = AnimationBar()
+        self.animation.timeChanged.connect(self.plot2d.set_time)
+        left = QWidget()
+        column = QVBoxLayout(left)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self.plot2d, 1)
+        column.addWidget(self.animation)
+        self.left = left
+        self.plot3d = Plot3D()
+        splitter = QSplitter()
+        splitter.addWidget(left)
+        splitter.addWidget(self.plot3d)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(splitter)
+        self.update_from(cell.doc)
+
+    def update_from(self, doc: Document | None) -> None:
+        if doc is None:
+            return
+        curves, surfaces = doc.curves, doc.surfaces
+        self.plot2d.set_functions(curves)
+        self.animation.set_duration(doc.animation_duration)
+        self.plot2d.set_time(self.animation.time if doc.animation_duration else 0.0)
+        self.plot3d.set_functions(surfaces)
+        self.left.setVisible(bool(curves))
+        self.animation.setVisible(bool(doc.animation_duration))
+        self.plot3d.setVisible(bool(surfaces))
+
+    def closeEvent(self, event) -> None:
+        if self in self.cell.big_views:
+            self.cell.big_views.remove(self)
+        super().closeEvent(event)
+
 
 class Cell(QWidget):
-    """Une cellule : le code, ses erreurs, ses résultats et son dessin."""
+    """Une cellule : le code, ses erreurs, ses résultats et son dessin.
 
-    changed = Signal()
+    ``context`` (cahier) : rend le code des cellules du dessus, dont les définitions sont
+    partagées ; None (fiche) : la cellule est indépendante. ``open_in_editor`` : None pour ne
+    pas montrer ce bouton."""
 
-    def __init__(self, code: str, open_in_editor: Callable[[str], None],
+    changed = Signal()   # après chaque calcul
+    edited = Signal()    # le code vient de changer (avant le calcul)
+
+    def __init__(self, code: str, open_in_editor: Callable[[str], None] | None,
                  wheel: _WheelToPage, parent=None, resettable: bool = True,
-                 title: str = "Exemple à modifier : le dessin suit"):
+                 title: str = "Exemple à modifier : le dessin suit",
+                 context: Callable[["Cell"], list[str]] | None = None,
+                 open_label: str = "Ouvrir dans l'éditeur"):
         super().__init__(parent)
-        # resettable=False (cahier) : le code est le vôtre, pas de « Rétablir ».
-        self.resettable = resettable
+        self.resettable = resettable   # False (cahier) : le code est le vôtre
         self.original = code
         self.open_in_editor = open_in_editor
+        self.context = context
         self.wheel = wheel
+        self.math = True   # résultats en notation mathématique
         self.doc: Document | None = None
+        self.offset = 0    # lignes des cellules du dessus, dans le calcul partagé
         self.evaluated = False
         self.plot2d = None
         self.animation = None
         self.plot3d = None
+        self.big_views: list[BigView] = []
 
         self.setObjectName("cell")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -141,7 +344,6 @@ class Cell(QWidget):
         self.title = QLabel(title)
         self.title.setStyleSheet("color: #57606a; border: none;")
         bar.addWidget(self.title)
-        self.bar = bar
         bar.addStretch(1)
         self.reset_button = QPushButton("↺ Rétablir")
         self.reset_button.setToolTip("Revenir au code de la fiche")
@@ -149,11 +351,11 @@ class Cell(QWidget):
         self.reset_button.clicked.connect(self.reset)
         self.reset_button.hide()
         bar.addWidget(self.reset_button)
-        editor_button = QPushButton("Ouvrir dans l'éditeur")
-        editor_button.setToolTip("Copier ce code (avec vos changements) dans l'éditeur principal")
-        editor_button.setStyleSheet(BUTTON_STYLE)
-        editor_button.clicked.connect(lambda: self.open_in_editor(self.code()))
-        bar.addWidget(editor_button)
+        if open_in_editor is not None:
+            editor_button = QPushButton(open_label)
+            editor_button.setStyleSheet(BUTTON_STYLE)
+            editor_button.clicked.connect(lambda: self.open_in_editor(self.code()))
+            bar.addWidget(editor_button)
         layout.addLayout(bar)
 
         self.editor = CellEditor(code)
@@ -165,6 +367,13 @@ class Cell(QWidget):
         self.errors.setWordWrap(True)
         self.errors.hide()
         layout.addWidget(self.errors)
+
+        self.hint = QLabel()   # rien n'est dessiné : un rappel de trace(…)
+        self.hint.setStyleSheet("color: #8a5a00; background: #fff6e0; padding: 3px 6px;"
+                                "border: none;")
+        self.hint.setWordWrap(True)
+        self.hint.hide()
+        layout.addWidget(self.hint)
 
         self.results = ResultsPanel()
         layout.addWidget(self.results)
@@ -179,25 +388,41 @@ class Cell(QWidget):
         self.button3d.hide()
         layout.addWidget(self.button3d, 0, Qt.AlignmentFlag.AlignLeft)
 
+        tools = QHBoxLayout()
         self.zoom_hint = QLabel("Ctrl+molette : zoomer dans le dessin")
-        self.zoom_hint.setStyleSheet("color: #8c959f; border: none; font-size: 9pt;")
-        self.zoom_hint.hide()
-        layout.addWidget(self.zoom_hint)
+        self.zoom_hint.setStyleSheet(NOTE_STYLE)
+        tools.addWidget(self.zoom_hint)
+        tools.addStretch(1)
+        self.enlarge = QPushButton("⤢ Agrandir")
+        self.enlarge.setToolTip("Le dessin dans une grande fenêtre (animations comprises)")
+        self.enlarge.setStyleSheet(BUTTON_STYLE)
+        self.enlarge.clicked.connect(self.show_big)
+        tools.addWidget(self.enlarge)
+        self.tools = QWidget()
+        self.tools.setStyleSheet("border: none;")
+        self.tools.setLayout(tools)
+        tools.setContentsMargins(0, 0, 0, 0)
+        self.tools.hide()
+        layout.addWidget(self.tools)
 
         self._timer = QTimer(self, singleShot=True, interval=EDIT_DELAY_MS)
         self._timer.timeout.connect(self.evaluate)
         self.editor.textChanged.connect(self._on_edit)
 
     def code(self) -> str:
-        return self.editor.toPlainText() + "\n"
+        return self.editor.toPlainText().rstrip("\n") + "\n"
 
     def reset(self) -> None:
         self.editor.setPlainText(self.original.rstrip("\n"))
         self.evaluate()
 
+    def set_current(self, current: bool) -> None:
+        self.setStyleSheet(CURRENT_STYLE if current else CELL_STYLE)
+
     def _on_edit(self) -> None:
         self.reset_button.setVisible(self.resettable
                                      and self.code().strip() != self.original.strip())
+        self.edited.emit()
         self._timer.start()
 
     # --- calcul et dessin ----------------------------------------------------
@@ -205,16 +430,29 @@ class Cell(QWidget):
     def evaluate(self) -> None:
         from grapher.app import results_text   # import tardif : app importe ce module
 
+        self._timer.stop()
         self.evaluated = True
-        doc = self.doc = parse_document(self.code())
-        self.editor.highlighter.set_user_names(
-            {f.name for f in doc.functions}, set(doc.constants))
+        if self.context is not None:
+            doc, self.offset = evaluate_shared(self.context(self), self.code())
+        else:
+            doc, self.offset = parse_document(self.code()), 0
+        self.doc = doc
+        self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
         self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
         self.editor.set_annotations(doc.outputs, doc.output_parts)
         self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
         self.errors.setVisible(bool(doc.errors))
         rows = [(n, text, doc.output_latex.get(n)) for n, text in doc.outputs]
-        self.results.show_results(results_text(doc), rows, True)
+        self.results.show_results(results_text(doc), rows, self.math)
+
+        # Des fonctions définies ici, mais rien n'est tracé : un rappel.
+        drawable = [f for f in doc.functions if f.line > self.offset
+                    and (not f.expression.is_matrix or f.expression.is_parametric)]
+        if doc.traced is None and drawable:
+            names = ", ".join(f.name for f in drawable[:3])
+            self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "
+                              f"par exemple  trace({names})")
+        self.hint.setVisible(doc.traced is None and bool(drawable))
 
         curves, surfaces = doc.curves, doc.surfaces
         if curves:
@@ -229,7 +467,10 @@ class Cell(QWidget):
             self.plot3d.set_functions(surfaces)
             self.plot3d.setVisible(bool(surfaces))
         self.button3d.setVisible(bool(surfaces) and self.plot3d is None)
-        self.zoom_hint.setVisible(bool(curves) or (bool(surfaces) and self.plot3d is not None))
+        self.tools.setVisible(bool(curves) or bool(surfaces))
+        self.zoom_hint.setVisible(bool(curves) or self.plot3d is not None)
+        for view in self.big_views:
+            view.update_from(doc)
         self.changed.emit()
 
     def _ensure_2d(self) -> None:
@@ -243,11 +484,11 @@ class Cell(QWidget):
         self.plot2d.viewport().installEventFilter(self.wheel)
         self.animation = AnimationBar()
         self.animation.timeChanged.connect(self.plot2d.set_time)
-        self.graphs.addWidget(self.plot2d)
-        self.graphs.addWidget(self.animation)
+        self.graphs.insertWidget(0, self.plot2d)
+        self.graphs.insertWidget(1, self.animation)
 
     def _show_3d(self) -> None:
-        """La vue 3D n'est créée qu'à la demande : une fiche en compte plusieurs, et
+        """La vue 3D n'est créée qu'à la demande : un document en compte parfois plusieurs, et
         chacune ouvre un contexte OpenGL."""
         from grapher.plot3d import Plot3D
 
@@ -261,6 +502,15 @@ class Cell(QWidget):
             self.plot3d.set_functions(self.doc.surfaces)
         self.zoom_hint.show()
 
+    def show_big(self) -> BigView:
+        view = BigView(self)
+        self.big_views.append(view)
+        view.show()
+        view.raise_()
+        return view
+
+
+# --- fiche Comprendre -----------------------------------------------------------------------
 
 class LivePage(QScrollArea):
     """Une fiche en page vivante : ``parts`` vient de cours.fiche_parts."""
@@ -269,6 +519,8 @@ class LivePage(QScrollArea):
                  open_in_editor: Callable[[str], None], parent=None,
                  on_copy: Callable[[], None] | None = None):
         super().__init__(parent)
+        from grapher.cours import STYLE
+
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -282,8 +534,8 @@ class LivePage(QScrollArea):
         if on_copy is not None:
             row = QHBoxLayout()
             row.addStretch(1)
-            copy = QPushButton("Copier dans un cahier")
-            copy.setToolTip("Un nouveau cahier avec cette fiche (et vos changements dans les "
+            copy = QPushButton("Copier dans un nouveau cahier")
+            copy.setToolTip("Un nouveau document avec cette fiche (et vos changements dans les "
                             "exemples), pour l'annoter et la garder")
             copy.setStyleSheet(BUTTON_STYLE)
             copy.clicked.connect(on_copy)
@@ -292,16 +544,15 @@ class LivePage(QScrollArea):
         self.cells: list[Cell] = []
         for part in parts:
             if part[0] == "html":
-                from grapher.cours import STYLE
                 layout.addWidget(TextPart(STYLE + part[1], on_link))
             else:
-                cell = Cell(part[1], open_in_editor, wheel)
+                cell = Cell(part[1], open_in_editor, wheel, open_label="Ajouter à mon cahier")
+                cell.editor.setToolTip("")
                 self.cells.append(cell)
                 layout.addWidget(cell)
         layout.addStretch(1)
         self.setWidget(page)
 
-        # Les cellules visibles sont calculées une à une, sans bloquer l'affichage de la page.
         self._pending = QTimer(self, singleShot=True, interval=0)
         self._pending.timeout.connect(self._evaluate_visible)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self._pending.start())
@@ -315,16 +566,7 @@ class LivePage(QScrollArea):
         self._pending.start()
 
     def _evaluate_visible(self) -> None:
-        top = self.verticalScrollBar().value() - PRELOAD
-        bottom = top + self.viewport().height() + 2 * PRELOAD
-        for cell in self.cells:
-            if cell.evaluated:
-                continue
-            y = cell.mapTo(self.widget(), cell.rect().topLeft()).y()
-            if y + cell.height() >= top and y <= bottom:
-                cell.evaluate()
-                self._pending.start()   # la suivante au prochain tour : l'écran se met à jour
-                return
+        _evaluate_next_visible(self, self.cells, self._pending)
 
     def evaluate_all(self) -> None:
         """Toutes les cellules (pour les tests)."""
@@ -333,73 +575,22 @@ class LivePage(QScrollArea):
                 cell.evaluate()
 
 
-# --- cahiers personnels -----------------------------------------------------------------
-
-CAHIER_SUFFIX = ".cahier"
-CAHIER_FILTER = "Cahiers (*.cahier);;Tous les fichiers (*)"
-CAHIER_EXAMPLE = """# Mon cahier
-
-Un cahier mélange du texte et des cellules de code. **Double-cliquez sur un texte** pour
-l'écrire : *italique*, **gras**, `code`, # titres, - listes. Les boutons à droite de chaque
-bloc le déplacent, le suppriment ou ajoutent un bloc en dessous.
-
-```grapher
-f(x) = sin(x)
-trace(f)
-```
-"""
-AUTOSAVE_MS = 1000
-TOOL_STYLE = ("QToolButton { border: none; color: #8c959f; padding: 1px 4px; }"
-              "QToolButton:hover { color: #1f3b57; background: #e6ebf0; border-radius: 3px; }")
+def _evaluate_next_visible(scroll: QScrollArea, cells: list[Cell], timer: QTimer) -> None:
+    """Calcule la première cellule pas encore calculée qui est à l'écran (ou presque), puis
+    relance ``timer`` pour la suivante : l'écran se met à jour entre deux calculs."""
+    top = scroll.verticalScrollBar().value() - PRELOAD
+    bottom = top + scroll.viewport().height() + 2 * PRELOAD
+    for cell in cells:
+        if cell.evaluated:
+            continue
+        y = cell.mapTo(scroll.widget(), cell.rect().topLeft()).y()
+        if y + cell.height() >= top and y <= bottom:
+            cell.evaluate()
+            timer.start()
+            return
 
 
-def split_cahier(text: str) -> list[tuple[str, str]]:
-    """Le fichier d'un cahier (du Markdown) en blocs : ("texte", markdown) et
-    ("code", code) pour chaque bloc ```grapher."""
-    blocks: list[tuple[str, str]] = []
-    lines = text.splitlines()
-    buffer: list[str] = []
-
-    def flush() -> None:
-        if "\n".join(buffer).strip():
-            blocks.append(("texte", "\n".join(buffer).strip("\n")))
-        buffer.clear()
-
-    i = 0
-    while i < len(lines):
-        if lines[i].strip() == "```grapher":
-            flush()
-            code = []
-            i += 1
-            while i < len(lines) and lines[i].strip() != "```":
-                code.append(lines[i])
-                i += 1
-            blocks.append(("code", "\n".join(code) + "\n"))
-        else:
-            buffer.append(lines[i])
-        i += 1
-    flush()
-    return blocks
-
-
-def fiche_as_cahier(body: str, codes: list[str]) -> str:
-    """Le texte d'une fiche en cahier ; ``codes`` remplace ses exemples, dans l'ordre (les
-    exemples tels que modifiés dans la page)."""
-    blocks, codes = split_cahier(body), list(codes)
-    blocks = [(kind, codes.pop(0) if kind == "code" and codes else content)
-              for kind, content in blocks]
-    return join_cahier(blocks)
-
-
-def join_cahier(blocks: list[tuple[str, str]]) -> str:
-    parts = []
-    for kind, content in blocks:
-        if kind == "texte":
-            parts.append(content.strip("\n"))
-        else:
-            parts.append("```grapher\n" + content.rstrip("\n") + "\n```")
-    return "\n\n".join(parts) + "\n"
-
+# --- le document : un cahier -----------------------------------------------------------------
 
 class _RenderedText(TextPart):
     """Le texte mis en forme : un double-clic passe à l'écriture."""
@@ -497,8 +688,6 @@ class Block(QWidget):
         layout.addWidget(content, 1)
         tools = QVBoxLayout()
         tools.setSpacing(0)
-        from PySide6.QtWidgets import QToolButton
-
         for text, tip, action in (
                 ("↑", "Monter le bloc", lambda: notebook.move(self, -1)),
                 ("↓", "Descendre le bloc", lambda: notebook.move(self, 1)),
@@ -522,33 +711,21 @@ class Block(QWidget):
 
 
 class Notebook(QWidget):
-    """L'onglet Cahier : un document à soi, texte et cellules de code mélangés.
+    """Le document de la fenêtre principale : du texte et des cellules de code qui partagent
+    leurs définitions. La fenêtre s'occupe du fichier (``blocks_value`` / ``load``)."""
 
-    Enregistré automatiquement (dans son fichier, ou dans un brouillon s'il n'a pas de nom),
-    et rouvert au lancement suivant, comme l'éditeur principal."""
+    changed = Signal()             # le contenu a changé (à enregistrer)
+    cursor_moved = Signal()        # le curseur a bougé dans la cellule en cours
+    evaluated = Signal(object)     # une cellule vient d'être calculée
 
-    def __init__(self, open_in_editor: Callable[[str], None], on_link: Callable[[QUrl], None],
-                 settings, draft_path, parent=None):
+    def __init__(self, on_link: Callable[[QUrl], None], parent=None):
         super().__init__(parent)
-        self.open_in_editor = open_in_editor
         self.on_link = on_link
-        self.settings = settings
-        self.draft_path = draft_path
-        self.path = None
-        self.modified = False
-
-        bar = QHBoxLayout()
-        bar.setContentsMargins(8, 4, 8, 4)
-        self.name = QLabel()
-        self.name.setStyleSheet("color: #1f3b57; font-weight: bold;")
-        bar.addWidget(self.name)
-        bar.addStretch(1)
-        for text, action in (("Nouveau", self.new), ("Ouvrir…", self.open_file),
-                             ("Enregistrer", self.save), ("Enregistrer sous…", self.save_as)):
-            button = QPushButton(text)
-            button.setStyleSheet(BUTTON_STYLE)
-            button.clicked.connect(action)
-            bar.addWidget(button)
+        # Fournis par la fenêtre : l'info-bulle d'un mot, le Ctrl+clic (sa fiche).
+        self.describe: Callable[[Document | None, str], str | None] = lambda doc, word: None
+        self.open_word: Callable[[str | None], bool] = lambda word: False
+        self.math = True
+        self.current: Cell | None = None
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
@@ -575,54 +752,68 @@ class Notebook(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addLayout(bar)
-        layout.addWidget(self.scroll, 1)
+        layout.addWidget(self.scroll)
 
-        self._autosave = QTimer(self, singleShot=True, interval=AUTOSAVE_MS)
-        self._autosave.timeout.connect(self.autosave)
         self._pending = QTimer(self, singleShot=True, interval=0)
         self._pending.timeout.connect(self._evaluate_visible)
         self.scroll.verticalScrollBar().valueChanged.connect(lambda *_: self._pending.start())
-        self._update_name()
 
     # --- contenu -------------------------------------------------------------
 
-    def text(self) -> str:
-        return join_cahier([block.value() for block in self.blocks])
+    def cells(self) -> list[Cell]:
+        return [block.content for block in self.blocks if block.kind == "code"]
 
-    def load_text(self, text: str, path) -> None:
+    def blocks_value(self) -> list[tuple[str, str]]:
+        return [block.value() for block in self.blocks]
+
+    def load(self, blocks: list[tuple[str, str]]) -> None:
+        """Remplace le contenu ; la première cellule est calculée tout de suite."""
         for block in self.blocks:
             self.blocks_layout.removeWidget(block)
             block.setParent(None)
             block.deleteLater()
         self.blocks = []
-        for kind, content in split_cahier(text):
+        self.current = None
+        for kind, content in blocks or [("code", "")]:
             self.insert(len(self.blocks), kind, content, mark=False)
-        self.path = path
-        self.modified = False
-        self._update_name()
+        cells = self.cells()
+        if cells:
+            self._set_current(cells[0])
+            cells[0].evaluate()
         self._pending.start()
 
     def _make(self, kind: str, content: str) -> Block:
         if kind == "texte":
             widget = TextBlock(content, self.on_link, self.wheel)
-            widget.changed.connect(self._changed)
+            widget.changed.connect(self.changed)
         else:
-            widget = Cell(content, self.open_in_editor, self.wheel, resettable=False,
-                          title="Code : le dessin suit")
-            widget.editor.textChanged.connect(self._changed)
+            widget = Cell(content, None, self.wheel, resettable=False, title="",
+                          context=self._previous_codes)
+            widget.math = self.math
+            widget.editor.describe = lambda word, c=widget: self.describe(c.doc, word)
+            widget.editor.open_word = lambda word: self.open_word(word)
+            widget.editor.focused.connect(lambda c=widget: self._set_current(c))
+            widget.editor.cursorPositionChanged.connect(
+                lambda c=widget: self.cursor_moved.emit() if c is self.current else None)
+            widget.edited.connect(lambda c=widget: self._on_cell_edited(c))
+            widget.changed.connect(lambda c=widget: self.evaluated.emit(c))
         return Block(self, kind, widget)
+
+    def _number_cells(self) -> None:
+        for number, cell in enumerate(self.cells(), 1):
+            cell.title.setText(f"[{number}]")
 
     def insert(self, index: int, kind: str, content: str = "", mark: bool = True) -> Block:
         block = self._make(kind, content)
         self.blocks.insert(index, block)
         self.blocks_layout.insertWidget(index, block)
+        self._number_cells()
         if mark:   # un bloc ajouté à la main : on l'écrit tout de suite
-            self._changed()
+            self.changed.emit()
             if kind == "texte":
                 block.content.edit()
             else:
+                self._set_current(block.content)
                 block.content.editor.setFocus()
                 block.content.evaluate()
             QTimer.singleShot(0, lambda: self.scroll.ensureWidgetVisible(block))
@@ -630,6 +821,27 @@ class Notebook(QWidget):
 
     def insert_after(self, block: Block, kind: str) -> None:
         self.insert(self.blocks.index(block) + 1, kind)
+
+    def insert_after_current(self, kind: str) -> None:
+        """Insertion › Texte / Cellule : sous la cellule en cours (sinon à la fin)."""
+        for block in self.blocks:
+            if block.content is self.current:
+                self.insert_after(block, kind)
+                return
+        self.insert(len(self.blocks), kind)
+
+    def add_code(self, code: str) -> Cell:
+        """« Ajouter à mon cahier » depuis une fiche : une cellule à la fin du document."""
+        last = self.blocks[-1] if self.blocks else None
+        if last is not None and last.kind == "code" and not last.content.code().strip():
+            last.content.editor.setPlainText(code.rstrip("\n"))   # remplit la cellule vide
+            cell = last.content
+            self._set_current(cell)
+            cell.evaluate()
+            self.changed.emit()
+            QTimer.singleShot(0, lambda: self.scroll.ensureWidgetVisible(last))
+            return cell
+        return self.insert(len(self.blocks), "code", code).content
 
     def move(self, block: Block, delta: int) -> None:
         index = self.blocks.index(block)
@@ -639,7 +851,9 @@ class Notebook(QWidget):
         self.blocks.insert(target, self.blocks.pop(index))
         self.blocks_layout.removeWidget(block)
         self.blocks_layout.insertWidget(target, block)
-        self._changed()
+        self._number_cells()
+        self._invalidate_from(0)
+        self.changed.emit()
         QTimer.singleShot(0, lambda: self.scroll.ensureWidgetVisible(block))
 
     def remove(self, block: Block) -> None:
@@ -648,22 +862,66 @@ class Notebook(QWidget):
                 self, "Grapher", "Supprimer ce bloc ? (on ne peut pas revenir en arrière)")
             if answer != QMessageBox.StandardButton.Yes:
                 return
+        index = self.blocks.index(block)
         self.blocks.remove(block)
         self.blocks_layout.removeWidget(block)
+        if block.content is self.current:
+            self.current = None
+        for view in getattr(block.content, "big_views", []):
+            view.close()
         block.setParent(None)
         block.deleteLater()
-        self._changed()
+        self._number_cells()
+        self._invalidate_from(index)
+        self.changed.emit()
 
-    def _changed(self) -> None:
-        self.modified = True
-        self._update_name()
-        self._autosave.start()
+    # --- cellule en cours, calculs ---------------------------------------------
 
-    def _update_name(self) -> None:
-        name = self.path.name if self.path else "Cahier sans nom (brouillon)"
-        self.name.setText(name + (" •" if self.modified else ""))
+    def _set_current(self, cell: Cell) -> None:
+        if cell is self.current:
+            return
+        if self.current is not None:
+            self.current.set_current(False)
+        self.current = cell
+        cell.set_current(True)
+        self.cursor_moved.emit()
 
-    # --- calcul des cellules visibles ----------------------------------------
+    def current_cell(self) -> Cell | None:
+        if self.current is not None:
+            return self.current
+        cells = self.cells()
+        return cells[0] if cells else None
+
+    def _previous_codes(self, cell: Cell) -> list[str]:
+        codes = []
+        for other in self.cells():
+            if other is cell:
+                break
+            codes.append(other.code())
+        return codes
+
+    def _on_cell_edited(self, cell: Cell) -> None:
+        """Une cellule change : celles du dessous (qui voient ses définitions) seront
+        recalculées en arrivant à l'écran."""
+        self.changed.emit()
+        cells = self.cells()
+        if cell in cells:
+            self._invalidate_from(cells.index(cell) + 1, wait=True)
+
+    def _invalidate_from(self, index: int, wait: bool = False) -> None:
+        for cell in self.cells()[index:]:
+            cell.evaluated = False
+        if wait:   # après le calcul de la cellule modifiée
+            QTimer.singleShot(EDIT_DELAY_MS + 50, self._pending.start)
+        else:
+            self._pending.start()
+
+    def set_math(self, enabled: bool) -> None:
+        self.math = enabled
+        for cell in self.cells():
+            cell.math = enabled
+            if cell.doc is not None:
+                cell.evaluate()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -674,136 +932,9 @@ class Notebook(QWidget):
         self._pending.start()
 
     def _evaluate_visible(self) -> None:
-        top = self.scroll.verticalScrollBar().value() - PRELOAD
-        bottom = top + self.scroll.viewport().height() + 2 * PRELOAD
-        for block in self.blocks:
-            cell = block.content
-            if block.kind != "code" or cell.evaluated:
-                continue
-            y = block.mapTo(self.scroll.widget(), block.rect().topLeft()).y()
-            if y + block.height() >= top and y <= bottom:
+        _evaluate_next_visible(self.scroll, self.cells(), self._pending)
+
+    def evaluate_all(self) -> None:
+        for cell in self.cells():
+            if not cell.evaluated:
                 cell.evaluate()
-                self._pending.start()
-                return
-
-    # --- fichiers --------------------------------------------------------------
-
-    def restore(self) -> None:
-        """Le dernier cahier ouvert, sinon le brouillon, sinon l'exemple."""
-        from pathlib import Path
-
-        last = self.settings.value("last_cahier", "", type=str)
-        for path in ([Path(last)] if last else []) + [None]:
-            source = path or self.draft_path
-            if source.is_file():
-                try:
-                    self.load_text(source.read_text(encoding="utf-8"), path)
-                    return
-                except (OSError, UnicodeDecodeError):
-                    pass
-        self.load_text(CAHIER_EXAMPLE, None)
-
-    def autosave(self) -> None:
-        self._autosave.stop()
-        if not self.modified:
-            return
-        target = self.path or self.draft_path
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(self.text(), encoding="utf-8")
-        except OSError:
-            return
-        self.modified = False
-        self._update_name()
-
-    def save(self) -> bool:
-        if self.path is None:
-            return self.save_as()
-        self.modified = True
-        self.autosave()
-        return not self.modified
-
-    def _dialog_dir(self) -> str:
-        from PySide6.QtCore import QStandardPaths
-
-        if self.path:
-            return str(self.path.parent)
-        return QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-
-    def save_as(self) -> bool:
-        from pathlib import Path
-
-        from PySide6.QtWidgets import QFileDialog
-
-        start = str(self.path) if self.path else str(Path(self._dialog_dir())
-                                                     / f"mon cahier{CAHIER_SUFFIX}")
-        name, _ = QFileDialog.getSaveFileName(self, "Enregistrer le cahier sous", start,
-                                              CAHIER_FILTER)
-        if not name:
-            return False
-        path = Path(name)
-        if path.suffix == "":
-            path = path.with_suffix(CAHIER_SUFFIX)
-        try:
-            path.write_text(self.text(), encoding="utf-8")
-        except OSError as exc:
-            QMessageBox.critical(self, "Enregistrer sous", f"Impossible d'écrire {path} :\n{exc}")
-            return False
-        if self.path is None:
-            self.draft_path.unlink(missing_ok=True)   # le brouillon a maintenant un nom
-        self.path = path
-        self.modified = False
-        self.settings.setValue("last_cahier", str(path))
-        self._update_name()
-        return True
-
-    def leave_current(self) -> bool:
-        """Avant de remplacer le cahier : un brouillon non vide est proposé à l'enregistrement
-        (un cahier nommé est simplement enregistré)."""
-        self.autosave()
-        if self.path is not None or not self.text().strip():
-            return True
-        box = QMessageBox(
-            QMessageBox.Icon.Question, "Grapher",
-            "Ce cahier n'a pas de nom. L'enregistrer avant de continuer ?",
-            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel, self)
-        box.button(QMessageBox.StandardButton.Save).setText("Enregistrer…")
-        box.button(QMessageBox.StandardButton.Discard).setText("Ne pas enregistrer")
-        box.button(QMessageBox.StandardButton.Cancel).setText("Annuler")
-        box.exec()
-        answer = box.standardButton(box.clickedButton()) if box.clickedButton() else None
-        if answer == QMessageBox.StandardButton.Save:
-            return self.save_as()
-        if answer == QMessageBox.StandardButton.Discard:
-            self.draft_path.unlink(missing_ok=True)
-            return True
-        return False
-
-    def new(self) -> None:
-        if self.leave_current():
-            self.load_text(CAHIER_EXAMPLE, None)
-            self.settings.setValue("last_cahier", "")
-
-    def open_file(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
-
-        name, _ = QFileDialog.getOpenFileName(self, "Ouvrir un cahier", self._dialog_dir(),
-                                              CAHIER_FILTER)
-        if name:
-            self.open_path(name)
-
-    def open_path(self, name) -> bool:
-        from pathlib import Path
-
-        path = Path(name)
-        if not self.leave_current():
-            return False
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
-            QMessageBox.critical(self, "Ouvrir un cahier", f"Impossible de lire {path} :\n{exc}")
-            return False
-        self.load_text(text, path)
-        self.settings.setValue("last_cahier", str(path))
-        return True

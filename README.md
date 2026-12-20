@@ -29,30 +29,30 @@ lancement prend quelques secondes (décompression).
 
 ## Écrire ses fonctions
 
-L'aide complète du langage (fonctions, opérateurs, propriétés, exemples à copier)
-s'ouvre dans une fenêtre séparée avec **F1** ou le menu **Aide**.
+Le document est un **cahier** : du texte (double-clic pour l'écrire, en Markdown) et des
+**cellules de code**, chacune avec ses résultats et son dessin (2D, 3D, animations) juste en
+dessous, recalculés pendant la frappe. Une cellule voit les définitions des cellules au-dessus ;
+une nouvelle définition d'un nom remplace l'ancienne, comme dans Jupyter. Les blocs se
+déplacent, se suppriment et s'ajoutent avec les boutons à leur droite (ou **Insertion**,
+Ctrl+Maj+T / Ctrl+Maj+C). **⤢ Agrandir** (Ctrl+E) ouvre un dessin dans une grande fenêtre qui
+suit la cellule ; **⤢ Recentrer** (Ctrl+0) recadre le dessin.
 
-Le menu **Comprendre** (Ctrl+K) ouvre des fiches de cours dans l'onglet Comprendre : l'idée,
+L'aide du langage (fonctions, opérateurs, propriétés, exemples à copier) s'ouvre avec **F1** ou
+le menu **Aide**, dans un panneau à droite du document.
+
+Le menu **Comprendre** (Ctrl+K) ouvre des fiches de cours dans ce même panneau : l'idée,
 des situations de la vie de tous les jours, et des exemples **vivants** : chaque exemple est un
 petit éditeur, avec ses résultats et son dessin sous le code, recalculés pendant qu'on le
-modifie (« Rétablir » revient au code de la fiche, « Ouvrir dans l'éditeur » l'emporte dans
-l'éditeur principal ; la molette fait défiler la fiche, Ctrl+molette zoome dans un dessin).
+modifie (« Rétablir » revient au code de la fiche, « Ajouter à mon cahier » l'emporte dans une
+cellule du document ; la molette fait défiler la fiche, Ctrl+molette zoome dans un dessin).
 **Ctrl+clic** ou **F1** sur un mot (`det`…) ouvre sa fiche. Les fiches sont des fichiers
 Markdown dans `grapher/cours/`.
 
-L'onglet **Cahier** est un document à soi sur le même modèle : du texte (double-clic pour
-l'écrire, en Markdown) et des cellules de code avec leur dessin. Les blocs se déplacent, se
-suppriment et s'ajoutent avec les boutons à leur droite. Un cahier s'enregistre
-automatiquement dans un fichier `.cahier` (du Markdown), ou dans un brouillon tant qu'il n'a pas
-de nom ; **Fichier › Nouveau cahier** (Ctrl+Maj+N), **Ouvrir un cahier**. En haut de chaque fiche,
-**Copier dans un cahier** en fait un cahier à soi, pour l'annoter.
+En haut de chaque fiche, **Copier dans un nouveau cahier** en fait un document à soi, pour
+l'annoter.
 
-L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
-
-Bouton **⤢ Recentrer** en haut à droite du graphique (ou **Affichage › Recentrer les courbes**,
-Ctrl+0) : la vue se cadre pour que les courbes tiennent dans l'écran (en 3D : la caméra du départ).
-
-Fichiers (menu **Fichier**, fichiers texte `.graph`) :
+Fichiers (menu **Fichier**, fichiers `.graph` : du Markdown, les cellules dans des blocs
+` ```grapher ` ; un document d'une seule cellule sans texte reste du code seul, comme avant) :
 - **enregistrement automatique** du fichier en cours, une seconde après la dernière frappe ;
 - un document sans nom est gardé dans un **brouillon** (`%APPDATA%\Grapher\Grapher\brouillon.graph`)
   et retrouvé au lancement suivant ; **Enregistrer sous** lui donne un nom ;

@@ -1,4 +1,5 @@
-"""Fenêtre principale : éditeur à gauche, tracés 2D / 3D à droite.
+"""Fenêtre principale : le document est un cahier (du texte et des cellules de code, chacune
+avec son dessin) ; à droite, à la demande, les fiches Comprendre et l'aide.
 
 Fichiers :
 - le fichier en cours est enregistré automatiquement (1 s après la dernière frappe) ;
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSplitter,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -39,18 +41,25 @@ from grapher.document import (
     strip_comment,
 )
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
-from grapher.editor import Editor
-from grapher.mathview import MathBanner, ResultsPanel
+from grapher.cahier import Notebook, document_blocks, document_text
+from grapher.mathview import MathBanner
 from grapher.notation import line_latex, with_result
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
-from grapher.animation import AnimationBar
-from grapher.plot2d import Plot2D
-from grapher.plot3d import Plot3D
 
-FILE_FILTER = "Graphes (*.graph);;Texte (*.txt);;Tous les fichiers (*)"
+FILE_FILTER = ("Documents Grapher (*.graph *.cahier);;Texte (*.txt);;Tous les fichiers (*)")
 MAX_RECENT = 10
 AUTOSAVE_DELAY_MS = 1000
+
+# Le document du premier lancement : un peu de texte, puis une cellule de code.
+INTRODUCTION = """\
+# Bienvenue dans Grapher
+
+Un document mélange du **texte** (double-cliquez dessus pour l'écrire) et des **cellules de
+code** : chaque cellule a ses résultats et son dessin, juste en dessous, recalculés pendant la
+frappe. Une cellule voit tout ce qui est défini dans les cellules au-dessus.
+Les boutons à droite d'un bloc le déplacent, le suppriment ou ajoutent un bloc en dessous.
+"""
 
 EXAMPLE = """\
 # Définitions : nom(x) = formule (deux variables : surface 3D)
@@ -99,14 +108,23 @@ class MainWindow(QMainWindow):
             QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
         ) / "brouillon.graph"
         self.path: Path | None = None   # None : document sans nom (brouillon)
+        self.modified = False
         self._greek: GreekWindow | None = None
+        self._math_enabled = self.settings.value("math_view", True, type=bool)
 
-        self.doc = Document()
-        self.editor = Editor()
-        self.editor.describe = self.describe
-        self.editor.open_word = self.open_fiche_for   # Ctrl+clic sur un mot
+        # Le document : un cahier.
+        self.notebook = Notebook(self._on_link)
+        self.notebook.describe = self.describe_in
+        self.notebook.open_word = self.open_fiche_for
+        self.notebook.math = self._math_enabled
+        self.notebook.changed.connect(self._on_changed)
+        self.notebook.cursor_moved.connect(self._update_line)
+        self.notebook.evaluated.connect(
+            lambda cell: self._update_line() if cell is self.notebook.current_cell() else None)
 
-        # Formule calculée de la fonction sous le curseur (dérivées développées).
+        # Sous le document : la ligne du curseur en notation mathématique, et la formule
+        # calculée de la fonction de cette ligne.
+        self.math = MathBanner()
         self.formula = QLabel()
         self.formula.setStyleSheet(
             "color: #00627a; background: #eef6f8; padding: 3px 6px;"
@@ -115,82 +133,70 @@ class MainWindow(QMainWindow):
         self.formula.setWordWrap(True)
         self.formula.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.formula.hide()
-
-        # La ligne du curseur en notation mathématique (fractions, Σ, racines…).
-        self.math = MathBanner()
-        self._math_enabled = self.settings.value("math_view", True, type=bool)
-
-        # Résultats de tous les affiche(…), toujours visibles (même si la ligne est longue).
-        # En notation mathématique (comme le bandeau), ou en texte si elle est désactivée.
-        self.results = ResultsPanel()
-
-        self.errors = QLabel()
-        self.errors.setStyleSheet("color: #c00;")
-        self.errors.setWordWrap(True)
-
-        # Rappel quand aucune fonction n'est citée dans trace(…).
-        self.hint = QLabel()
-        self.hint.setStyleSheet("color: #8a5a00; background: #fff6e0; padding: 3px 6px;")
-        self.hint.setWordWrap(True)
-        self.hint.hide()
-
         left = QWidget()
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.editor, stretch=1)
+        layout.setSpacing(0)
+        layout.addWidget(self.notebook, stretch=1)
         layout.addWidget(self.math)
-        layout.addWidget(self.results)
         layout.addWidget(self.formula)
-        layout.addWidget(self.hint)
-        layout.addWidget(self.errors)
 
-        # Onglet 2D : le graphique et, dessous, la barre d'animation (cachée
-        # tant qu'aucune courbe animée f(x, t) n'est tracée).
-        self.plot2d = Plot2D()
-        self.animation = AnimationBar()
-        self.animation.timeChanged.connect(self.plot2d.set_time)
-        self.view2d = QWidget()
-        view2d_layout = QVBoxLayout(self.view2d)
-        view2d_layout.setContentsMargins(0, 0, 0, 0)
-        view2d_layout.setSpacing(0)
-        view2d_layout.addWidget(self.plot2d, stretch=1)
-        view2d_layout.addWidget(self.animation)
-
-        self.plot3d = Plot3D()
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self.view2d, "2D")
-        self.tabs.addTab(self.plot3d, "3D")
-        # Les fiches et l'aide du langage, en onglets à côté des dessins.
+        # À droite, à la demande : les fiches et l'aide du langage.
         self._cours = CoursWindow(self.open_example, window=False)
-        self._help = HelpWindow(window=False)
-        # Un cahier à soi : du texte et des cellules de code, enregistré automatiquement.
-        from grapher.cahier import Notebook
-
-        self.notebook = Notebook(self.open_example, self._notebook_link, self.settings,
-                                 self.draft_path.with_name("brouillon.cahier"))
         self._cours.copy_to_notebook = self.copy_to_notebook
-        self.tabs.addTab(self._cours, "Comprendre")
-        self.tabs.addTab(self.notebook, "Cahier")
-        self.tabs.addTab(self._help, "Aide")
+        self._help = HelpWindow(window=False)
+        self.side = QTabWidget()
+        self.side.addTab(self._cours, "Comprendre")
+        self.side.addTab(self._help, "Aide")
+        close = QToolButton()
+        close.setText("✕")
+        close.setToolTip("Fermer le panneau")
+        close.setAutoRaise(True)
+        close.clicked.connect(self.side.hide)
+        self.side.setCornerWidget(close)
+        self.side.hide()
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
-        splitter.addWidget(self.tabs)
-        splitter.setSizes([420, 880])
+        splitter.addWidget(self.side)
+        splitter.setSizes([760, 540])
         self.setCentralWidget(splitter)
 
         self._build_menu()
-
-        # Retrace 300 ms après la dernière frappe, enregistre 1 s après.
-        self._redraw_timer = QTimer(self, singleShot=True, interval=300)
-        self._redraw_timer.timeout.connect(self.redraw)
         self._autosave_timer = QTimer(self, singleShot=True, interval=AUTOSAVE_DELAY_MS)
         self._autosave_timer.timeout.connect(self.autosave)
-        self.editor.textChanged.connect(self._on_text_changed)
-        self.editor.cursorPositionChanged.connect(self._update_formula)
-        self.editor.cursorPositionChanged.connect(self._update_math)
-        self.editor.textChanged.connect(self._update_math)   # Suppr ne bouge pas le curseur
-        self.editor.document().modificationChanged.connect(self.setWindowModified)
+
+    # --- la cellule en cours (le curseur, la sélection) -----------------------
+
+    @property
+    def cell(self):
+        return self.notebook.current_cell()
+
+    @property
+    def editor(self):
+        """L'éditeur de la cellule en cours."""
+        return self.cell.editor if self.cell is not None else None
+
+    @property
+    def doc(self) -> Document:
+        cell = self.cell
+        return cell.doc if cell is not None and cell.doc is not None else Document()
+
+    @property
+    def results(self):
+        return self.cell.results
+
+    @property
+    def plot2d(self):
+        return self.cell.plot2d
+
+    @property
+    def plot3d(self):
+        return self.cell.plot3d
+
+    @property
+    def animation(self):
+        return self.cell.animation
 
     # --- démarrage --------------------------------------------------------
 
@@ -205,15 +211,17 @@ class MainWindow(QMainWindow):
                 break
             missing.append(str(candidate))
         else:
-            text = EXAMPLE
+            text = None
             if self.draft_path.is_file():
                 try:
                     text = self.draft_path.read_text(encoding="utf-8")
                 except (OSError, UnicodeDecodeError):
                     pass
-            self._set_text(text, path=None)
+            if text is None:
+                self._set_blocks([("texte", INTRODUCTION), ("code", EXAMPLE)], path=None)
+            else:
+                self._set_text(text, path=None)
 
-        self.notebook.restore()
         if missing:
             self.statusBar().showMessage(f"Fichier introuvable : {', '.join(missing)}", 10000)
 
@@ -226,20 +234,25 @@ class MainWindow(QMainWindow):
         self.recent_menu = menu.addMenu("&Récents")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         menu.addSeparator()
-        menu.addAction("Nouveau &cahier", QKeySequence("Ctrl+Shift+N"), self.new_notebook)
-        menu.addAction("Ouvrir un c&ahier…", self.open_notebook)
-        menu.addSeparator()
         menu.addAction("&Enregistrer", QKeySequence.StandardKey.Save, self.save)
         menu.addAction("Enregistrer &sous…", QKeySequence.StandardKey.SaveAs, self.save_as)
         menu.addSeparator()
         menu.addAction("&Quitter", QKeySequence.StandardKey.Quit, self.close)
 
         insert_menu = self.menuBar().addMenu("&Insertion")
+        insert_menu.addAction("&Texte sous la cellule", QKeySequence("Ctrl+Shift+T"),
+                              lambda: self.notebook.insert_after_current("texte"))
+        insert_menu.addAction("&Cellule de code sous la cellule", QKeySequence("Ctrl+Shift+C"),
+                              lambda: self.notebook.insert_after_current("code"))
+        insert_menu.addSeparator()
         insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
 
         view_menu = self.menuBar().addMenu("A&ffichage")
-        view_menu.addAction("&Recentrer les courbes", QKeySequence("Ctrl+0"), self.fit_view)
-        math_action = view_menu.addAction("&Notation mathématique de la ligne",
+        view_menu.addAction("&Recentrer le dessin de la cellule", QKeySequence("Ctrl+0"),
+                            self.fit_view)
+        view_menu.addAction("&Agrandir le dessin de la cellule", QKeySequence("Ctrl+E"),
+                            self.enlarge)
+        math_action = view_menu.addAction("&Notation mathématique",
                                           QKeySequence("Ctrl+M"), self.toggle_math)
         math_action.setCheckable(True)
         math_action.setChecked(self._math_enabled)
@@ -256,11 +269,19 @@ class MainWindow(QMainWindow):
                             QKeySequence.StandardKey.HelpContents, self.contextual_help)
 
     def fit_view(self) -> None:
-        """Ctrl+0 : les courbes tiennent dans l'écran (en 3D : la caméra du départ)."""
-        if self.tabs.currentWidget() is self.plot3d:
-            self.plot3d.reset_view()
-        else:
-            self.plot2d.fit_curves()
+        """Ctrl+0 : le dessin de la cellule en cours recadré (en 3D : la caméra du départ)."""
+        cell = self.cell
+        if cell is None:
+            return
+        if cell.plot2d is not None and not cell.plot2d.isHidden():
+            cell.plot2d.fit_curves()
+        elif cell.plot3d is not None:
+            cell.plot3d.reset_view()
+
+    def enlarge(self) -> None:
+        cell = self.cell
+        if cell is not None and cell.doc is not None and (cell.doc.curves or cell.doc.surfaces):
+            cell.show_big()
 
     def show_greek(self) -> None:
         if self._greek is None:
@@ -270,18 +291,22 @@ class MainWindow(QMainWindow):
         self._greek.activateWindow()
 
     def insert_text(self, text: str) -> None:
-        """Insère au curseur de l'éditeur (depuis la fenêtre des lettres grecques)."""
-        self.editor.insertPlainText(text)
-        self.editor.setFocus()
+        """Insère au curseur de la cellule en cours (depuis la fenêtre des lettres grecques)."""
+        if self.editor is not None:
+            self.editor.insertPlainText(text)
+            self.editor.setFocus()
 
-    def describe(self, word: str) -> str | None:
-        """Info-bulle d'un mot : sa valeur ou sa formule, et le sens de sa fiche."""
-        lines = [text for text in [self.doc.describe(word)] if text]
+    def describe_in(self, doc: Document | None, word: str) -> str | None:
+        """Info-bulle d'un mot dans une cellule : sa valeur ou sa formule, et sa fiche."""
+        lines = [text for text in [doc.describe(word) if doc else None] if text]
         if fiche := fiche_for_word(word):
             name = word.rstrip("'")
             lines.append(f"{name} : {fiche.summary}")
             lines.append("Ctrl+clic : comprendre")
         return "\n".join(lines) or None
+
+    def describe(self, word: str) -> str | None:
+        return self.describe_in(self.doc, word)
 
     def open_fiche_for(self, word: str | None) -> bool:
         """Ouvre la fiche du mot ; False s'il n'en a pas."""
@@ -293,30 +318,39 @@ class MainWindow(QMainWindow):
 
     def contextual_help(self) -> None:
         """F1 : la fiche du mot sous le curseur, sinon l'aide du langage."""
-        if not self.open_fiche_for(self.editor.word_at(self.editor.textCursor())):
+        editor = self.editor
+        if editor is None or not self.open_fiche_for(editor.word_at(editor.textCursor())):
             self.show_help()
 
     def show_cours(self, fiche_id: str | None = None) -> None:
         if fiche_id:
             self._cours.show_fiche(fiche_id)
-        self.tabs.setCurrentWidget(self._cours)
-
-    def open_example(self, code: str) -> None:
-        """« Ouvrir dans l'éditeur » : l'exemple devient un nouveau brouillon
-        (le document en cours est d'abord enregistré, comme pour Fichier › Nouveau)."""
-        if not self._leave_current():
-            return
-        self._set_text(code, path=None)
-        self.settings.setValue("last_file", "")
-        self.editor.document().setModified(True)   # le brouillon sera enregistré
-        self.autosave()
-        # On quitte la fiche pour voir le dessin (l'onglet Comprendre la garde ouverte).
-        self.redraw()
-        surfaces_only = self.doc.surfaces and not self.doc.curves
-        self.tabs.setCurrentWidget(self.plot3d if surfaces_only else self.view2d)
+        self.side.show()
+        self.side.setCurrentWidget(self._cours)
 
     def show_help(self) -> None:
-        self.tabs.setCurrentWidget(self._help)
+        self.side.show()
+        self.side.setCurrentWidget(self._help)
+
+    def _on_link(self, url) -> None:
+        """Un lien dans un texte du document : une fiche (fiche:id) s'ouvre dans Comprendre."""
+        scheme, _, target = url.toString().partition(":")
+        if scheme == "fiche":
+            from grapher.cours import load_fiches
+
+            if target in load_fiches():
+                self.show_cours(target)
+
+    def open_example(self, code: str) -> None:
+        """« Ajouter à mon cahier » (depuis une fiche) : une cellule à la fin du document."""
+        self.notebook.add_code(code)
+
+    def copy_to_notebook(self, text: str) -> None:
+        """« Copier dans un nouveau cahier » depuis une fiche : un nouveau document."""
+        if self._leave_current():
+            self._set_text(text, path=None)
+            self.settings.setValue("last_file", "")
+            self._on_changed()   # le brouillon est écrit
 
     def _fill_recent_menu(self) -> None:
         self.recent_menu.clear()
@@ -324,9 +358,8 @@ class MainWindow(QMainWindow):
         if not files:
             self.recent_menu.addAction("(aucun)").setEnabled(False)
             return
-        for i, name in enumerate(files, start=1):
-            path = Path(name)
-            label = f"&{i % 10}  {path.name}    {path.parent}"
+        for path in files:
+            label = os.path.basename(path)
             self.recent_menu.addAction(label, lambda p=path: self.open_path(p))
         self.recent_menu.addSeparator()
         self.recent_menu.addAction("Effacer l'historique", self._clear_recent)
@@ -353,17 +386,24 @@ class MainWindow(QMainWindow):
 
     # --- fichiers ---------------------------------------------------------
 
+    def text(self) -> str:
+        """Le document, tel qu'il est enregistré."""
+        return document_text(self.notebook.blocks_value())
+
     def _set_text(self, text: str, path: Path | None) -> None:
+        self._set_blocks(document_blocks(text), path)
+
+    def _set_blocks(self, blocks, path: Path | None) -> None:
         self.path = path
-        self.editor.setPlainText(text)
+        self.notebook.load(blocks)
         self._autosave_timer.stop()
-        self.editor.document().setModified(False)
+        self.modified = False
         self.setWindowModified(False)
         title = path.name if path else "Sans titre (brouillon)"
         self.setWindowTitle(f"{title}[*] — Grapher")
         self.statusBar().showMessage(str(path) if path else "Brouillon non nommé : "
                                      "Fichier > Enregistrer sous pour lui donner un nom")
-        self.redraw()
+        self._update_line()
 
     def _dialog_dir(self) -> str:
         if self.path:
@@ -372,7 +412,7 @@ class MainWindow(QMainWindow):
 
     def new_file(self) -> None:
         if self._leave_current():
-            self._set_text("", path=None)
+            self._set_blocks([("code", "")], path=None)
             self.settings.setValue("last_file", "")
 
     def open_file(self) -> None:
@@ -381,6 +421,7 @@ class MainWindow(QMainWindow):
             self.open_path(Path(name))
 
     def open_path(self, path: Path) -> None:
+        path = Path(path)
         if self.path is not None and _same_file(self.path, path):
             return
         if not path.is_file():
@@ -403,62 +444,39 @@ class MainWindow(QMainWindow):
     def _write(self, path: Path) -> bool:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(self.editor.toPlainText(), encoding="utf-8")
+            path.write_text(self.text(), encoding="utf-8")
         except OSError as exc:
             self.statusBar().showMessage(f"Échec de l'enregistrement de {path} : {exc}")
             return False
         return True
 
+    def _on_changed(self) -> None:
+        self.modified = True
+        self.setWindowModified(True)
+        self._autosave_timer.start()
+
     def autosave(self) -> None:
         """Enregistre le fichier en cours (ou le brouillon) s'il a changé."""
         self._autosave_timer.stop()
-        if not self.editor.document().isModified():
+        if not self.modified:
             return
         target = self.path or self.draft_path
         if self._write(target):
-            self.editor.document().setModified(False)
+            self.modified = False
+            self.setWindowModified(False)
             what = self.path.name if self.path else "Brouillon"
             self.statusBar().showMessage(
                 f"{what} enregistré automatiquement à {datetime.now():%H:%M:%S}", 5000
             )
 
-    def _notebook_link(self, url) -> None:
-        """Un lien dans un texte du cahier : une fiche (fiche:id) s'ouvre dans Comprendre."""
-        scheme, _, target = url.toString().partition(":")
-        if scheme == "fiche":
-            from grapher.cours import load_fiches
-
-            if target in load_fiches():
-                self.show_cours(target)
-
-    def copy_to_notebook(self, text: str) -> None:
-        """« Copier dans un cahier » depuis une fiche : un nouveau cahier (brouillon)."""
-        self.tabs.setCurrentWidget(self.notebook)
-        if self.notebook.leave_current():
-            self.notebook.load_text(text, None)
-            self.notebook._changed()   # le brouillon est écrit
-            self.settings.setValue("last_cahier", "")
-
-    def new_notebook(self) -> None:
-        self.tabs.setCurrentWidget(self.notebook)
-        self.notebook.new()
-
-    def open_notebook(self) -> None:
-        self.tabs.setCurrentWidget(self.notebook)
-        self.notebook.open_file()
-
     def save(self) -> bool:
-        if self.tabs.currentWidget() is self.notebook:   # Ctrl+S dans l'onglet Cahier
-            return self.notebook.save()
         if self.path is None:
             return self.save_as()
-        self.editor.document().setModified(True)  # force l'écriture immédiate
+        self.modified = True   # force l'écriture immédiate
         self.autosave()
-        return not self.editor.document().isModified()
+        return not self.modified
 
     def save_as(self) -> bool:
-        if self.tabs.currentWidget() is self.notebook:
-            return self.notebook.save_as()
         start = str(self.path) if self.path else str(Path(self._dialog_dir()) / "sans titre.graph")
         name, _ = QFileDialog.getSaveFileName(self, "Enregistrer sous", start, FILE_FILTER)
         if not name:
@@ -470,7 +488,8 @@ class MainWindow(QMainWindow):
         if self.path is None:
             self.draft_path.unlink(missing_ok=True)  # le brouillon a maintenant un nom
         self.path = path
-        self.editor.document().setModified(False)
+        self.modified = False
+        self.setWindowModified(False)
         self.setWindowTitle(f"{path.name}[*] — Grapher")
         self.statusBar().showMessage(str(path))
         self._add_recent(path)
@@ -483,7 +502,7 @@ class MainWindow(QMainWindow):
         serait écrasé par le document suivant : on propose de le nommer.
         """
         self.autosave()
-        if self.path is not None or not self.editor.toPlainText().strip():
+        if self.path is not None or not self.text().strip():
             return True
         box = QMessageBox(
             QMessageBox.Icon.Question, "Grapher",
@@ -510,24 +529,34 @@ class MainWindow(QMainWindow):
         # Rien à demander : le fichier (ou le brouillon) est enregistré,
         # et il sera rouvert au prochain lancement.
         self.autosave()
-        self.notebook.autosave()
         self.settings.setValue("last_file", str(self.path) if self.path else "")
         self.settings.sync()
+        for cell in self.notebook.cells():
+            for view in list(cell.big_views):
+                view.close()
         event.accept()
 
-    # --- tracé ------------------------------------------------------------
-
-    def _on_text_changed(self) -> None:
-        self._redraw_timer.start()
-        if self.editor.document().isModified():
-            self._autosave_timer.start()
+    # --- la ligne du curseur ------------------------------------------------
 
     def toggle_math(self, enabled: bool) -> None:
-        """Affichage › Notation mathématique : montre ou cache le bandeau (choix mémorisé)."""
+        """Affichage › Notation mathématique : le bandeau et les résultats (choix mémorisé)."""
         self._math_enabled = enabled
         self.settings.setValue("math_view", enabled)
+        self.notebook.set_math(enabled)
+        self._update_line()
+
+    def redraw(self) -> None:
+        """Recalcule la cellule en cours tout de suite."""
+        if self.cell is not None:
+            self.cell.evaluate()
+
+    def _update_line(self) -> None:
+        if self.editor is None:
+            self.math.show_latex(None)
+            self.formula.hide()
+            return
+        self._update_formula()
         self._update_math()
-        self._update_results()
 
     def _update_math(self) -> None:
         """Le bandeau suit la ligne du curseur ; rien pour trace(…), une propriété, un
@@ -543,11 +572,6 @@ class MainWindow(QMainWindow):
                                     self.doc.describe(definition.group(1)),
                                     self.doc.vectors, functions)
         self.math.show_latex(latex)
-
-    def _update_results(self) -> None:
-        doc = self.doc
-        rows = [(n, text, doc.output_latex.get(n)) for n, text in doc.outputs]
-        self.results.show_results(results_text(doc), rows, self._math_enabled)
 
     def _update_formula(self) -> None:
         """Affiche la formule calculée de la fonction (ou la valeur de la variable)
@@ -569,42 +593,6 @@ class MainWindow(QMainWindow):
             formulas = [f for f in map(self.doc.describe, words) if f]
         self.formula.setText("\n".join(formulas))
         self.formula.setVisible(bool(formulas))
-
-    def redraw(self) -> None:
-        doc = self.doc = parse_document(self.editor.toPlainText())
-        self._update_formula()
-        self._update_math()   # u vient de devenir un vecteur : sa flèche dans le bandeau
-
-        drawable = [f for f in doc.functions
-                    if not f.expression.is_matrix or f.expression.is_parametric]
-        if doc.traced is None and drawable:
-            names = ", ".join(f.name for f in drawable[:3])
-            self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "
-                              f"par exemple  trace({names})")
-        self.hint.setVisible(doc.traced is None and bool(drawable))
-
-        self.errors.setText("\n".join(f"Ligne {n} : {msg}" for n, msg in doc.errors))
-        self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
-        self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
-        self.editor.set_annotations(doc.outputs, doc.output_parts)
-        self._update_results()
-
-        curves, surfaces = doc.curves, doc.surfaces
-        self.plot2d.set_functions(curves)
-        self.plot3d.set_functions(surfaces)
-        self.animation.set_duration(doc.animation_duration)
-        self.plot2d.set_time(self.animation.time if doc.animation_duration else 0.0)
-        self.tabs.setTabText(0, f"2D ({len(curves)})")
-        self.tabs.setTabText(1, f"3D ({len(surfaces)})")
-
-        # Bascule seule sur l'onglet qui a du contenu si l'autre est vide (sauf si on lit
-        # une fiche ou l'aide : la frappe ne doit pas les faire disparaître).
-        if self.tabs.currentWidget() not in (self.view2d, self.plot3d):
-            pass
-        elif surfaces and not curves:
-            self.tabs.setCurrentWidget(self.plot3d)
-        elif curves and not surfaces:
-            self.tabs.setCurrentWidget(self.view2d)
 
 
 def install_french(app: QApplication) -> None:

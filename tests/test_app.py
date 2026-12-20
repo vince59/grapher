@@ -31,15 +31,19 @@ def make_window(qapp, tmp_path):
 
 
 def _type(window, text):
+    """Le document devient une seule cellule contenant ``text`` (à enregistrer)."""
+    if len(window.notebook.blocks) != 1:
+        window._set_blocks([("code", "")], window.path)
     window.editor.setPlainText(text)
-    window.editor.document().setModified(True)
 
 
 def test_premier_lancement_affiche_l_exemple(make_window):
     window = make_window()
     window.restore_session()
     assert window.path is None
-    assert window.editor.toPlainText() == EXAMPLE
+    # Un texte de bienvenue, puis l'exemple dans une cellule.
+    assert [kind for kind, _ in window.notebook.blocks_value()] == ["texte", "code"]
+    assert window.editor.toPlainText() + "\n" == EXAMPLE
 
 
 def test_sauvegarde_automatique_du_fichier(make_window, tmp_path):
@@ -51,7 +55,7 @@ def test_sauvegarde_automatique_du_fichier(make_window, tmp_path):
     _type(window, "f(x) = 2x\n")
     window.autosave()
     assert file.read_text(encoding="utf-8") == "f(x) = 2x\n"
-    assert not window.editor.document().isModified()
+    assert not window.modified
 
 
 def test_brouillon_retrouve_au_lancement_suivant(make_window, tmp_path):
@@ -64,7 +68,7 @@ def test_brouillon_retrouve_au_lancement_suivant(make_window, tmp_path):
     again = make_window()
     again.restore_session()
     assert again.path is None
-    assert again.editor.toPlainText() == "g(x) = cos(x)\n"
+    assert again.text() == "g(x) = cos(x)\n"
 
 
 def test_dernier_fichier_rouvert(make_window, tmp_path):
@@ -80,7 +84,7 @@ def test_dernier_fichier_rouvert(make_window, tmp_path):
     again = make_window()
     again.restore_session()
     assert again.path == b
-    assert again.editor.toPlainText() == "b(x) = 2\n"
+    assert again.text() == "b(x) = 2\n"
 
 
 def test_dernier_fichier_disparu(make_window, tmp_path):
@@ -101,6 +105,7 @@ def test_historique(make_window, tmp_path):
     window = make_window()
     window.restore_session()
     window.editor.clear()  # brouillon vide : pas de question en changeant de fichier
+    window._set_text("", None)
     files = []
     for i in range(MAX_RECENT + 2):
         f = tmp_path / f"f{i}.graph"

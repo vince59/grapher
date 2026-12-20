@@ -93,7 +93,8 @@ def test_dessin_point_mobile_et_ombres(qapp, tmp_path):
     assert np.allclose([px[0], py[0]], [-1, 0], atol=1e-9)
     assert window.animation.isVisible() or not window.isVisible()
 
-    window._set_text("f(x) = x\ntrace(f)\n", None)
+    window.cell.editor.setPlainText("f(x) = x\ntrace(f)")   # la même cellule, redessinée
+    window.redraw()
     assert not plot.getViewBox().state["aspectLocked"] and plot._mobiles == []
     window.deleteLater()
 
