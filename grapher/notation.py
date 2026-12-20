@@ -1,0 +1,475 @@
+"""Notation mathématique : une ligne du langage traduite en LaTeX, **dans l'ordre tapé**.
+
+    carre(x) = 4/pi somme(sin((2k-1) x)/(2k-1), k, 1, 20)
+    ->  \\mathrm{carre}(x) = \\frac{4}{\\pi} \\, \\sum_{k=1}^{20} \\frac{\\sin((2k - 1) \\, x)}{2k - 1}
+
+SymPy n'est pas utilisé : il réordonne et simplifie (4/pi somme(…) deviendrait
+4 somme(…)/pi), et le rendu ne ressemblerait plus à la saisie. Un petit analyseur suit les
+priorités du langage : comparaisons < décalages < + - < * / et multiplication implicite
+< moins unaire < puissance (à droite) < factorielle, appel, indice.
+
+``line_latex(ligne)`` rend une définition (f(x) = …, a = …) ou un affiche(…) ; None pour le
+reste (trace, propriétés, commentaires) ou une ligne en cours de frappe.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from grapher.greek import GREEK
+
+
+class NotationError(ValueError):
+    """Ligne que le traducteur ne sait pas lire (souvent : en cours de frappe)."""
+
+
+# ---------------------------------------------------------------------------- jetons
+_TOKEN = re.compile(r"""
+    (?P<space>\s+)
+  | (?P<number>0[xX][0-9A-Fa-f]+|0[bB][01]+|0[oO][0-7]+
+              |\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\.\d+)
+  | (?P<name>[^\W\d]\w*'*)
+  | (?P<string>"[^"]*"|«[^»]*»)
+  | (?P<op><<|>>|<=|>=|==|!=|[-+*/^!<>(),;\[\]])
+""", re.VERBOSE)
+
+
+@dataclass
+class Token:
+    kind: str
+    text: str
+
+
+def tokenize(source: str) -> list[Token]:
+    tokens, pos = [], 0
+    while pos < len(source):
+        match = _TOKEN.match(source, pos)
+        if not match:
+            raise NotationError(f"caractère inattendu : {source[pos]!r}")
+        if match.lastgroup != "space":
+            tokens.append(Token(match.lastgroup, match.group()))
+        pos = match.end()
+    return tokens
+
+
+# ---------------------------------------------------------------------------- arbre
+# Nœuds : tuples dont le premier élément est le type.
+#   ("num", "3.5")  ("name", "x")  ("str", "texte")  ("paren", n)  ("call", nom, [args])
+#   ("matrix", [[…], […]])  ("index", n, [args])  ("bin", op, a, b)  ("neg", n)
+#   ("pos", n)  ("fact", n)  ("cmp", [n…], [op…])
+
+VARIABLES = {"x", "y", "t"}
+CONSTANTS = {"pi", "π", "e", "i"}
+_COMPARISONS = {"<", ">", "<=", ">=", "==", "!="}
+_BINARY = {"<<": 20, ">>": 20, "+": 30, "-": 30, "*": 40, "/": 40, "^": 60}
+_IMPLICIT = 40
+_APPLIED = {"sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "exp",
+            "log", "ln", "sqrt", "abs"}   # s'écrivent aussi sans parenthèses : sin x
+_UNARY = 50
+
+
+class Parser:
+    def __init__(self, tokens: list[Token]):
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self) -> Token | None:
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+
+    def take(self, text: str | None = None) -> Token:
+        token = self.peek()
+        if token is None or (text is not None and token.text != text):
+            raise NotationError(f"attendu {text!r}")
+        self.pos += 1
+        return token
+
+    def parse(self):
+        node = self.expression()
+        if self.peek() is not None:
+            raise NotationError(f"en trop : {self.peek().text!r}")
+        return node
+
+    def expression(self):
+        """Comparaisons enchaînées (0 < x < 1), au niveau le plus bas."""
+        first = self.binary(0)
+        operands, ops = [first], []
+        while (token := self.peek()) is not None and token.text in _COMPARISONS:
+            self.take()
+            ops.append(token.text)
+            operands.append(self.binary(0))
+        return ("cmp", operands, ops) if ops else first
+
+    def _starts_term(self, token: Token | None) -> bool:
+        return token is not None and (token.kind in ("number", "name", "string")
+                                      or token.text in ("(", "["))
+
+    def binary(self, min_bp: int):
+        left = self.prefix()
+        while True:
+            token = self.peek()
+            if token is None:
+                return left
+            if token.kind == "op" and token.text in _BINARY:
+                bp = _BINARY[token.text]
+                if bp <= min_bp:
+                    return left
+                self.take()   # ^ : la droite se lit d'abord (2^3^2 = 2^(3^2))
+                right = self.binary(bp - 1 if token.text == "^" else bp)
+                left = ("bin", token.text, left, right)
+            elif self._starts_term(token):   # 2x, (x + 1)(x - 1), 4/pi somme(…)
+                if _IMPLICIT <= min_bp:
+                    return left
+                left = ("bin", "", left, self.binary(_IMPLICIT))
+            else:
+                return left
+
+    def prefix(self):
+        token = self.peek()
+        if token is not None and token.text in ("-", "+"):
+            self.take()
+            operand = self.binary(_UNARY)
+            return ("neg" if token.text == "-" else "pos", operand)
+        return self.postfix(self.primary())
+
+    def postfix(self, node):
+        while (token := self.peek()) is not None:
+            if token.text == "!":
+                self.take()
+                node = ("fact", node)
+            elif token.text == "[" and node[0] in ("name", "call", "paren", "index"):
+                self.take()
+                args = self.arguments("]")
+                node = ("index", node, args)
+            else:
+                return node
+        return node
+
+    def arguments(self, closing: str) -> list:
+        args = []
+        if self.peek() is not None and self.peek().text == closing:
+            self.take()
+            return args
+        while True:
+            args.append(self.expression())
+            token = self.take()
+            if token.text == closing:
+                return args
+            if token.text != ",":
+                raise NotationError(f"attendu « , » ou « {closing} »")
+
+    def primary(self):
+        token = self.take()
+        if token.kind == "number":
+            return ("num", token.text)
+        if token.kind == "string":
+            return ("str", token.text[1:-1].strip() if token.text[0] == "«" else token.text[1:-1])
+        if token.kind == "name":
+            name = token.text
+            following = self.peek()
+            if following is not None and following.text == "(" \
+                    and name not in VARIABLES and name not in CONSTANTS:
+                self.take()
+                return ("call", name, self.arguments(")"))
+            if name in _APPLIED and self._starts_term(following):   # sin x
+                return ("call", name, [self.postfix(self.primary())])
+            return ("name", name)
+        if token.text == "(":
+            inner = self.expression()
+            self.take(")")
+            return ("paren", inner)
+        if token.text == "[":
+            return self.matrix()
+        raise NotationError(f"inattendu : {token.text!r}")
+
+    def matrix(self):
+        rows, row = [], []
+        while True:
+            row.append(self.expression())
+            token = self.take()
+            if token.text == ",":
+                continue
+            rows.append(row)
+            row = []
+            if token.text == "]":
+                return ("matrix", rows)
+            if token.text != ";":
+                raise NotationError("attendu « , », « ; » ou « ] »")
+
+
+def parse_formula(source: str):
+    return Parser(tokenize(source)).parse()
+
+
+# ---------------------------------------------------------------------------- LaTeX
+_GREEK = {g.key: "\\" + g.key for g in GREEK}
+_GREEK.update({g.key.capitalize(): "\\" + g.key.capitalize() for g in GREEK
+               if not g.latin_upper})                 # Delta, Omega (pas Alpha : c'est A)
+_GREEK.update({"pi": "\\pi", "π": "\\pi"})
+_FUNCTION_NAMES = {
+    "sin": "\\sin", "cos": "\\cos", "tan": "\\tan", "sinh": "\\sinh", "cosh": "\\cosh",
+    "tanh": "\\tanh", "asin": "\\arcsin", "acos": "\\arccos", "atan": "\\arctan",
+    "log": "\\ln", "ln": "\\ln", "arg": "\\arg", "det": "\\det",
+    "re": "\\operatorname{Re}", "im": "\\operatorname{Im}",
+}
+# Dans \text{…}, latex2mathml (utilisé par ziamath) recopie < et & tels quels dans du XML :
+# on les écrit en entités XML, sinon le rendu échoue.
+_TEXT_ESCAPES = {"\\": "\\backslash ", "{": "\\{", "}": "\\}", "_": "\\_", "%": "\\%",
+                 "$": "\\$", "#": "\\#", "^": "\\^{}", "~": "\\~{}",
+                 "<": "&lt;", ">": "&gt;", "&": "&amp;"}
+
+
+def _text(value: str) -> str:
+    return "\\text{" + "".join(_TEXT_ESCAPES.get(c, c) for c in value) + "}"
+
+
+def _name(name: str) -> str:
+    """x -> x ; vitesse -> \\mathrm{vitesse} ; alpha -> \\alpha ; v_max -> v_{\\mathrm{max}} ;
+    f'' -> f''."""
+    primes = len(name) - len(name.rstrip("'"))
+    base = name.rstrip("'")
+    if base in _GREEK:
+        out = _GREEK[base]
+    elif "_" in base and (len(head := base.split("_", 1)[0]) == 1 or head in _GREEK) \
+            and base.split("_", 1)[1]:
+        sub = base.split("_", 1)[1]
+        out = f"{_name(head)}_{{{_name(sub)}}}"      # v_max, x_1, alpha_0
+    elif len(base) == 1:
+        out = base
+    else:
+        out = "\\mathrm{" + base.replace("_", "\\_") + "}"
+    return out + "'" * primes
+
+
+def _number(text: str) -> str:
+    lower = text.lower()
+    if lower.startswith(("0x", "0b", "0o")):
+        base = {"x": 16, "b": 2, "o": 8}[lower[1]]
+        return f"\\mathrm{{{text[2:].upper()}}}_{{{base}}}"
+    mantissa, _, exponent = lower.partition("e")
+    out = mantissa.replace(".", "{,}")   # virgule décimale
+    if exponent:
+        out += f" \\times 10^{{{int(exponent)}}}"
+    return out
+
+
+_TALL = ("\\frac", "\\sum", "\\int", "\\begin", "\\binom", "\\sqrt")
+
+
+def _parens(text: str) -> str:
+    """( … ) : des parenthèses qui grandissent seulement autour d'un contenu haut (une
+    fraction, une somme) ; sinon de simples parenthèses, collées au nom : f(x), sin(2x)."""
+    if any(mark in text for mark in _TALL):
+        return f"\\left({text}\\right)"
+    return f"({text})"
+
+
+def _strip(node):
+    """Les parenthèses tapées autour d'un numérateur, d'un exposant ou d'un argument ne se
+    dessinent pas : la barre de fraction, la hauteur de l'exposant les remplacent."""
+    while node[0] == "paren":
+        node = node[1]
+    return node
+
+
+def _is_atom(node) -> bool:
+    """Se lit sans parenthèses devant un exposant ou une factorielle."""
+    return node[0] in ("num", "name", "paren", "call", "matrix", "index", "fact") \
+        and not (node[0] == "num" and node[1].lower().startswith(("0x", "0b", "0o")))
+
+
+def _wrap(node) -> str:
+    """Le nœud, entre parenthèses s'il ne se lit pas d'un bloc."""
+    text = latex(node)
+    return text if _is_atom(node) else _parens(text)
+
+
+def _sum_body(node) -> str:
+    """Ce qui suit Σ ou ∫ : entre parenthèses si c'est une somme de termes."""
+    inner = _strip(node)
+    if inner[0] in ("bin",) and inner[1] in ("+", "-") or inner[0] in ("neg", "cmp"):
+        return _parens(latex(inner))
+    return latex(inner)
+
+
+def _call(name: str, args: list) -> str:
+    n = len(args)
+    a = [latex(_strip(arg)) for arg in args]
+    if name == "sqrt" and n == 1:
+        return f"\\sqrt{{{a[0]}}}"
+    if name == "abs" and n == 1:
+        return f"\\left|{a[0]}\\right|"
+    if name == "exp" and n == 1:
+        return f"e^{{{a[0]}}}"
+    if name == "floor" and n == 1:
+        return f"\\left\\lfloor {a[0]} \\right\\rfloor"
+    if name == "ceil" and n == 1:
+        return f"\\left\\lceil {a[0]} \\right\\rceil"
+    if name == "factorielle" and n == 1:
+        return f"{_wrap(_strip(args[0]))}!"
+    if name == "combinaison" and n == 2:
+        return f"\\binom{{{a[0]}}}{{{a[1]}}}"
+    if name == "arrangement" and n == 2:
+        return f"A_{{{a[0]}}}^{{{a[1]}}}"
+    if name == "conj" and n == 1:
+        return f"\\overline{{{a[0]}}}"
+    if name == "inv" and n == 1:
+        return f"{{{_wrap(_strip(args[0]))}}}^{{-1}}"
+    if name == "transpose" and n == 1:
+        return f"{{{_wrap(_strip(args[0]))}}}^{{\\mathsf{{T}}}}"
+    if name == "norme" and n == 1:
+        return f"\\left\\lVert {a[0]} \\right\\rVert"
+    if name == "identite" and n == 1:
+        return f"I_{{{a[0]}}}"
+    if name == "si" and n >= 2:
+        rows = [f"{a[i + 1]} & \\text{{si }} {a[i]}" for i in range(0, n - n % 2, 2)]
+        if n % 2:
+            rows.append(f"{a[-1]} & \\text{{sinon}}")
+        return "\\begin{cases} " + " \\\\ ".join(rows) + " \\end{cases}"
+    if name == "somme" and n == 4:
+        return f"\\sum_{{{a[1]}={a[2]}}}^{{{a[3]}}} {_sum_body(args[0])}"
+    if name == "integrale" and n == 4:
+        return f"\\int_{{{a[2]}}}^{{{a[3]}}} {_sum_body(args[0])} \\, d{a[1]}"
+    if name == "primitive" and n in (2, 4):
+        out = f"\\int {_sum_body(args[0])} \\, d{a[1]}"
+        if n == 4:
+            out += f" \\quad \\text{{(valant }} {a[3]} \\text{{ en }} {a[1]} = {a[2]}\\text{{)}}"
+        return out
+    if name == "derive" and n >= 2:
+        variables = a[1:]
+        if n == 3 and _strip(args[2])[0] == "num":   # derive(f, x, 2)
+            order = a[2]
+            return f"\\frac{{d^{{{order}}}}}{{d{a[1]}^{{{order}}}}} {_wrap(_strip(args[0]))}"
+        if len(variables) == 1:
+            return f"\\frac{{d}}{{d{a[1]}}} {_wrap(_strip(args[0]))}"
+        bottom = " \\, ".join(f"\\partial {v}" for v in variables)
+        return f"\\frac{{\\partial^{{{len(variables)}}}}}{{{bottom}}} {_wrap(_strip(args[0]))}"
+    if name == "depuis_base" and n == 2 and _strip(args[0])[0] == "str":
+        return f"\\mathrm{{{_strip(args[0])[1].upper()}}}_{{{a[1]}}}"
+    if name == "en_base" and n == 2:
+        return f"{_wrap(_strip(args[0]))}_{{10}} \\to \\text{{base }} {a[1]}"
+    if name == "convertir" and n == 3:
+        return f"{a[0]} \\, \\mathrm{{{a[1]}}} \\to \\mathrm{{{a[2]}}}"
+    if name == "tableau" and n == 2:
+        return f"\\text{{tableau de }} {a[0]} \\, \\mathrm{{{a[1]}}}"
+    if name in _FUNCTION_NAMES:
+        return f"{_FUNCTION_NAMES[name]}{_parens(', '.join(a))}"
+    head = f"\\operatorname{{{name}}}" if name in ("et", "ou", "oux", "non") else _name(name)
+    return f"{head}{_parens(', '.join(a))}"
+
+
+_OPERATOR = {"+": "+", "-": "-", "<<": "\\ll", ">>": "\\gg"}
+_COMPARE = {"<": "<", ">": ">", "<=": "\\leq", ">=": "\\geq", "==": "=", "!=": "\\neq"}
+
+
+def latex(node) -> str:
+    kind = node[0]
+    if kind == "num":
+        return _number(node[1])
+    if kind == "name":
+        return _name(node[1])
+    if kind == "str":
+        return _text(node[1])
+    if kind == "paren":
+        return _parens(latex(node[1]))
+    if kind == "call":
+        return _call(node[1], node[2])
+    if kind == "matrix":
+        rows = " \\\\ ".join(" & ".join(latex(_strip(c)) for c in row) for row in node[1])
+        return f"\\begin{{bmatrix}} {rows} \\end{{bmatrix}}"
+    if kind == "index":
+        return f"{{{latex(node[1])}}}_{{{', '.join(latex(_strip(a)) for a in node[2])}}}"
+    if kind == "neg":   # {-} : un signe, pas une soustraction (pas d'espace après « = »)
+        return f"{{-}}{latex(node[1])}"
+    if kind == "pos":
+        return f"{{+}}{latex(node[1])}"
+    if kind == "fact":
+        return f"{_wrap(node[1])}!"
+    if kind == "cmp":
+        out = latex(node[1][0])
+        for op, operand in zip(node[2], node[1][1:]):
+            out += f" {_COMPARE[op]} {latex(operand)}"
+        return out
+    op, left, right = node[1], node[2], node[3]
+    if op == "/":
+        return f"\\frac{{{latex(_strip(left))}}}{{{latex(_strip(right))}}}"
+    if op == "^":
+        base = latex(left) if _is_atom(left) else _parens(latex(left))
+        return f"{{{base}}}^{{{latex(_strip(right))}}}"
+    if op in ("*", ""):
+        l, r = latex(left), latex(right)
+        # Le × tapé reste visible ; la multiplication implicite (2x) est une juxtaposition,
+        # sauf entre deux nombres (2 × 3 et non 23).
+        if op == "*" or r[:1].isdigit() or r.startswith(("-", "+")):
+            return f"{l} \\times {r}"
+        if left[0] == "num":   # 2k, 2\pi, 3\sin(x) : collés, comme on l'écrit à la main
+            return f"{l}{r}" if r[:1].isalpha() or r.startswith("\\") else f"{l} {r}"
+        return f"{l} \\, {r}"
+    return f"{latex(left)} {_OPERATOR[op]} {latex(right)}"
+
+
+def formula_latex(source: str) -> str:
+    return latex(parse_formula(source))
+
+
+# ---------------------------------------------------------------------------- lignes
+_HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
+_VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")
+_DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
+_COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
+
+
+def _without_comment(line: str) -> str:
+    match = _COMMENT.search(line)
+    return line[:match.start()] if match else line
+
+
+def _display_pieces(content: str) -> list[str]:
+    """Arguments de affiche(…) : un texte, une formule, format(formule {…})."""
+    pieces, depth, start, quote = [], 0, 0, None
+    for i, char in enumerate(content):
+        if quote:
+            if char == quote:
+                quote = None
+            continue
+        if char in "\"«":
+            quote = "\"" if char == "\"" else "»"
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            pieces.append(content[start:i])
+            start = i + 1
+    pieces.append(content[start:])
+    out = []
+    for piece in pieces:
+        piece = re.sub(r"\{[^{}]*\}\s*\)?\s*$", lambda m: ")" if ")" in m.group() else "",
+                       piece).strip()                     # {décimales: 2} : la mise en forme
+        piece = re.sub(r"^format\s*\((.*)\)$", r"\1", piece).strip()
+        if not piece:
+            continue
+        node = parse_formula(piece)
+        out.append(latex(node))
+    return out
+
+
+def line_latex(line: str) -> str | None:
+    """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe)."""
+    text = _without_comment(line).strip()
+    if not text:
+        return None
+    try:
+        if header := _HEADER.match(text):
+            name, params, body = header.groups()
+            params = ", ".join(_name(p.strip()) for p in params.split(",") if p.strip())
+            return f"{_name(name)}({params}) = {formula_latex(body)}"
+        if display := _DISPLAY.match(text):
+            pieces = _display_pieces(display.group(1))
+            return " \\; ".join(pieces) if pieces else None
+        if vardef := _VARDEF.match(text):
+            name, body = vardef.groups()
+            return f"{_name(name)} = {formula_latex(body)}"
+    except (NotationError, IndexError, KeyError, ValueError):
+        return None
+    return None

@@ -40,6 +40,8 @@ from grapher.document import (
 )
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
 from grapher.editor import Editor
+from grapher.mathview import MathBanner
+from grapher.notation import line_latex
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
 from grapher.animation import AnimationBar
@@ -116,6 +118,10 @@ class MainWindow(QMainWindow):
         self.formula.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.formula.hide()
 
+        # La ligne du curseur en notation mathématique (fractions, Σ, racines…).
+        self.math = MathBanner()
+        self._math_enabled = self.settings.value("math_view", True, type=bool)
+
         # Résultats de tous les affiche(…), toujours visibles (même si la ligne est longue).
         self.results = QLabel()
         self.results.setStyleSheet(
@@ -140,6 +146,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.editor, stretch=1)
+        layout.addWidget(self.math)
         layout.addWidget(self.results)
         layout.addWidget(self.formula)
         layout.addWidget(self.hint)
@@ -177,6 +184,8 @@ class MainWindow(QMainWindow):
         self._autosave_timer.timeout.connect(self.autosave)
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._update_formula)
+        self.editor.cursorPositionChanged.connect(self._update_math)
+        self.editor.textChanged.connect(self._update_math)   # Suppr ne bouge pas le curseur
         self.editor.document().modificationChanged.connect(self.setWindowModified)
 
     # --- démarrage --------------------------------------------------------
@@ -222,6 +231,10 @@ class MainWindow(QMainWindow):
 
         view_menu = self.menuBar().addMenu("A&ffichage")
         view_menu.addAction("&Recentrer les courbes", QKeySequence("Ctrl+0"), self.fit_view)
+        math_action = view_menu.addAction("&Notation mathématique de la ligne",
+                                          QKeySequence("Ctrl+M"), self.toggle_math)
+        math_action.setCheckable(True)
+        math_action.setChecked(self._math_enabled)
 
         cours_menu = self.menuBar().addMenu("&Comprendre")
         cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"), self.show_cours)
@@ -469,6 +482,19 @@ class MainWindow(QMainWindow):
         self._redraw_timer.start()
         if self.editor.document().isModified():
             self._autosave_timer.start()
+
+    def toggle_math(self, enabled: bool) -> None:
+        """Affichage › Notation mathématique : montre ou cache le bandeau (choix mémorisé)."""
+        self._math_enabled = enabled
+        self.settings.setValue("math_view", enabled)
+        self._update_math()
+
+    def _update_math(self) -> None:
+        """Le bandeau suit la ligne du curseur ; rien pour trace(…), une propriété, un
+        commentaire, ou une ligne en cours de frappe que le traducteur ne sait pas lire."""
+        latex = line_latex(self.editor.textCursor().block().text()) \
+            if self._math_enabled else None
+        self.math.show_latex(latex)
 
     def _update_formula(self) -> None:
         """Affiche la formule calculée de la fonction (ou la valeur de la variable)

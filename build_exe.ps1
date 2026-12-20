@@ -24,6 +24,9 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
     --add-data "grapher/cours;grapher/cours" `
     --collect-submodules pyqtgraph `
     --collect-data pyqtgraph `
+    --collect-data ziamath `
+    --collect-data ziafont `
+    --collect-data latex2mathml `
     --hidden-import OpenGL.platform.win32 `
     grapher/__main__.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
