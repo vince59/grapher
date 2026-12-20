@@ -109,7 +109,30 @@ est-ce que j'obtiens un résultat différent ? Pour un podium ou un code, oui : 
 **Choisir 5 joueurs parmi 12, c'est aussi en laisser 7.** `combinaison(12, 5)` et
 `combinaison(12, 7)` valent toutes deux 792 : inutile de chercher la plus difficile des deux.
 
+**La « combinaison » d'un cadenas n'en est pas une.** Dans la vie courante, on appelle ainsi le
+code d'un cadenas, mais en mathématiques c'est tout le contraire : l'ordre compte (123 n'ouvre
+pas un cadenas réglé sur 321) et un chiffre peut revenir (112, 777). Un cadenas à 3 molettes
+offre 10 choix sur **chaque** molette : 10 × 10 × 10 = 10^3 = 1 000 codes, de 000 à 999. Et non
+`combinaison(10, 3)` = 120, qui ne compte que les groupes de 3 chiffres différents, sans ordre.
+
+Sur un cadenas, « l'ordre compte » veut dire que **chaque chiffre doit être sur la bonne
+molette** : pour le code 123, il faut 1 sur la première, 2 sur la deuxième, 3 sur la troisième.
+Partons du vrai cadenas et changeons une seule règle à la fois :
+
+| Ce qu'on compte | Calcul | Résultat |
+|---|---|---|
+| Le vrai cadenas : chaque chiffre sur sa molette, répétitions permises | `10^3` | 1 000 |
+| Si les 3 chiffres devaient être différents | `arrangement(10, 3)` | 720 |
+| Si en plus l'ordre ne comptait pas (serrure à boutons poussoirs) | `combinaison(10, 3)` | 120 |
+
+Interdire les répétitions retire les 280 codes comme 112 ou 777. Ne plus compter l'ordre
+regroupe les 3! = 6 ordres des mêmes chiffres (123, 132, 213, 231, 312, 321) en un seul
+code : 720 / 6 = 120. Certaines serrures à boutons poussoirs marchent ainsi : elles s'ouvrent
+quand on enfonce les bons boutons, dans n'importe quel ordre, et sont bien moins sûres.
+
 ```grapher
 affiche("combinaison(12, 5) = ", combinaison(12, 5), " ; combinaison(12, 7) = ", combinaison(12, 7))
 affiche("podiums : ", arrangement(10, 3), " ; équipes de 3 : ", combinaison(10, 3))
+affiche("cadenas à 3 molettes : ", format(10^3 {milliers: oui}), " codes, et non ", combinaison(10, 3))
+affiche("codes qui répètent un chiffre : ", 10^3 - arrangement(10, 3), " ; ordres de 3 chiffres : ", 3!, " ; ", arrangement(10, 3), " / ", 3!, " = ", arrangement(10, 3) / 3!)
 ```
