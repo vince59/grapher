@@ -53,10 +53,17 @@ def test_un_mot_n_a_qu_une_fiche():
 
 def test_resultats_de_la_fiche_determinant():
     examples = FICHES["determinant"].examples
-    first = dict(parse_document(examples[0]).outputs)
-    assert list(first.values()) == ["det = 1", "prix (croissant ; pain) : [1,30; 1,50]", "det = 0"]
-    second = list(dict(parse_document(examples[1]).outputs).values())
-    assert [s.rsplit(" ", 1)[-1] for s in second] == ["4", "2", "1", "-1", "1"]
+
+    def outputs(marker: str) -> list[str]:
+        code = next(e for e in examples if marker in e)
+        return list(dict(parse_document(code).outputs).values())
+
+    assert outputs("total = [7.10") == ["det = 1", "prix (croissant ; pain) : [1,30; 1,50]",
+                                        "det = 0"]
+    photos = outputs("photo ×2")
+    assert [s.rsplit(" ", 1)[-1] for s in photos] == ["4", "2", "0", "1", "-1", "1"]
+    sheets = outputs("Les 4 feuilles")
+    assert [s.rsplit(" ", 1)[-1] for s in sheets] == ["1", "4", "-1", "0"]
 
 
 def test_mot_vers_fiche():
@@ -103,7 +110,7 @@ def test_fenetre_et_ouverture_dans_l_editeur(qapp, tmp_path):
     cours._on_link(QUrl("essayer:0"))
     assert window.editor.toPlainText() == FICHES["determinant"].examples[0]
     assert window.path is None and (tmp_path / "draft.graph").read_text(encoding="utf-8")
-    assert window.doc.outputs[0][1] == "det = 1"
+    assert window.doc.outputs[0][1] == "au départ : 1"
     cours.close()
     window.deleteLater()
 

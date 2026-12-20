@@ -2,7 +2,7 @@
 titre: Le déterminant
 theme: Matrices
 mots: det
-resume: un seul nombre qui dit par combien une matrice multiplie les surfaces ; s'il vaut 0, elle n'a pas d'inverse
+resume: un seul nombre qui dit à quel point une matrice étire, écrase ou retourne le plan ; il vaut 0 quand elle aplatit tout, et elle n'a alors pas d'inverse
 voir: matrice, produit-matriciel, inverse, systeme
 ordre: 13
 ---
@@ -11,9 +11,42 @@ ordre: 13
 
 ## L'idée en une phrase
 
-Le déterminant d'une matrice carrée est **un seul nombre qui résume la matrice**. Il dit
-**par combien elle multiplie les surfaces**. Surtout, **s'il vaut 0**, la matrice écrase
-l'information : on ne peut plus revenir en arrière.
+**Le déterminant est un seul nombre qui dit à quel point une matrice étire, écrase ou retourne
+le plan, et il vaut 0 quand elle aplatit tout.**
+
+## Une feuille de caoutchouc
+
+Imaginez le plan comme une **feuille de caoutchouc quadrillée**. Une matrice 2×2 est une
+machine qui attrape chaque point de la feuille et le déplace : elle peut l'étirer, la
+rétrécir, la pencher, la tourner ou la retourner. Les carrés du quadrillage deviennent alors
+des parallélogrammes, tous de la même taille.
+
+Le déterminant dit **par combien la surface de chaque morceau de la feuille a été multipliée** :
+
+- **plus grand que 1** : la feuille est étirée (det = 4 : chaque carré devient 4 fois plus grand) ;
+- **entre 0 et 1** : elle est rétrécie (det = 0,5 : deux fois plus petite) ;
+- **négatif** : elle a été **retournée**, comme vue dans un miroir (det = -1 : même taille, mais
+  à l'envers) ;
+- **0** : elle a été **aplatie** sur une ligne, comme une crêpe vue de profil. Il ne reste plus
+  aucune surface.
+
+Sur l'image, le quadrillage gris clair est la feuille de départ, le bleu la feuille déformée.
+Le carré bleu a une surface de 1 au départ ; le **F** rouge montre si la feuille a été
+retournée.
+
+![Une feuille quadrillée déformée par 4 matrices : au départ, étirée (det = 4), retournée (det = -1), aplatie sur une ligne (det = 0)](images/determinant.png)
+
+```grapher
+# Les 4 feuilles de l'image
+affiche("au départ : ", det([1, 0; 0, 1]))
+affiche("étirée : ", det([2, 0; 0, 2]))
+affiche("retournée : ", det([-1, 0; 0, 1]))
+affiche("aplatie : ", det([1, 1; 0.5, 0.5]))
+```
+
+Ce dernier cas est le plus important. Une fois la feuille aplatie, plusieurs points différents
+sont arrivés au même endroit : impossible de savoir d'où chacun venait, donc **impossible de
+revenir en arrière**. C'est pourquoi une matrice de déterminant 0 n'a pas d'inverse.
 
 ## Dans la vie de tous les jours
 
@@ -61,6 +94,13 @@ s'écrit `[2, 0; 0, 2]`, et son déterminant vaut 4.
 
 Si on double seulement la largeur, `[2, 0; 0, 1]`, le déterminant vaut 2 : deux fois plus de surface.
 
+### La photo écrasée
+
+Pressez maintenant la photo de haut en bas jusqu'à ce qu'elle devienne **un simple trait
+horizontal** : `[1, 0; 0, 0]` garde la largeur mais réduit toute hauteur à 0. Plus d'épaisseur,
+plus de surface : le déterminant vaut **0**. Et impossible de retrouver la photo à partir du
+trait : tous les points d'une même colonne ont fini au même endroit.
+
 ### Le paquet de cartes poussé de biais
 
 Posez un paquet de cartes et poussez-le de biais : il penche, sa forme change… mais il occupe
@@ -77,6 +117,7 @@ déterminant vaut **-1**. La surface est la même (on regarde la valeur sans le 
 # Par combien chaque transformation multiplie-t-elle les surfaces ?
 affiche("photo ×2 dans les deux sens : ", det([2, 0; 0, 2]))
 affiche("largeur seulement : ", det([2, 0; 0, 1]))
+affiche("photo écrasée en un trait : ", det([1, 0; 0, 0]))
 affiche("cartes poussées de biais : ", det([1, 1; 0, 1]))
 affiche("miroir : ", det([-1, 0; 0, 1]))
 R(x) = [cos(x), -sin(x); sin(x), cos(x)]
@@ -98,7 +139,20 @@ direction, le parallélogramme est tout plat et son aire est nulle : c'est le ca
 en double, où la colonne 2 est le double de la colonne 1.
 
 Pour une matrice 3×3, le déterminant dit par combien les **volumes** sont multipliés. Le
-calcul est plus long, Grapher le fait pour vous : `det(M)`.
+calcul est plus long, Grapher le fait pour vous : `det(M)`. Imaginez un **dé en mousse** :
+
+- vous tirez dessus pour doubler sa longueur, sans toucher au reste : son volume double
+  (det = 2) ;
+- vous l'écrasez sous une presse jusqu'à en faire une feuille plate : plus de volume (det = 0) ;
+- vous le regardez dans un miroir : même volume, mais à l'envers, comme un gant droit qui
+  devient un gant gauche (det = -1).
+
+```grapher
+# Le dé en mousse : matrices 3×3, une ligne par direction (longueur, largeur, hauteur)
+affiche("longueur doublée : ", det([2, 0, 0; 0, 1, 0; 0, 0, 1]))
+affiche("écrasé sous une presse : ", det([1, 0, 0; 0, 1, 0; 0, 0, 0]))
+affiche("dans un miroir : ", det([-1, 0, 0; 0, 1, 0; 0, 0, 1]))
+```
 
 ## À essayer
 
