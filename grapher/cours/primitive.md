@@ -1,10 +1,10 @@
 ---
 titre: Primitives et intégrales
-theme: Fonctions
+theme: Analyse
 mots: primitive, integrale
 resume: le chemin inverse de la dérivée : de la vitesse, retrouver la distance ; l'intégrale est l'aire sous la courbe
 voir: derivee, fonction, exponentielle
-ordre: 4
+ordre: 12
 ---
 
 # Primitives et intégrales

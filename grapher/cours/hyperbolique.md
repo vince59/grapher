@@ -1,10 +1,10 @@
 ---
 titre: Les fonctions hyperboliques
-theme: Fonctions
+theme: Analyse
 mots: sinh, cosh, tanh
 resume: des cousines de l'exponentielle : la forme d'un câble suspendu (cosh), une vitesse qui plafonne (tanh)
 voir: exponentielle, trigonometrie, derivee, complexes
-ordre: 6
+ordre: 15
 ---
 
 # Les fonctions hyperboliques

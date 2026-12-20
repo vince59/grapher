@@ -245,11 +245,12 @@ class Plot2D(pg.PlotWidget):
 
     def _add_parametric(self, func: FunctionDef, item: pg.PlotDataItem, color: str) -> None:
         """La courbe entière (t de début à fin), puis son point mobile et ses ombres."""
-        if func.style.vector:   # trace(z) : une flèche de l'origine au point z
+        if func.style.vector:   # trace(z) : une flèche de son départ (l'origine) à départ + z
             xs, ys = func.expression.evaluate_xy(np.array([1.0]))
             x, y = float(xs[0]), float(ys[0])
+            x0, y0 = func.style.origin
             if np.isfinite(x) and np.isfinite(y):
-                item.setData(*arrow_points(0.0, 0.0, x, y, 0.15 * math.hypot(x, y)))
+                item.setData(*arrow_points(x0, y0, x0 + x, y0 + y, 0.15 * math.hypot(x, y)))
             return
         t = np.linspace(func.style.start, func.style.end, SAMPLES)
         item.setData(*func.expression.evaluate_xy(t))

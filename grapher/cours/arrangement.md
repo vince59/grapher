@@ -4,7 +4,7 @@ theme: Dénombrement
 mots: arrangement
 resume: choisir k objets parmi n et les ranger dans un ordre : le podium d'une course, un code aux chiffres tous différents
 voir: factorielle, combinaison
-ordre: 18
+ordre: 8
 ---
 
 # Les arrangements

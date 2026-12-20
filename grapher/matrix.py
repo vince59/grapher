@@ -16,6 +16,7 @@ l'endroit fautif quand le calcul échoue (indice hors de la matrice…).
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 import sympy as sp
 from sympy.matrices.exceptions import NonInvertibleMatrixError, NonSquareMatrixError, ShapeError
@@ -186,8 +187,134 @@ def norme(value):
     return sp.sqrt(sum(element ** 2 for element in matrix))
 
 
+def _vector(name: str, value) -> sp.ImmutableMatrix:
+    matrix = _need_matrix(name, value)
+    if 1 not in matrix.shape:
+        rows, cols = matrix.shape
+        raise MatrixSyntaxError(f"{name} : il faut des vecteurs, une seule colonne (reçu {rows}×{cols})")
+    return matrix
+
+
+def scalaire(u=None, v=None):
+    """Produit scalaire : u1 v1 + u2 v2 + … ; nul quand les flèches sont perpendiculaires.
+    Les complexes sont conjugués à gauche (⟨u|v⟩ des physiciens) : scalaire(u, u) = |u|²."""
+    if v is None:
+        raise MatrixSyntaxError("scalaire(u, v) : deux vecteurs, ex. scalaire([1; 2], [3; 4])")
+    u, v = _vector("scalaire", u), _vector("scalaire", v)
+    if len(u) != len(v):
+        raise MatrixSyntaxError(
+            f"scalaire : les deux vecteurs doivent avoir autant de coordonnées ({len(u)} et {len(v)})")
+    return sp.simplify(sum(sp.conjugate(a) * b for a, b in zip(u, v)))
+
+
+# --- Valeurs propres et vecteurs propres -----------------------------------------
+#
+# Exactes quand elles restent lisibles ([2, 1; 1, 2] : 1 et 3, vecteurs [1; 1] et [-1; 1]) ;
+# sinon calculées par NumPy (une matrice 200 × 200 n'a pas de valeurs propres « exactes »
+# qu'on saurait écrire). Rangées de la plus petite à la plus grande (partie réelle, puis
+# imaginaire) : en physique, les niveaux d'énergie du plus bas au plus haut.
+EIGEN_EXACT_SIZE = 3      # au-delà : calcul numérique
+EIGEN_MAX_SIZE = 1000
+EIGEN_READABLE = 30       # caractères : au-delà, une valeur exacte n'apprend plus rien
+
+
+def _eigen_matrix(name: str, value) -> sp.ImmutableMatrix:
+    matrix = _square(name, value)
+    if matrix.free_symbols:
+        raise MatrixSyntaxError(f"{name} : la matrice doit contenir des nombres (pas de x ni de t)")
+    if matrix.rows > EIGEN_MAX_SIZE:
+        raise MatrixSyntaxError(f"{name} : au plus {EIGEN_MAX_SIZE} lignes")
+    return matrix
+
+
+def _order(value) -> tuple[float, float]:
+    number = complex(sp.N(value))
+    return (round(number.real, 12), round(number.imag, 12))
+
+
+def _exact_eigen(matrix: sp.ImmutableMatrix):
+    """[(valeur, [vecteurs])…] exacts et lisibles, ou None."""
+    if matrix.rows > EIGEN_EXACT_SIZE or matrix.has(sp.Float):
+        return None
+    try:
+        found = sp.Matrix(matrix).eigenvects()
+    except Exception:
+        return None
+    pairs = []
+    for value, multiplicity, vectors in found:
+        value = sp.nsimplify(sp.simplify(value)) if value.is_number else value
+        if value.has(sp.CRootOf) or len(str(value)) > EIGEN_READABLE:
+            return None
+        vectors = [sp.ImmutableMatrix(sp.simplify(v)) for v in vectors]
+        pairs += [(value, vectors)] * multiplicity
+    return sorted(pairs, key=lambda pair: _order(pair[0]))
+
+
+def _number(z: complex) -> sp.Expr:
+    real = sp.Float(z.real, 15) if abs(z.real) > 1e-12 else sp.Integer(0)
+    imag = sp.Float(z.imag, 15) if abs(z.imag) > 1e-12 else 0
+    return real + sp.I * imag if imag else real
+
+
+def _numeric_eigen(matrix: sp.ImmutableMatrix):
+    """(valeurs, vecteurs en colonnes NumPy) : les vecteurs ne deviennent des nombres SymPy
+    qu'à la demande (200 vecteurs de 200 nombres : trop long pour rien)."""
+    import numpy as np
+    values = np.array(matrix.tolist(), dtype=complex)
+    if np.allclose(values, values.conj().T):   # symétrique : valeurs réelles (eigh, sûr)
+        eigenvalues, eigenvectors = np.linalg.eigh(values)
+        eigenvalues = eigenvalues.astype(complex)
+    else:
+        eigenvalues, eigenvectors = np.linalg.eig(values)
+    order = sorted(range(len(eigenvalues)),
+                   key=lambda k: (round(eigenvalues[k].real, 12), round(eigenvalues[k].imag, 12)))
+    return [_number(eigenvalues[k]) for k in order], eigenvectors[:, order]
+
+
+@lru_cache(maxsize=32)
+def _eigen(name: str, value):
+    """(valeurs, vecteurs) : vecteurs est une liste de listes exactes, ou un tableau NumPy."""
+    matrix = _eigen_matrix(name, value)
+    exact = _exact_eigen(matrix)
+    if exact is not None:
+        return [v for v, _ in exact], [vectors for _, vectors in exact]
+    return _numeric_eigen(matrix)
+
+
+def valeurs_propres(value):
+    """Les valeurs propres, en ligne : valeurs_propres([2, 1; 1, 2]) = [1, 3]."""
+    return sp.ImmutableMatrix([_eigen("valeurs_propres", value)[0]])
+
+
+def vecteur_propre(value, k=None):
+    """Le vecteur propre de la k-ième valeur propre (dans l'ordre de valeurs_propres)."""
+    usage = "vecteur_propre(A, k), ex. vecteur_propre([2, 1; 1, 2], 1)"
+    if k is None:
+        raise MatrixSyntaxError(f"vecteur_propre : précisez lequel, {usage}")
+    values, vectors = _eigen("vecteur_propre", value)
+    if not (isinstance(k, (int, sp.Integer)) and 1 <= int(k) <= len(values)):
+        raise MatrixSyntaxError(f"vecteur_propre : k est un entier de 1 à {len(values)}, {usage}")
+    k = int(k) - 1
+    if not isinstance(vectors, list):   # calcul numérique : la colonne k, premier élément > 0
+        import numpy as np
+        column = vectors[:, k]
+        lead = column[np.argmax(np.abs(column) > 1e-9)]
+        column = column * (abs(lead) / lead) if lead else column
+        return sp.ImmutableMatrix([_number(c) for c in column])
+    # Valeur propre double : vecteur_propre(A, 1) et (A, 2) donnent ses vecteurs l'un après
+    # l'autre ; s'il en manque, la matrice cisaille au lieu d'étirer.
+    same = [i for i, v in enumerate(values) if v == values[k]]
+    index = same.index(k)
+    if index >= len(vectors[k]):
+        raise MatrixSyntaxError(
+            "vecteur_propre : cette valeur propre est double, mais la matrice n'a qu'une "
+            "direction propre pour elle (elle cisaille au lieu d'étirer)")
+    return vectors[k][index]
+
+
 MATRIX_FUNCTIONS = {"det": det, "inv": inv, "transpose": transpose,
-                    "identite": identite, "norme": norme}
+                    "identite": identite, "norme": norme,
+                    "scalaire": scalaire, "valeurs_propres": valeurs_propres, "vecteur_propre": vecteur_propre}
 
 
 def internal_functions(spans: list[tuple[int, int]]) -> dict[str, object]:
@@ -239,6 +366,9 @@ def matrix_error_message(exc: Exception) -> str | None:
         sizes = re.search(r"\((\d+), (\d+)\) ([*+]) \((\d+), (\d+)\)", str(exc))
         if sizes:
             r1, c1, op, r2, c2 = sizes.groups()
+            if op == "*" and c1 == c2 == "1" and r1 == r2:
+                return ("deux vecteurs ne se multiplient pas ; pour le produit scalaire, "
+                        "écrivez scalaire(u, v)")
             hint = ("les colonnes de la première doivent égaler les lignes de la seconde"
                     if op == "*" else "il faut deux matrices de même taille")
             return f"dimensions incompatibles : ({r1}×{c1}) {op} ({r2}×{c2}), {hint}"

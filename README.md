@@ -94,7 +94,8 @@ trace(h {palette: plasma})
 - Matrices : `A = [1, 2; 3, 4]` (virgule : colonnes, point-virgule : lignes ; `[[1, 2], [3, 4]]`
   accepté), sur plusieurs lignes tant que le crochet est ouvert. `A + B`, `2 A`, `A * B`
   (produit matriciel), `A^-1`, `A[1, 2]` (indices à partir de 1), `det inv transpose identite
-  norme`. Calcul exact ; une fonction peut rendre une matrice (`R(x) = [cos(x), -sin(x); …]`),
+  norme scalaire valeurs_propres vecteur_propre` (valeurs propres rangées de la plus petite à la plus
+  grande, exactes si lisibles, sinon numériques). Calcul exact ; une fonction peut rendre une matrice (`R(x) = [cos(x), -sin(x); …]`),
   utilisable dans `affiche` mais pas dans `trace`.
 - Dérivées exactes : `f'(x)`, `f''(x)` (fonctions d'une variable, utilisables aussi dans
   `trace(f, f')`) et `derive(formule, x)`, `derive(s(x, y), x, y)`, `derive(f(x), x, 2)`.

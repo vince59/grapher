@@ -4,7 +4,7 @@ theme: Fonctions
 mots: si
 resume: une règle différente selon l'endroit : un tarif par tranche, une marche, un puits ; les comparaisons valent 1 (vrai) ou 0 (faux)
 voir: fonction, fonctions-usuelles, algebre-de-boole
-ordre: 22
+ordre: 3
 ---
 
 # Les fonctions par morceaux

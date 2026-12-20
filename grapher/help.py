@@ -59,6 +59,14 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "inv": ("inverse d'une matrice carrée (comme A^-1)", "inv([2, 0; 0, 4])"),
     "transpose": ("transposée : les lignes deviennent les colonnes", "transpose([1, 2, 3])"),
     "identite": ("matrice identité n×n", "identite(3)"),
+    "scalaire": ("produit scalaire de deux vecteurs : u1 v1 + u2 v2 + … ; nul quand ils sont "
+                 "perpendiculaires ; scalaire([1; 2], [3; -1]) = 1", "scalaire([1; 2], [3; -1])"),
+    "valeurs_propres": ("valeurs propres d'une matrice carrée, de la plus petite à la plus "
+                        "grande : de combien la matrice étire ses directions propres ; "
+                        "valeurs_propres([2, 1; 1, 2]) = [1, 3]", "valeurs_propres([2, 1; 1, 2])"),
+    "vecteur_propre": ("vecteur propre de la k-ième valeur propre : une direction que la matrice "
+                       "ne fait pas tourner ; vecteur_propre([2, 1; 1, 2], 2) = [1; 1]",
+                       "vecteur_propre([2, 1; 1, 2], 2)"),
     "norme": ("longueur d'un vecteur : racine carrée de la somme des carrés, norme([3; 4]) = sqrt(3^2 + 4^2) = 5", "norme([3, 4])"),
 }
 
@@ -102,6 +110,9 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
      "ce qu'on montre d'une fonction complexe : re et im (Re en trait plein, Im en tirets), "
      "re, im, module (|ψ|), densité (|ψ|², la probabilité de présence), argument (l'angle), "
      "phase (|ψ|² rempli, colorié selon l'angle)", "re et im"),
+    ("départ", "flèches : trace(v) d'un vecteur ou d'un complexe",
+     "point d'où part la flèche : départ: u met v au bout de u (addition bout à bout)",
+     "l'origine"),
     ("début", "courbes paramétrées (t)", "première valeur de t (un nombre ou une formule : π/2)",
      "0"),
     ("fin", "courbes paramétrées (t)", "dernière valeur de t", "2π"),
@@ -608,7 +619,9 @@ affiche(format(exp(i π/4) {décimales: 2}))   # ⟶ 0,71 + 0,71i
 <ul>
 <li><code>trace(z)</code> dessine le nombre <code>z</code> en <b>flèche</b> depuis l'origine
 (<code>couleur</code>, <code>épaisseur</code>, <code>style</code>, <code>légende</code>). Un
-vecteur <code>[a; b]</code> se trace de la même façon.</li>
+vecteur <code>[a; b]</code> se trace de la même façon. <code>départ: u</code> fait partir la
+flèche du bout de <code>u</code> : <code>trace(u, v {{départ: u}})</code> montre l'addition
+bout à bout.</li>
 <li>Une fonction de t qui rend un complexe est une <b>courbe</b> : le point
 (re z(t), im z(t)). Elle a les propriétés des courbes paramétrées (<code>début</code>,
 <code>fin</code>, <code>mobile</code>, <code>ombres</code>, <code>vitesse</code>) :

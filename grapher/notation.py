@@ -15,6 +15,7 @@ reste (trace, propriétés, commentaires) ou une ligne en cours de frappe.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from grapher.greek import GREEK
@@ -264,6 +265,38 @@ def _parens(text: str) -> str:
     return f"({text})"
 
 
+# Noms des vecteurs du document (u = [1; 2]) : dessinés avec une flèche, u⃗. Fixé par
+# line_latex le temps d'une ligne.
+_VECTORS: ContextVar[frozenset] = ContextVar("vectors", default=frozenset())
+
+
+def _is_column(node) -> bool:
+    return node[0] == "matrix" and len(node[1]) >= 2 and all(len(row) == 1 for row in node[1])
+
+
+def _is_vector(node) -> bool:
+    """Le nœud désigne-t-il visiblement un vecteur : u, [1; 2], 2u, u + v, -u, (u) ?"""
+    kind = node[0]
+    if kind == "name":
+        return node[1] in _VECTORS.get()
+    if kind == "paren" or kind in ("neg", "pos"):
+        return _is_vector(node[1])
+    if _is_column(node):
+        return True
+    if kind == "bin" and node[1] in ("+", "-"):
+        return _is_vector(node[2]) or _is_vector(node[3])
+    if kind == "bin" and node[1] in ("*", "", "/"):
+        return _is_vector(node[2]) or _is_vector(node[3])
+    return False
+
+
+def _arrow(name: str) -> str:
+    """u -> \\vec{u} ; AB, vitesse -> une longue flèche."""
+    out = _name(name)
+    return f"\\vec{{{out}}}" if len(name) == 1 or out.startswith("\\") and "{" not in out \
+        else f"\\overrightarrow{{{out}}}"
+
+
 def _strip(node):
     """Les parenthèses tapées autour d'un numérateur, d'un exposant ou d'un argument ne se
     dessinent pas : la barre de fraction, la hauteur de l'exposant les remplacent."""
@@ -317,6 +350,8 @@ def _call(name: str, args: list) -> str:
         return f"{{{_wrap(_strip(args[0]))}}}^{{-1}}"
     if name == "transpose" and n == 1:
         return f"{{{_wrap(_strip(args[0]))}}}^{{\\mathsf{{T}}}}"
+    if name == "scalaire" and n == 2:
+        return f"{_wrap(_strip(args[0]))} \\cdot {_wrap(_strip(args[1]))}"
     if name == "norme" and n == 1:
         return f"\\left\\lVert {a[0]} \\right\\rVert"
     if name == "identite" and n == 1:
@@ -367,7 +402,7 @@ def latex(node) -> str:
     if kind == "num":
         return _number(node[1])
     if kind == "name":
-        return _name(node[1])
+        return _arrow(node[1]) if node[1] in _VECTORS.get() else _name(node[1])
     if kind == "str":
         return _text(node[1])
     if kind == "paren":
@@ -376,8 +411,12 @@ def latex(node) -> str:
         return _call(node[1], node[2])
     if kind == "matrix":
         rows = " \\\\ ".join(" & ".join(latex(_strip(c)) for c in row) for row in node[1])
-        return f"\\begin{{bmatrix}} {rows} \\end{{bmatrix}}"
+        # Un vecteur (une colonne) entre parenthèses, comme on l'écrit en France.
+        kind = "pmatrix" if _is_column(node) else "bmatrix"
+        return f"\\begin{{{kind}}} {rows} \\end{{{kind}}}"
     if kind == "index":
+        if node[1][0] == "name" and node[1][1] in _VECTORS.get():   # u[1] : la coordonnée u₁
+            return f"{_name(node[1][1])}_{{{', '.join(latex(_strip(a)) for a in node[2])}}}"
         return f"{{{latex(node[1])}}}_{{{', '.join(latex(_strip(a)) for a in node[2])}}}"
     if kind == "neg":   # {-} : un signe, pas une soustraction (pas d'espace après « = »)
         return f"{{-}}{latex(node[1])}"
@@ -400,6 +439,8 @@ def latex(node) -> str:
         l, r = latex(left), latex(right)
         # Le × tapé reste visible ; la multiplication implicite (2x) est une juxtaposition,
         # sauf entre deux nombres (2 × 3 et non 23).
+        if _is_vector(left) and _is_vector(right):   # u * v : refusé au calcul ; pas de ×,
+            return f"{l} \\, {r}"                     # qui serait le produit vectoriel
         if op == "*" or r[:1].isdigit() or r.startswith(("-", "+")):
             return f"{l} \\times {r}"
         if left[0] == "num":   # 2k, 2\pi, 3\sin(x) : collés, comme on l'écrit à la main
@@ -454,8 +495,17 @@ def _display_pieces(content: str) -> list[str]:
     return out
 
 
-def line_latex(line: str) -> str | None:
-    """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe)."""
+def line_latex(line: str, vectors=frozenset()) -> str | None:
+    """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe).
+    vectors : les noms de vecteurs du document, dessinés avec une flèche."""
+    token = _VECTORS.set(frozenset(vectors))
+    try:
+        return _line_latex(line)
+    finally:
+        _VECTORS.reset(token)
+
+
+def _line_latex(line: str) -> str | None:
     text = _without_comment(line).strip()
     if not text:
         return None
@@ -469,7 +519,9 @@ def line_latex(line: str) -> str | None:
             return " \\; ".join(pieces) if pieces else None
         if vardef := _VARDEF.match(text):
             name, body = vardef.groups()
-            return f"{_name(name)} = {formula_latex(body)}"
+            node = parse_formula(body)
+            target = _arrow(name) if name in _VECTORS.get() or _is_vector(node) else _name(name)
+            return f"{target} = {latex(node)}"
     except (NotationError, IndexError, KeyError, ValueError):
         return None
     return None

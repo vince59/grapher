@@ -144,6 +144,8 @@ class Style:
     velocity: float = 0.0
     # trace(z) d'un nombre (complexe) ou d'un vecteur [a; b] : une flèche depuis l'origine.
     vector: bool = False
+    # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
+    origin: tuple[float, float] = (0.0, 0.0)
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
     # texte pour la légende (« aire de 0 à 2 = 8 »).
     area: tuple[float, float] | None = None
@@ -221,6 +223,13 @@ class Document:
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
     # Durée de la boucle fixée par une ligne « animation {durée: …} », None sinon.
     loop: float | None = None
+
+    @property
+    def vectors(self) -> frozenset[str]:
+        """Variables qui valent un vecteur (une colonne) : le bandeau leur met une flèche."""
+        return frozenset(name for name, value in self.constants.items()
+                         if isinstance(value, sp.MatrixBase) and value.cols == 1
+                         and value.rows >= 2)
 
     @property
     def names(self) -> set[str]:
@@ -957,7 +966,8 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
     return traced
 
 
-_VECTOR_ONLY = ("couleur", "color", "epaisseur", "width", "style", "legende", "legend")
+_VECTOR_ONLY = ("couleur", "color", "epaisseur", "width", "style", "legende", "legend",
+                "depart", "origin")
 
 
 def _vector_function(name: str, value: sp.Expr, number: int) -> FunctionDef | None:
@@ -1105,7 +1115,26 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
     if func.style.vector and key not in _VECTOR_ONLY:
         raise ExpressionError(
             f"« {key} » ne s'applique pas à une flèche (nombre ou vecteur) : "
-            "couleur, épaisseur, style ou légende", "key")
+            "couleur, épaisseur, style, légende ou départ", "key")
+    if key in ("depart", "origin"):
+        if not func.style.vector:
+            raise ExpressionError("« départ » s'applique aux flèches : trace(v {départ: u}) "
+                                  "avec v un vecteur [a; b] ou un nombre complexe", "key")
+        usage = "départ : un point, vecteur [a; b] ou complexe a + bi, ex. départ: u"
+        try:
+            point = parse_constant(value, "départ", doc.lambdas, doc.constants)
+        except ExpressionError as exc:
+            raise ExpressionError(usage) from exc
+        if is_matrix(point):
+            if len(point) != 2:
+                raise ExpressionError(usage)
+            point = point[0] + sp.I * point[1]
+        try:
+            z = complex(sp.N(point))
+        except TypeError as exc:
+            raise ExpressionError(usage) from exc
+        func.style.origin = (z.real, z.imag)
+        return
 
     if key in ("debut", "fin", "start", "end", "mobile", "ombres", "shadows", "vitesse",
                "velocity") and not parametric:
@@ -1215,6 +1244,6 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, vue, début, fin, mobile, ombres, vitesse)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, vue, départ, début, fin, mobile, ombres, vitesse)",
             "key",
         )

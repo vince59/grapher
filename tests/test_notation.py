@@ -84,3 +84,23 @@ def test_fiches_et_exemples_se_dessinent():
             assert render_svg(latex) is not None, (line, latex)
             rendered += 1
     assert rendered > 100
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("u = [1; 2]", r"\vec{u} = \begin{pmatrix} 1 \\ 2 \end{pmatrix}"),   # vecteur : parenthèses
+    ("w = 2 u + v", r"\vec{w} = 2\vec{u} + \vec{v}"),
+    ("affiche(scalaire(u + v, w))", r"(\vec{u} + \vec{v}) \cdot \vec{w}"),
+    ("affiche(norme(u - v))", r"\left\lVert \vec{u} - \vec{v} \right\rVert"),
+    ("affiche(u * v)", r"\vec{u} \, \vec{v}"),     # pas de × : ce serait le produit vectoriel
+    ("affiche(A u, u[1])", r"A \, \vec{u} \; u_{1}"),   # u[1] : la coordonnée u₁
+    ("A = [1, 2; 3, 4]", r"A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}"),
+    ("vitesse = [3; 4]", r"\overrightarrow{\mathrm{vitesse}} = \begin{pmatrix} 3 \\ 4 \end{pmatrix}"),
+])
+def test_vecteurs_flechés(line, expected):
+    assert line_latex(line, {"u", "v", "w"}) == expected
+
+
+def test_vecteurs_du_document():
+    from grapher.document import parse_document
+    doc = parse_document("u = [1; 2]\nA = [1, 2; 3, 4]\nr = [1, 2]\nk = 3\nw = A u")
+    assert doc.vectors == {"u", "w"}     # une colonne ; pas une ligne, pas une matrice

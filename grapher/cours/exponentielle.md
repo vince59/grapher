@@ -1,10 +1,10 @@
 ---
 titre: Exponentielle et logarithme
-theme: Fonctions
+theme: Analyse
 mots: exp, log, ln, e
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
 voir: fonction, derivee, hyperbolique, factorielle
-ordre: 5
+ordre: 11
 ---
 
 # Exponentielle et logarithme

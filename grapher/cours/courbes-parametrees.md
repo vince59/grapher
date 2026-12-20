@@ -1,10 +1,10 @@
 ---
 titre: Les courbes paramétrées
-theme: Fonctions
+theme: Analyse
 mots:
 resume: suivre un point qui se déplace : à chaque instant t, sa position (x, y)
 voir: fonction, cercle-trigonometrique, derivee
-ordre: 7
+ordre: 14
 ---
 
 # Les courbes paramétrées

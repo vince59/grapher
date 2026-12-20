@@ -1,10 +1,10 @@
 ---
 titre: La dérivée
-theme: Fonctions
+theme: Analyse
 mots: derive
 resume: la vitesse à laquelle une fonction change, à un instant précis : la pente de sa courbe
 voir: fonction, primitive, courbes-parametrees, exponentielle
-ordre: 3
+ordre: 10
 ---
 
 # La dérivée

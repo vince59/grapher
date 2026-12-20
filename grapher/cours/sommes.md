@@ -1,10 +1,10 @@
 ---
 titre: Les sommes : le symbole Σ
-theme: Fonctions
+theme: Analyse
 mots: somme
 resume: additionner beaucoup de termes d'un coup : 1 + 2 + … + 100, des fractions qui approchent π, et des sinus qui dessinent un signal carré
 voir: fonctions-par-morceaux, primitive, trigonometrie, factorielle
-ordre: 23
+ordre: 13
 ---
 
 # Les sommes : le symbole Σ

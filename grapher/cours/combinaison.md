@@ -4,7 +4,7 @@ theme: Dénombrement
 mots: combinaison
 resume: choisir k objets parmi n sans les ranger : une grille de loto, une équipe, une main de cartes
 voir: factorielle, arrangement
-ordre: 19
+ordre: 9
 ---
 
 # Les combinaisons
