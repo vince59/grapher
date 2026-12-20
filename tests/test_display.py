@@ -99,6 +99,8 @@ def test_fenetre_annotations_et_panneau(qapp, tmp_path):
     window._set_text('a = 3\naffiche("a = ", a)\n', None)
     assert window.editor.annotations == {2: "a = 3"}
     assert window.results.text() == "L2 ⟶ a = 3"
+    assert window.results.isHidden()   # hors écriture : le résultat est au bout de sa ligne
+    window.cell.start_editing()
     assert not window.results.isHidden()
     window._set_text("a = 3\n", None)
     assert window.editor.annotations == {} and window.results.isHidden()

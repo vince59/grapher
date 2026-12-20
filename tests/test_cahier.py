@@ -189,3 +189,28 @@ def test_texte_comme_un_traitement_de_texte(qapp):
     block.source.setPlainText("*nouveau*")
     block.toggle_source()
     assert block.markdown() == "*nouveau*" and block.editor.fontItalic() is not None
+
+
+def test_cellule_en_notation_mathematique_hors_ecriture(qapp, tmp_path):
+    window = _window(tmp_path)
+    window._set_text("# Un essai\np(x) = developpe((x + 1)^2)\naffiche(p(1))\ntrace(p)\n", None)
+    cell = window.cell
+    assert cell.editor.isHidden() and not cell.rendered.isHidden()   # les formules
+    assert cell.results.isHidden()   # le résultat est au bout de sa ligne
+    assert [number for _, number in cell.rendered.rows] == [0, 1, 2, 3]
+
+    cell.start_editing(2)   # un clic : le code, le curseur sur la ligne cliquée
+    assert not cell.editor.isHidden() and cell.rendered.isHidden()
+    assert cell.editor.textCursor().blockNumber() == 2
+    assert not cell.results.isHidden()
+
+    cell.editor.setPlainText("p(x) = ")   # une erreur : le code reste visible
+    cell.evaluate()
+    cell.refresh_view()
+    assert not cell.editor.isHidden()
+
+    window.toggle_math(False)   # sans notation mathématique : toujours le code
+    cell.editor.setPlainText("p(x) = x")
+    cell.evaluate()
+    assert not cell.editor.isHidden() and cell.rendered.isHidden()
+    window.toggle_math(True)

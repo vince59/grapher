@@ -53,13 +53,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from grapher.document import Document, parse_document, strip_comment
+from grapher.document import HEADER, Document, comment_start, parse_document, strip_comment
 from grapher.editor import Editor
-from grapher.mathview import ResultsPanel
+from grapher.mathview import ResultsPanel, formula_widget
 
 PLOT_HEIGHT = 320
 PLOT3D_HEIGHT = 400
 CAMERA_DISTANCE = 16
+CELL_MATH_SIZE = 18   # taille des formules d'une cellule hors écriture
 EDIT_DELAY_MS = 400   # recalcul après la dernière frappe
 PRELOAD = 300         # une cellule est calculée quand elle arrive à moins de 300 px de l'écran
 CELL_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #d8dee4; border-radius: 6px; }")
@@ -245,6 +246,7 @@ class CellEditor(Editor):
     """L'éditeur d'une cellule : il prend la hauteur de son code."""
 
     focused = Signal()
+    left = Signal()   # le curseur quitte la cellule (pas pour un menu ou une autre fenêtre)
 
     def __init__(self, code: str, parent=None):
         super().__init__(parent)
@@ -272,6 +274,107 @@ class CellEditor(Editor):
     def focusInEvent(self, event) -> None:
         super().focusInEvent(event)
         self.focused.emit()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if event.reason() not in (Qt.FocusReason.PopupFocusReason,
+                                  Qt.FocusReason.ActiveWindowFocusReason):
+            self.left.emit()
+
+
+class RenderedCode(QWidget):
+    """Le code d'une cellule en notation mathématique, comme au tableau (hors écriture) :
+    une formule par ligne ; les commentaires en texte ; ce qui ne se traduit pas (trace,
+    propriétés…) en code gris. Un clic repasse au code, le curseur sur la ligne cliquée."""
+
+    def __init__(self, on_click: Callable[[int], None], parent=None):
+        super().__init__(parent)
+        self.on_click = on_click
+        self.key = None
+        self.rows: list[tuple[QWidget, int]] = []
+        self.setObjectName("rendered")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet("#rendered { background: white; border: 1px solid #d8dee4;"
+                           " border-radius: 4px; }")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Cliquer pour modifier le code")
+        self.lines = QVBoxLayout(self)
+        self.lines.setContentsMargins(10, 6, 10, 6)
+        self.lines.setSpacing(3)
+
+    def set_code(self, code: str, doc: Document) -> None:
+        key = (code, id(doc))
+        if key == self.key:
+            return
+        self.key = key
+        from grapher.notation import line_latex, with_result
+
+        while self.lines.count():
+            item = self.lines.takeAt(0)
+            if item.widget() is not None:
+                item.widget().setParent(None)   # retiré tout de suite
+                item.widget().deleteLater()
+        self.rows = []
+        functions = doc.odes.keys()
+        outputs = dict(doc.outputs)
+        blank = False
+        for number, line in enumerate(code.rstrip("\n").split("\n")):
+            statement = strip_comment(line).strip()
+            cut = comment_start(line)
+            comment = line[cut:].lstrip("#").strip() if cut is not None else ""
+            if not statement and not comment:
+                if not blank and self.rows:   # une ligne vide : un petit espace
+                    self.lines.addSpacing(6)
+                blank = True
+                continue
+            blank = False
+            row = QWidget()
+            row.setStyleSheet("border: none;")
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(12)
+            if statement:
+                latex = line_latex(line, doc.vectors, functions)
+                if latex and (definition := HEADER.match(statement)):
+                    latex = with_result(latex, statement, doc.describe(definition.group(1)),
+                                        doc.vectors, functions)
+                formula = formula_widget(latex, CELL_MATH_SIZE) if latex else None
+                if formula is not None:
+                    formula.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+                    layout.addWidget(formula)
+                else:
+                    raw = QLabel(statement)
+                    raw.setStyleSheet("color: #6e7781; font-family: Consolas, monospace;")
+                    layout.addWidget(raw)
+                # affiche(…) : son résultat au bout de la ligne.
+                if (output := outputs.get(number + 1)) is not None:
+                    arrow = QLabel("⟶")
+                    arrow.setStyleSheet("color: #8c959f;")
+                    layout.addWidget(arrow)
+                    result = formula_widget(doc.output_latex.get(number + 1), CELL_MATH_SIZE)
+                    if result is not None:
+                        result.setSizePolicy(QSizePolicy.Policy.Maximum,
+                                             QSizePolicy.Policy.Fixed)
+                    else:
+                        result = QLabel(output)
+                        result.setStyleSheet("color: #33475b; font-family: Consolas, monospace;")
+                    layout.addWidget(result)
+            if comment:
+                note = QLabel(comment)
+                note.setWordWrap(True)
+                note.setStyleSheet("color: #57606a;" + ("" if statement else "font-style: italic;"))
+                layout.addWidget(note, 1 if not statement else 0)
+            layout.addStretch(1)
+            self.lines.addWidget(row)
+            self.rows.append((row, number))
+
+    def mousePressEvent(self, event) -> None:
+        y = event.position().toPoint().y()
+        line = 0
+        for row, number in self.rows:
+            if row.geometry().top() <= y + self.lines.spacing():
+                line = number
+        self.on_click(line)
 
 
 class BigView(QWidget):
@@ -380,6 +483,13 @@ class Cell(QWidget):
         self.editor = CellEditor(code)
         self.editor.viewport().installEventFilter(wheel)
         layout.addWidget(self.editor)
+        # Hors écriture (cahier) : le code en notation mathématique.
+        self.render_math = False
+        self.rendered = RenderedCode(self.start_editing)
+        self.rendered.installEventFilter(wheel)
+        self.rendered.hide()
+        layout.addWidget(self.rendered)
+        self.editor.left.connect(self._on_left)
 
         self.errors = QLabel()
         self.errors.setStyleSheet("color: #c62828; border: none;")
@@ -490,7 +600,40 @@ class Cell(QWidget):
         self.zoom_hint.setVisible(bool(curves) or self.plot3d is not None)
         for view in self.big_views:
             view.update_from(doc)
+        self.refresh_view()
         self.changed.emit()
+
+    # --- notation mathématique hors écriture ---------------------------------------
+
+    def refresh_view(self) -> None:
+        """Le code en notation mathématique quand on n'y écrit pas (et sans erreur : le code
+        reste visible, avec ses soulignements) ; sinon le code."""
+        show = (self.render_math and self.math and self.doc is not None
+                and not self.doc.errors and bool(self.code().strip())
+                and not self.editor.hasFocus())
+        if show:
+            self.rendered.set_code(self.code(), self.doc)
+        self.rendered.setVisible(show)
+        self.editor.setVisible(not show)
+        # Les résultats sont alors au bout de leur ligne : le panneau ferait doublon.
+        self.results.setVisible(not show and bool(self.doc and self.doc.outputs))
+
+    def _on_left(self) -> None:
+        if self._timer.isActive():
+            self.evaluate()   # le dernier changement, avant de montrer les formules
+        else:
+            self.refresh_view()
+
+    def start_editing(self, line: int = 0) -> None:
+        self.rendered.hide()
+        self.editor.show()
+        self.results.setVisible(bool(self.doc and self.doc.outputs))
+        block = self.editor.document().findBlockByNumber(line)
+        if block.isValid():
+            cursor = self.editor.textCursor()
+            cursor.setPosition(block.position() + block.length() - 1)
+            self.editor.setTextCursor(cursor)
+        self.editor.setFocus()
 
     def _ensure_2d(self) -> None:
         if self.plot2d is not None:
@@ -1110,6 +1253,7 @@ class Notebook(QWidget):
             widget = Cell(content, None, self.wheel, resettable=False, title="",
                           context=self._previous_codes)
             widget.math = self.math
+            widget.render_math = True
             widget.editor.describe = lambda word, c=widget: self.describe(c.doc, word)
             widget.editor.open_word = lambda word: self.open_word(word)
             widget.editor.focused.connect(lambda c=widget: self._set_current(c))

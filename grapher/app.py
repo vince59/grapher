@@ -293,6 +293,8 @@ class MainWindow(QMainWindow):
     def insert_text(self, text: str) -> None:
         """Insère au curseur de la cellule en cours (depuis la fenêtre des lettres grecques)."""
         if self.editor is not None:
+            if self.editor.isHidden():   # la cellule montrait ses formules : on y écrit
+                self.cell.start_editing(self.editor.textCursor().blockNumber())
             self.editor.insertPlainText(text)
             self.editor.setFocus()
 

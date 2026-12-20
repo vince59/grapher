@@ -32,7 +32,8 @@ lancement prend quelques secondes (décompression).
 Le document est un **cahier** : du texte, écrit comme dans un traitement de texte (gras,
 italique, couleurs, titres, listes ; **Source** montre le Markdown enregistré) et des
 **cellules de code**, chacune avec ses résultats et son dessin (2D, 3D, animations) juste en
-dessous, recalculés pendant la frappe. Une cellule voit les définitions des cellules au-dessus ;
+dessous, recalculés pendant la frappe. Hors écriture, une cellule montre son code en notation
+mathématique (un clic repasse au code). Une cellule voit les définitions des cellules au-dessus ;
 une nouvelle définition d'un nom remplace l'ancienne, comme dans Jupyter. Les blocs se
 déplacent, se suppriment et s'ajoutent avec les boutons à leur droite (ou **Insertion**,
 Ctrl+Maj+T / Ctrl+Maj+C). **⤢ Agrandir** (Ctrl+E) ouvre un dessin dans une grande fenêtre qui

@@ -953,6 +953,11 @@ modifier directement. Ctrl+clic sur un lien l'ouvre.</li>
 <li>À droite de chaque bloc : ↑ ↓ pour le déplacer, ✕ pour le supprimer, +T et +C pour ajouter
 un texte ou une cellule de code en dessous. Les boutons « + Texte » et « + Code » en bas
 ajoutent à la fin.</li>
+<li><b>Hors écriture, une cellule montre son code en notation mathématique</b>, comme au
+tableau : une formule par ligne, les commentaires en texte, le résultat d'un
+<code>affiche</code> au bout de sa ligne. Un clic repasse au code, le curseur sur la ligne
+cliquée. Une cellule avec une erreur reste en code ; <b>Affichage › Notation
+mathématique</b> (Ctrl+M) garde toujours le code.</li>
 <li><b>⤢ Agrandir</b> (Ctrl+E pour la cellule en cours) ouvre le dessin dans une grande
 fenêtre, animation comprise ; elle suit les changements de la cellule. Ctrl+molette zoome dans
 un dessin, la molette seule fait défiler le document.</li>
