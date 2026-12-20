@@ -68,18 +68,30 @@ trace(piles {couleur: violet, légende: "façons d'obtenir x piles en 10 lancers
 
 ## Le triangle de Pascal
 
-Écrivons les combinaisons ligne par ligne : la ligne n contient `combinaison(n, 0)`,
-`combinaison(n, 1)`, … jusqu'à `combinaison(n, n)`. Chaque nombre est la **somme des deux
-nombres au-dessus de lui** :
+Rangeons les combinaisons dans un tableau : la ligne n contient `combinaison(n, 0)`,
+`combinaison(n, 1)`, … jusqu'à `combinaison(n, n)`.
 
-```
-          1
-        1   1
-      1   2   1
-    1   3   3   1
-  1   4   6   4   1
-1   5  10  10   5   1
-```
+**Chaque nombre est la somme de deux nombres de la ligne précédente : celui juste au-dessus de
+lui, et celui à gauche de ce dernier.**
+
+| | k = 0 | k = 1 | k = 2 | k = 3 | k = 4 | k = 5 |
+|---|---|---|---|---|---|---|
+| n = 0 | 1 | | | | | |
+| n = 1 | 1 | 1 | | | | |
+| n = 2 | 1 | 2 | 1 | | | |
+| n = 3 | 1 | **3** | **3** | 1 | | |
+| n = 4 | 1 | 4 | **6** | 4 | 1 | |
+| n = 5 | 1 | 5 | 10 | 10 | 5 | 1 |
+
+Prenons le **6** de la ligne 4. Juste au-dessus de lui, il y a un **3** ; à gauche de ce 3, un
+autre **3** : 3 + 3 = 6. De même sur la ligne 5 : 10 = 4 + 6, et 5 = 1 + 4. Une case vide
+compte pour 0 : le 1 au bout de chaque ligne vaut 1 + 0.
+
+Si l'on centre chaque ligne, le tableau prend la forme d'un **triangle**. Les deux nombres à
+additionner sont alors les deux voisins juste au-dessus, en diagonale, l'un à gauche et l'autre
+à droite :
+
+![Triangle de Pascal : 2 = 1 + 1, 6 = 3 + 3 et 5 = 1 + 4, chaque somme montrée par deux flèches](images/pascal.png)
 
 Pourquoi ? Pour choisir k objets parmi n, mettons un objet de côté. Soit on le prend, et il reste
 k - 1 objets à choisir parmi les n - 1 autres ; soit on ne le prend pas, et il faut choisir les
@@ -88,6 +100,7 @@ combinaison(n - 1, k).
 
 ```grapher
 affiche("ligne 5 : ", [combinaison(5, 0), combinaison(5, 1), combinaison(5, 2), combinaison(5, 3), combinaison(5, 4), combinaison(5, 5)])
+affiche("ligne 4 : 6 = 3 + 3 ; combinaison(4, 2) = ", combinaison(4, 2), " et combinaison(3, 1) + combinaison(3, 2) = ", combinaison(3, 1) + combinaison(3, 2))
 affiche("combinaison(5, 2) = ", combinaison(5, 2), " = combinaison(4, 1) + combinaison(4, 2) = ", combinaison(4, 1) + combinaison(4, 2))
 ```
 
@@ -97,7 +110,8 @@ affiche("combinaison(5, 2) = ", combinaison(5, 2), " = combinaison(4, 1) + combi
 - combinaison(n, k) = arrangement(n, k) / k! = n! / (k! (n - k)!).
 - Choisir les k objets qu'on prend, c'est choisir les n - k qu'on laisse :
   combinaison(n, k) = combinaison(n, n - k).
-- Chaque nombre du triangle de Pascal est la somme des deux nombres au-dessus de lui.
+- Dans le triangle de Pascal, chaque nombre est la somme de celui juste au-dessus de lui et
+  de celui à gauche de ce dernier : 6 = 3 + 3.
 
 ## Les pièges classiques
 

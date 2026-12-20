@@ -130,3 +130,13 @@ def test_liens_voir_aussi():
     # Seule la fiche « systeme » reste à écrire.
     manquantes = {other for f in FICHES.values() for other in f.see if other not in FICHES}
     assert manquantes <= {"systeme"}, manquantes
+
+
+def test_images_des_fiches_presentes():
+    for fiche in FICHES.values():
+        assert "image introuvable" not in markdown_html(fiche.body), fiche.id
+
+
+def test_image_affichee_a_demi_taille():
+    html = markdown_html("![le triangle](images/pascal.png)\n")
+    assert '<img src="file:' in html and 'width="620"' in html and 'alt="le triangle"' in html

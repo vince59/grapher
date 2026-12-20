@@ -19,6 +19,7 @@ Chaque fiche est un fichier Markdown de ``grapher/cours/`` :
     ```
 
 Chaque bloc ``grapher`` reçoit un lien « Ouvrir dans l'éditeur ».
+Une ligne ``![description](images/nom.png)`` affiche une image de ``grapher/cours/images/``.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QSplitter,
     QTextBrowser,
@@ -43,6 +44,9 @@ from PySide6.QtWidgets import (
 
 COURS_DIR = Path(__file__).resolve().parent / "cours"
 EXAMPLE_LANGUAGE = "grapher"
+# ![description](images/pascal.png) : une image de grapher/cours/, seule sur sa ligne. Les images
+# sont dessinées en double résolution (nettes sur les écrans haute densité) : affichées à 50 %.
+IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 
 
 @dataclass
@@ -128,8 +132,18 @@ def _inline(text: str) -> str:
     return re.sub("\x00(\\d+)\x00", lambda m: codes[int(m.group(1))], text)
 
 
+def _image_html(description: str, relative: str) -> str:
+    path = COURS_DIR / relative
+    size = QImageReader(str(path)).size()
+    if not size.isValid():
+        return f'<p><i>image introuvable : {escape(relative)}</i></p>'
+    return (f'<p align="center"><img src="{QUrl.fromLocalFile(str(path)).toString()}" '
+            f'width="{size.width() // 2}" height="{size.height() // 2}" '
+            f'alt="{escape(description)}"></p>')
+
+
 def markdown_html(body: str) -> str:
-    """Le petit Markdown des fiches : titres, paragraphes, listes, code, exemples."""
+    """Le petit Markdown des fiches : titres, paragraphes, listes, code, exemples, images."""
     from grapher.help import code_html
 
     html: list[str] = []
@@ -150,7 +164,10 @@ def markdown_html(body: str) -> str:
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
-        if stripped.startswith("```"):
+        if image := IMAGE.fullmatch(stripped):
+            flush()
+            html.append(_image_html(*image.groups()))
+        elif stripped.startswith("```"):
             flush()
             language = stripped[3:].strip()
             block = []
