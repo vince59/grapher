@@ -369,7 +369,7 @@ def help_html() -> str:
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
-<a href="#fichiers">Fichiers</a> · <a href="#raccourcis">Raccourcis</a></p>
+<a href="#fichiers">Fichiers</a> · <a href="#cahiers">Cahiers</a> · <a href="#raccourcis">Raccourcis</a></p>
 
 <h2 id="syntaxe"><a name="syntaxe"></a>Syntaxe</h2>
 <p>Un programme <b>définit</b> des variables et des fonctions, puis <b>choisit</b> celles
@@ -936,6 +936,25 @@ suivi d'un espace en fin de ligne. <code>#ff0000</code> (sans espace) reste une 
 <b>Fichier › Enregistrer sous</b> lui donne un nom.</li>
 <li>Au démarrage, le dernier fichier ouvert est rechargé ;
 <b>Fichier › Récents</b> liste les 10 derniers.</li>
+</ul>
+
+<h2 id="cahiers"><a name="cahiers"></a>Cahiers</h2>
+<p>L'onglet <b>Cahier</b> est un document à soi qui mélange du texte et des cellules de code,
+comme les fiches de Comprendre. Chaque cellule a ses résultats et son dessin, recalculés pendant
+la frappe.</p>
+<ul>
+<li><b>Double-clic sur un texte</b> pour l'écrire (Markdown : <code>**gras**</code>,
+<code>*italique*</code>, <code>`code`</code>, <code># titre</code>, <code>- liste</code>) ;
+Échap ou un clic ailleurs le remet en forme.</li>
+<li>À droite de chaque bloc : ↑ ↓ pour le déplacer, ✕ pour le supprimer, +T et +C pour ajouter
+un texte ou une cellule de code en dessous. Les boutons « + Texte » et « + Code » en bas
+ajoutent à la fin.</li>
+<li>Un cahier s'enregistre automatiquement, dans un fichier <code>.cahier</code> (du Markdown,
+lisible dans n'importe quel éditeur de texte) ou dans un brouillon tant qu'il n'a pas de nom.
+<b>Fichier › Nouveau cahier</b> (Ctrl+Maj+N) et <b>Ouvrir un cahier</b> ; Ctrl+S dans
+l'onglet Cahier enregistre le cahier.</li>
+<li>En haut de chaque fiche, <b>Copier dans un cahier</b> en fait un nouveau cahier (avec vos
+changements dans les exemples), pour l'annoter et la garder.</li>
 </ul>
 
 <h2 id="raccourcis"><a name="raccourcis"></a>Raccourcis et souris</h2>

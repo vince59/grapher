@@ -163,7 +163,14 @@ class MainWindow(QMainWindow):
         # Les fiches et l'aide du langage, en onglets à côté des dessins.
         self._cours = CoursWindow(self.open_example, window=False)
         self._help = HelpWindow(window=False)
+        # Un cahier à soi : du texte et des cellules de code, enregistré automatiquement.
+        from grapher.cahier import Notebook
+
+        self.notebook = Notebook(self.open_example, self._notebook_link, self.settings,
+                                 self.draft_path.with_name("brouillon.cahier"))
+        self._cours.copy_to_notebook = self.copy_to_notebook
         self.tabs.addTab(self._cours, "Comprendre")
+        self.tabs.addTab(self.notebook, "Cahier")
         self.tabs.addTab(self._help, "Aide")
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -206,6 +213,7 @@ class MainWindow(QMainWindow):
                     pass
             self._set_text(text, path=None)
 
+        self.notebook.restore()
         if missing:
             self.statusBar().showMessage(f"Fichier introuvable : {', '.join(missing)}", 10000)
 
@@ -217,6 +225,9 @@ class MainWindow(QMainWindow):
         menu.addAction("&Ouvrir…", QKeySequence.StandardKey.Open, self.open_file)
         self.recent_menu = menu.addMenu("&Récents")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
+        menu.addSeparator()
+        menu.addAction("Nouveau &cahier", QKeySequence("Ctrl+Shift+N"), self.new_notebook)
+        menu.addAction("Ouvrir un c&ahier…", self.open_notebook)
         menu.addSeparator()
         menu.addAction("&Enregistrer", QKeySequence.StandardKey.Save, self.save)
         menu.addAction("Enregistrer &sous…", QKeySequence.StandardKey.SaveAs, self.save_as)
@@ -411,7 +422,34 @@ class MainWindow(QMainWindow):
                 f"{what} enregistré automatiquement à {datetime.now():%H:%M:%S}", 5000
             )
 
+    def _notebook_link(self, url) -> None:
+        """Un lien dans un texte du cahier : une fiche (fiche:id) s'ouvre dans Comprendre."""
+        scheme, _, target = url.toString().partition(":")
+        if scheme == "fiche":
+            from grapher.cours import load_fiches
+
+            if target in load_fiches():
+                self.show_cours(target)
+
+    def copy_to_notebook(self, text: str) -> None:
+        """« Copier dans un cahier » depuis une fiche : un nouveau cahier (brouillon)."""
+        self.tabs.setCurrentWidget(self.notebook)
+        if self.notebook.leave_current():
+            self.notebook.load_text(text, None)
+            self.notebook._changed()   # le brouillon est écrit
+            self.settings.setValue("last_cahier", "")
+
+    def new_notebook(self) -> None:
+        self.tabs.setCurrentWidget(self.notebook)
+        self.notebook.new()
+
+    def open_notebook(self) -> None:
+        self.tabs.setCurrentWidget(self.notebook)
+        self.notebook.open_file()
+
     def save(self) -> bool:
+        if self.tabs.currentWidget() is self.notebook:   # Ctrl+S dans l'onglet Cahier
+            return self.notebook.save()
         if self.path is None:
             return self.save_as()
         self.editor.document().setModified(True)  # force l'écriture immédiate
@@ -419,6 +457,8 @@ class MainWindow(QMainWindow):
         return not self.editor.document().isModified()
 
     def save_as(self) -> bool:
+        if self.tabs.currentWidget() is self.notebook:
+            return self.notebook.save_as()
         start = str(self.path) if self.path else str(Path(self._dialog_dir()) / "sans titre.graph")
         name, _ = QFileDialog.getSaveFileName(self, "Enregistrer sous", start, FILE_FILTER)
         if not name:
@@ -470,6 +510,7 @@ class MainWindow(QMainWindow):
         # Rien à demander : le fichier (ou le brouillon) est enregistré,
         # et il sera rouvert au prochain lancement.
         self.autosave()
+        self.notebook.autosave()
         self.settings.setValue("last_file", str(self.path) if self.path else "")
         self.settings.sync()
         event.accept()

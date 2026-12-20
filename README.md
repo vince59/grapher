@@ -40,6 +40,13 @@ l'éditeur principal ; la molette fait défiler la fiche, Ctrl+molette zoome dan
 **Ctrl+clic** ou **F1** sur un mot (`det`…) ouvre sa fiche. Les fiches sont des fichiers
 Markdown dans `grapher/cours/`.
 
+L'onglet **Cahier** est un document à soi sur le même modèle : du texte (double-clic pour
+l'écrire, en Markdown) et des cellules de code avec leur dessin. Les blocs se déplacent, se
+suppriment et s'ajoutent avec les boutons à leur droite. Un cahier s'enregistre
+automatiquement dans un fichier `.cahier` (du Markdown), ou dans un brouillon tant qu'il n'a pas
+de nom ; **Fichier › Nouveau cahier** (Ctrl+Maj+N), **Ouvrir un cahier**. En haut de chaque fiche,
+**Copier dans un cahier** en fait un cahier à soi, pour l'annoter.
+
 L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
 
 Bouton **⤢ Recentrer** en haut à droite du graphique (ou **Affichage › Recentrer les courbes**,

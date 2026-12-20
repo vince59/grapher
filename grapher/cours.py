@@ -334,6 +334,8 @@ class CoursWindow(QWidget):
         self.setWindowTitle("Comprendre — Grapher")
         self.resize(980, 760)
         self.open_example = open_example
+        # « Copier dans un cahier » : la fenêtre principale reçoit le texte du cahier.
+        self.copy_to_notebook: Callable[[str], None] | None = None
         self.current: Fiche | None = None
 
         self.tree = QTreeWidget()
@@ -400,11 +402,19 @@ class CoursWindow(QWidget):
             self.pages.removeWidget(self.live)
             self.live.setParent(None)
             self.live.deleteLater()
-        self.live = LivePage(fiche_parts(fiche), self._on_link, self.open_example)
+        self.live = LivePage(fiche_parts(fiche), self._on_link, self.open_example,
+                             on_copy=self._copy if self.copy_to_notebook else None)
         self.pages.addWidget(self.live)
         self.pages.setCurrentWidget(self.live)
         self.setWindowTitle(f"{fiche.title} — Comprendre — Grapher")
         self._select(fiche_id)
+
+    def _copy(self) -> None:
+        from grapher.cahier import fiche_as_cahier
+
+        if self.current is not None and self.live is not None:
+            codes = [cell.code() for cell in self.live.cells]
+            self.copy_to_notebook(fiche_as_cahier(self.current.body, codes))
 
     def _select(self, fiche_id: str) -> None:
         for i in range(self.tree.topLevelItemCount()):
