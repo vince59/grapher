@@ -77,7 +77,8 @@ dérivée est cette pente quand les deux points se rapprochent jusqu'à se confo
 
 Quelques résultats à connaître : la dérivée de `x^2` est `2x`, celle de `x^3` est `3x^2`, celle
 d'un nombre seul est 0 (il ne change pas), celle de `sin(x)` est `cos(x)`. Grapher les calcule
-avec `f'` ou `derive(formule, x)`, et montre la formule obtenue sous l'éditeur.
+avec `f'` ou `derive(formule, x)` ; `affiche(f')` ou `affiche(derive(x^3, x))` montre la formule
+obtenue.
 
 ## Et pour un point qui se déplace dans le plan ?
 

@@ -589,18 +589,24 @@ courbe s'arrête si la solution devient infinie.</li>
 <p><code>affiche(…)</code> calcule et montre des valeurs : des textes entre guillemets et des
 expressions, séparés par des virgules, comme le <code>print</code> de Python
 (<code>print</code> est accepté aussi). Le résultat s'affiche <b>au bout de la ligne</b>,
-en gris, et dans le panneau <b>Résultats</b> sous l'éditeur ; il se met à jour pendant
-la frappe.</p>
+en gris, et dans le panneau <b>Résultats</b> sous l'éditeur, <b>en notation mathématique</b>
+(fractions, racines, matrices : comme au tableau ; en texte si
+<b>Affichage › Notation mathématique</b> est décochée). Il se met à jour pendant la frappe.</p>
 {code_html('''a = 10
 f(x) = x^2 / 4
 affiche("a = ", a)                       # ⟶ a = 10
 affiche("pente en 2 : ", f'(2))          # ⟶ pente en 2 : 1
 affiche("aire du disque : ", π * a^2)    # ⟶ aire du disque : 100pi ≈ 314.159
+affiche(f)                               # ⟶ f(x) = x^2/4
+affiche(f')                              # ⟶ f'(x) = x/2
+affiche(developpe((x + 1)^3))            # ⟶ x^3 + 3x^2 + 3x + 1
 ''')}
 <ul>
-<li>Toute expression qui donne un nombre est acceptée : variables, <code>f(2)</code>,
-<code>f'(2)</code>, <code>derive(…)</code>, <code>π</code>… Elle ne doit pas dépendre de
-<code>x</code>, <code>y</code> ou <code>t</code> : écrivez <code>f(2)</code>, pas <code>f(x)</code>.</li>
+<li>Toute expression est acceptée : un nombre (variables, <code>f(2)</code>,
+<code>f'(2)</code>, <code>π</code>…) ou une formule qui dépend encore de <code>x</code>
+(<code>developpe(f(x))</code>, <code>derive(x^3, x)</code>), montrée telle que Grapher la
+calcule. Le nom seul d'une fonction, <code>affiche(f)</code> ou <code>affiche(f')</code>, montre
+sa définition.</li>
 <li>La valeur exacte est suivie d'une valeur approchée quand c'est utile
 (<code>100pi ≈ 314.159</code>).</li>
 <li>Comme <code>trace</code>, <code>affiche</code> peut être placé n'importe où et utiliser des

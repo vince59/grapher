@@ -40,7 +40,7 @@ from grapher.document import (
 )
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
 from grapher.editor import Editor
-from grapher.mathview import MathBanner
+from grapher.mathview import MathBanner, ResultsPanel
 from grapher.notation import line_latex, with_result
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
@@ -123,14 +123,8 @@ class MainWindow(QMainWindow):
         self._math_enabled = self.settings.value("math_view", True, type=bool)
 
         # Résultats de tous les affiche(…), toujours visibles (même si la ligne est longue).
-        self.results = QLabel()
-        self.results.setStyleSheet(
-            "color: #33475b; background: #eef3f7; padding: 3px 6px;"
-            "font-family: Consolas, monospace; font-size: 10pt;"
-        )
-        self.results.setWordWrap(True)
-        self.results.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.results.hide()
+        # En notation mathématique (comme le bandeau), ou en texte si elle est désactivée.
+        self.results = ResultsPanel()
 
         self.errors = QLabel()
         self.errors.setStyleSheet("color: #c00;")
@@ -488,6 +482,7 @@ class MainWindow(QMainWindow):
         self._math_enabled = enabled
         self.settings.setValue("math_view", enabled)
         self._update_math()
+        self._update_results()
 
     def _update_math(self) -> None:
         """Le bandeau suit la ligne du curseur ; rien pour trace(…), une propriété, un
@@ -503,6 +498,11 @@ class MainWindow(QMainWindow):
                                     self.doc.describe(definition.group(1)),
                                     self.doc.vectors, functions)
         self.math.show_latex(latex)
+
+    def _update_results(self) -> None:
+        doc = self.doc
+        rows = [(n, text, doc.output_latex.get(n)) for n, text in doc.outputs]
+        self.results.show_results(results_text(doc), rows, self._math_enabled)
 
     def _update_formula(self) -> None:
         """Affiche la formule calculée de la fonction (ou la valeur de la variable)
@@ -542,8 +542,7 @@ class MainWindow(QMainWindow):
         self.editor.mark_errors([n for n, _ in doc.errors], doc.error_spans)
         self.editor.highlighter.set_user_names(doc.names, set(doc.constants))
         self.editor.set_annotations(doc.outputs, doc.output_parts)
-        self.results.setText(results_text(doc))
-        self.results.setVisible(bool(doc.outputs))
+        self._update_results()
 
         curves, surfaces = doc.curves, doc.surfaces
         self.plot2d.set_functions(curves)

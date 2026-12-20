@@ -28,6 +28,7 @@ import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher import ode
+from grapher.notation import output_latex
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
 from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
 from grapher.complexview import BOTH, VIEW_NAMES, VIEWS
@@ -227,6 +228,8 @@ class Document:
     outputs: list[tuple[int, str]] = field(default_factory=list)
     # Même résultat découpé en morceaux (texte, couleur ou None) : nombres colorés par format.
     output_parts: dict[int, list[tuple[str, str | None]]] = field(default_factory=dict)
+    # La même ligne en notation mathématique (LaTeX), None si elle ne s'y prête pas.
+    output_latex: dict[int, str | None] = field(default_factory=dict)
     # Instructions écrites sur plusieurs lignes (matrice dont le crochet reste ouvert) :
     # ligne de début -> [(ligne, colonne de début dans le texte joint, longueur)].
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
@@ -651,10 +654,12 @@ def parse_document(text: str) -> Document:
     for number, props in animation:
         _set_animation(props, number, doc)
     for number, display, number_format in displays:
-        parts = _evaluate_display(display, number, doc, failed, number_format)
-        if parts is not None:
+        evaluated = _evaluate_display(display, number, doc, failed, number_format)
+        if evaluated is not None:
+            parts, latex = evaluated
             doc.outputs.append((number, "".join(text for text, _ in parts)))
             doc.output_parts[number] = parts
+            doc.output_latex[number] = latex
     doc.errors.sort(key=lambda e: e[0])
     return doc
 
@@ -728,6 +733,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
         return None
 
     pieces: list[tuple[str, str | None]] = []
+    kinds: list[str] = []   # text (entre guillemets), value (nombre, formule), definition, raw
     for piece, start in split_top_level(content):
         if not piece.strip():
             continue
@@ -737,6 +743,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             inner = piece.strip()[1:-1]
             # « … » s'écrit avec des espaces intérieures, qui ne font pas partie du texte.
             pieces.append((inner.strip() if piece.strip()[0] == "«" else inner, None))
+            kinds.append("text")
             continue
         try:
             try:
@@ -748,6 +755,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
                     raise ExpressionError(
                         "tableau(…) s'utilise seul dans affiche : affiche(tableau(3.5, km))")
                 pieces.append((_conversion_table(table, piece, doc, failed), None))
+                kinds.append("raw")
                 continue
             try:
                 written = en_base_call(piece)
@@ -756,18 +764,33 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             if written is not None:
                 color = number_format.color if number_format else None
                 pieces.append((_written_in_base(written, doc, failed), color))
+                kinds.append("raw")
                 continue
+            # affiche(f), affiche(f') : la fonction elle-même, « f(x) = x^2 ».
+            if (named := _TRACE_ARG.fullmatch(piece.strip())) and named.group(1) in doc.lambdas \
+                    and named.group(1) not in failed:
+                described = doc.describe(piece.strip())
+                if described:
+                    pieces.append((described, None))
+                    kinds.append("definition")
+                    continue
             source, fmt = piece, number_format
             if local := _LOCAL_FORMAT.fullmatch(piece):
                 source, fmt = _local_format(local, base + start, number, doc, number_format)
-            expr = _display_value(source, doc, failed)
-            if fmt is None:
+            expr = _display_value(source, doc, failed, formula=fmt is None)
+            if expr.free_symbols:   # une formule : affiche(developpe(f(x)))
+                pieces.append((format_formula(expr), None))
+                kinds.append("value")
+            elif fmt is None:
                 pieces.append((format_value(expr), None))
+                kinds.append("value")
             elif is_matrix(expr):   # chaque élément au format demandé
                 text = format_matrix(expr, lambda e: format_scalar(e, fmt))
                 pieces.append((text, fmt.color))
+                kinds.append("raw")
             else:
                 pieces.append((format_scalar(expr, fmt), fmt.color))
+                kinds.append("raw")
         except ExpressionError as exc:
             if exc.span is None:
                 exc.span = span
@@ -785,7 +808,8 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             text += " "
         parts.append((piece, color))
         text += piece
-    return parts
+    latex = output_latex([(piece, color, kind) for (piece, color), kind in zip(pieces, kinds)])
+    return parts, latex
 
 
 def _local_format(local: re.Match, at: int, number: int, doc: Document,
@@ -921,8 +945,9 @@ def _written_in_base(call, doc: Document, failed) -> str:
         raise ExpressionError(f"en_base : {exc}", value_span) from exc
 
 
-def _display_value(source: str, doc: Document, failed) -> sp.Expr:
-    """Valeur exacte d'une expression de affiche(…) : un nombre ou une matrice."""
+def _display_value(source: str, doc: Document, failed, formula: bool = False) -> sp.Expr:
+    """Valeur exacte d'une expression de affiche(…) : un nombre ou une matrice ; avec
+    ``formula``, une formule qui dépend encore de x est acceptée (developpe(f(x)))."""
     for match in CALL.finditer(source):
         if match.group(1) == "format":
             raise ExpressionError(
@@ -935,6 +960,8 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
                                   match.span(1))
     expr = evaluate_sums(parse(source, ("x", "y", "t"), doc.lambdas, doc.constants).expr)
     if expr.free_symbols:
+        if formula:
+            return expr
         variables = sorted(str(s) for s in expr.free_symbols)
         raise ExpressionError(
             f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "

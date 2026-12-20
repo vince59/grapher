@@ -85,13 +85,12 @@ l'un de ses facteurs vaut 0 : (x − 1)(x + 2) s'annule pour x = 1 et pour x = �
 calcul.
 
 ```grapher
-developpee(x) = developpe((x - 1)(x + 2))
-factorisee(x) = factorise(x^3 - 7x + 6)
+affiche("développé :", developpe((x - 1)(x + 2)))
+affiche("factorisé :", factorise(x^3 - 7x + 6))
 affiche("racines de x³ - 7x + 6 :", racines(x^3 - 7x + 6, x))
-trace(factorisee)
+p(x) = x^3 - 7x + 6
+trace(p)
 ```
-
-(Les formes obtenues s'affichent sous l'éditeur et au survol des noms.)
 
 ## Loin de l'origine, le terme dominant gagne
 

@@ -77,7 +77,9 @@ trace(h {palette: plasma})
   `trace(f {couleur: rouge, épaisseur: 2.5}, f' {style: tirets})`.
   `légende: "texte"` ajoute une explication après le nom dans la légende (2D et 3D).
 - `affiche("a = ", a, " m")` (ou `print`) calcule et montre des valeurs : au bout de la ligne
-  et dans le panneau Résultats sous l'éditeur.
+  et dans le panneau Résultats sous l'éditeur, en notation mathématique. Une formule est
+  acceptée aussi : `affiche(developpe(f(x)))`, et `affiche(f)` / `affiche(f')` montrent la
+  définition de la fonction.
 - `format(d {décimales: 2, milliers: oui, couleur: rouge})` présente un nombre dans `affiche`
   (`1 234 567,89`, virgule décimale par défaut, propriété `virgule: "."` sinon). Une ligne
   `format {décimales: 2}` seule fixe le format de tous les `affiche` qui suivent ;

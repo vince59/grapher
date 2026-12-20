@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from grapher.app import MainWindow
 from grapher.document import parse_document
+from grapher.mathview import MathFormula
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,7 +53,7 @@ def test_noms_definis_plus_bas_et_derivees():
 def test_erreurs_soulignees():
     text = (
         "f(x) = x\n"
-        'affiche("valeur : ", f(x))\n'      # 2 : dépend de x
+        'affiche("valeur : ", format(f(x) {décimales: 2}))\n'   # 2 : dépend de x
         'affiche("k : ", k)\n'              # 3 : nom inconnu
         'affiche("pas fermé, 1)\n'          # 4 : guillemet
         "affiche()\n"                       # 5 : vide
@@ -101,4 +102,41 @@ def test_fenetre_annotations_et_panneau(qapp, tmp_path):
     assert not window.results.isHidden()
     window._set_text("a = 3\n", None)
     assert window.editor.annotations == {} and window.results.isHidden()
+    window.deleteLater()
+
+
+def test_affiche_formules_et_fonctions():
+    doc = parse_document("f(x) = (x + 1)^3\naffiche(developpe(f(x)))\naffiche(f)\naffiche(f')\n"
+                         "affiche(\"dérivée :\", derive(x^3, x))\n")
+    assert doc.errors == []
+    assert dict(doc.outputs) == {2: "x^3 + 3x^2 + 3x + 1", 3: "f(x) = (x + 1)^3",
+                                 4: "f'(x) = 3(x + 1)^2", 5: "dérivée : 3x^2"}
+    assert doc.output_latex[2] == r"{x}^{3} + 3 {x}^{2} + 3x + 1"
+    assert doc.output_latex[3] == r"f(x) = {(x + 1)}^{3}"
+    assert doc.output_latex[5] == r"\text{dérivée :} \; 3 {x}^{2}"
+
+
+def test_affiche_en_notation_mathematique():
+    doc = parse_document('affiche("r :", racines(x^2 - 2, x))\n'
+                         'affiche(format(pi {décimales: 2, couleur: rouge}))\n'
+                         "affiche(limite(1/x, x, 0, droite))\naffiche(tableau(3.5, km))\n"
+                         "affiche(identite(20))\n")
+    latex = doc.output_latex
+    assert latex[1] == (r"\text{r :} \; \begin{pmatrix} {-}\sqrt{2} \\ \sqrt{2} \end{pmatrix}"
+                        r" \approx \begin{pmatrix} {-}1{,}41421 \\ 1{,}41421 \end{pmatrix}")
+    assert latex[2] == r"\color{#d62728}{\text{3,14}}"
+    assert latex[3] == r"+\infty"
+    assert latex[4] is None                     # le tableau reste en texte
+    assert r"\ddots" in latex[5] and r"\text{(matrice 20×20)}" in latex[5]
+
+
+def test_panneau_en_maths_puis_texte(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
+    window._set_text("affiche(sqrt(2))\n", None)
+    window.redraw()
+    assert window.results.findChildren(MathFormula)
+    window.toggle_math(False)
+    assert not window.results.findChildren(MathFormula)
+    assert window.results.text() == "L1 ⟶ sqrt(2) ≈ 1.41421"
     window.deleteLater()

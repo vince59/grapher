@@ -565,3 +565,72 @@ def _line_latex(line: str) -> str | None:
     except (NotationError, IndexError, KeyError, ValueError):
         return None
     return None
+
+
+_ABRIDGED = re.compile(r"^(\[.*\]) (\((?:\d+ nombres|matrice \d+×\d+)\))$")
+_DOTS = "\\mathrm{zzdots}"
+
+
+def _abridged_latex(text: str) -> str | None:
+    """« [0.1; 0.2; …; 0.9] (20 nombres) » : la matrice avec ⋮, ⋯ et ⋱ à la place des « … »."""
+    match = _ABRIDGED.match(text)
+    latex = line_latex(f"affiche({match.group(1).replace('…', 'zzdots')})")
+    if latex is None:
+        return None
+    head, _, body = latex.partition("} ")
+    body, _, tail = body.rpartition(" \\end{")
+    rows = [row.split(" & ") for row in body.split(" \\\\ ")]
+    dotted_columns = {j for j in range(len(rows[0])) if all(r[j] == _DOTS for r in rows)}
+    for row in rows:
+        across = all(cell == _DOTS for cell in row)
+        for j, cell in enumerate(row):
+            if cell == _DOTS:
+                row[j] = ("\\ddots" if across and j in dotted_columns and len(row) > 1
+                          else "\\vdots" if across else "\\cdots")
+    body = " \\\\ ".join(" & ".join(row) for row in rows)
+    return f"{head}}} {body} \\end{{{tail} \\; {_text(match.group(2))}"
+
+
+def _value_latex(text: str) -> str | None:
+    """« sqrt(2)/2 ≈ 0.707107 » -> \\frac{\\sqrt{2}}{2} \\approx 0{,}707107."""
+    sides = []
+    for side in text.split(" ≈ "):
+        if _ABRIDGED.match(side):
+            latex = _abridged_latex(side)
+            if latex is None:
+                return None
+            sides.append(latex)
+            continue
+        if side in ("+infini", "-infini"):
+            sides.append(f"{side[0]}\\infty")
+            continue
+        latex = line_latex(f"affiche({side})")
+        if latex is None:
+            return None
+        sides.append(latex)
+    return " \\approx ".join(sides)
+
+
+def output_latex(pieces: list[tuple[str, str | None, str]]) -> str | None:
+    """Un résultat de affiche(…) en notation mathématique. Chaque morceau : (texte, couleur,
+    nature) ; nature « text » (entre guillemets), « value » (nombre ou formule calculés),
+    « definition » (« f(x) = x^2 »), « raw » (nombre mis en forme, écrit tel quel).
+    None si le résultat tient sur plusieurs lignes (tableau de conversion)."""
+    out = []
+    for text, color, kind in pieces:
+        if "\n" in text:
+            return None
+        if not text.strip():
+            continue
+        latex = None
+        if kind == "value":
+            latex = _value_latex(text)
+        elif kind == "definition":
+            latex = line_latex(re.sub(r"\*(?=[^\W\d])", " ", text))
+        if latex is None:
+            latex = _text(text.strip())
+        if color:
+            latex = f"\\color{{{color}}}{{{latex}}}"
+        out.append(latex)
+    return " \\; ".join(out) if out else None
+

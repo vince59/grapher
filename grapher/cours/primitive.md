@@ -111,10 +111,12 @@ Et l'intégrale entre a et b est la différence des valeurs d'une primitive : **
 La constante disparaît dans la soustraction : peu importe le kilométrage de départ.
 
 ```grapher
-# Survolez P, Q, R avec la souris : leur formule s'affiche.
-P(x) = primitive(x^3, x)          # x^4/4
-Q(x) = primitive(cos(x), x)       # sin(x)
-R(x) = primitive(1/x, x)          # ln(x)
+P(x) = primitive(x^3, x)
+Q(x) = primitive(cos(x), x)
+R(x) = primitive(1/x, x)
+affiche(P)
+affiche(Q)
+affiche(R)
 affiche("P(2) = ", P(2), " : c'est bien 2^4 / 4")
 affiche("aire sous x^2 de 0 à 3 : ", integrale(x^2, x, 0, 3), " = 3^3 / 3 - 0")
 trace(P {couleur: bleu}, Q {couleur: vert}, R {couleur: violet})
