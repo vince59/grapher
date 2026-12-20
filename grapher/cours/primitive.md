@@ -27,6 +27,13 @@ la vitesse, c'est **l'aire d'un rectangle** de hauteur 60 et de largeur 2. Quand
 change sans arrêt, on découpe le temps en tout petits morceaux pendant lesquels elle ne change
 presque pas, et on additionne les petits rectangles : on obtient **l'aire sous la courbe**.
 
+Voici la vitesse de la voiture ci-dessous, découpée en 6 puis en 24 rectangles. Chacun a pour
+hauteur la vitesse du moment et pour largeur une durée : son aire est la distance parcourue
+pendant ce moment. **Plus les rectangles sont fins, plus leur somme approche l'aire exacte :
+72 m.**
+
+![La courbe de vitesse découpée en 6 rectangles (somme 73 m) puis en 24 rectangles (somme 72,06 m)](images/primitive.png)
+
 Une voiture démarre, accélère, roule, puis ralentit. Sa vitesse en m/s au bout de x secondes :
 
 ```grapher

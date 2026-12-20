@@ -34,6 +34,11 @@ matrices fait ce calcul pour toutes les recettes d'un coup :
 - P : une ligne par ingrédient (une seule colonne : les prix) ;
 - `Q * P` : le coût de chaque recette.
 
+Chaque nombre de la ligne « crêpes » retrouve son **partenaire de la même couleur** dans la
+colonne des prix : on multiplie chaque paire, puis on additionne.
+
+![La ligne crêpes (0,25 ; 4 ; 0,5) multipliée par la colonne des prix (1,20 ; 0,30 ; 1,10) : chaque paire de la même couleur, et la somme 2,05 € dans le résultat](images/produit-matriciel.png)
+
 ```grapher
 #     farine  œufs  lait
 Q = [ 0.25,   4,    0.5;     # crêpes

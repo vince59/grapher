@@ -26,6 +26,8 @@ radian relie directement l'angle et la longueur parcourue.
 Sur une pizza de 15 cm de rayon, combien de parts « de 1 radian » peut-on couper ? Un tour
 fait 2π ≈ 6,28 radians : **6 parts**, plus un petit reste.
 
+![À gauche, une part de pizza dont la croûte est aussi longue que le rayon : son angle vaut 1 radian. À droite, la pizza entière contient 6 parts de 1 radian et un petit reste de 0,28 radian](images/radian.png)
+
 ```grapher
 affiche("1 radian = ", format(180 / π {décimales: 2}), "°")
 affiche("un tour complet = ", 2π, " radians")

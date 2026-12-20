@@ -67,6 +67,13 @@ deux points différents peuvent arriver au même endroit, et on ne peut plus sav
 venaient. C'est le cas des tickets en double : avec une information redondante, aucun calcul ne
 retrouvera les prix.
 
+En haut, A déforme la feuille quadrillée et `inv(A)` la remet exactement en place. En bas, la
+matrice des tickets en double, `[1, 2; 2, 4]`, aplatit la feuille sur une ligne : les points
+P et Q arrivent **au même endroit**. Devant ce point, rien ne permet de savoir s'il venait de
+P ou de Q : aucune matrice ne peut défaire l'aplatissement.
+
+![En haut : la feuille déformée par A puis remise en place par inv(A). En bas : la matrice [1, 2; 2, 4] envoie P et Q au même endroit, impossible de revenir en arrière](images/inverse.png)
+
 Pour une matrice 2×2, l'inverse s'obtient en échangeant les deux nombres de la diagonale, en
 changeant le signe des deux autres, et en divisant tout par le déterminant :
 

@@ -21,6 +21,12 @@ Rangeons trois livres A, B et C sur une étagère. Pour la première place, on a
 fois ce livre posé, il en reste **2** pour la deuxième place, puis **1** seul pour la dernière.
 En tout : 3 × 2 × 1 = 6 rangements.
 
+L'arbre ci-dessous montre tous les choix : **3 branches** au départ (le livre de la première
+place), puis **2** au bout de chacune, puis **1**. Chaque chemin, de gauche à droite, est un
+rangement.
+
+![L'arbre des choix pour ranger 3 livres A, B et C : 3 choix pour la 1re place, 2 pour la 2e, 1 pour la 3e, soit 6 rangements](images/factorielle.png)
+
 ABC, ACB, BAC, BCA, CAB, CBA : on les retrouve tous. Avec un livre de plus, chacun de ces 6
 rangements peut commencer par 4 livres différents : 4 × 6 = 24 = 4!.
 
