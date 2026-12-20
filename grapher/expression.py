@@ -22,7 +22,8 @@ import numpy as np
 import sympy as sp
 from sympy.core.function import AppliedUndef, BadArgumentsError
 from sympy.utilities.lambdify import implemented_function
-from grapher import exact
+from grapher import exact, logique
+from grapher.bases import rewrite_bases
 from grapher.units import rewrite_units
 from grapher.matrix import (
     MATRIX_FUNCTIONS,
@@ -43,6 +44,7 @@ from sympy.parsing.sympy_parser import (
 )
 
 exact.install()   # pas de fractions exactes de milliers de chiffres
+logique.install()   # x << 2 : décalages des chiffres binaires
 
 X, Y, T = sp.symbols("x y t", real=True)   # T : le temps des animations
 
@@ -94,11 +96,13 @@ _NUMERIC = {
     sp.factorial: implemented_function("factorielle", _vectorized(_factorial_point, 1)),
     sp.binomial: implemented_function("combinaison", _vectorized(_binomial_point, 2)),
     sp.FallingFactorial: implemented_function("arrangement", _vectorized(_falling_point, 2)),
+    **{cls: implemented_function(name, _vectorized(point, nargs))
+       for cls, name, point, nargs in logique.NUMERIC},   # et, ou, oux, non, << et >>
 }
 
 
 def lambdify_numpy(args, expr):
-    """sp.lambdify vers NumPy, factorielle, combinaison et arrangement compris."""
+    """sp.lambdify vers NumPy, dénombrement et algèbre de Boole compris."""
     def numeric(e):
         return e.replace(lambda a: type(a) in _NUMERIC, lambda a: _NUMERIC[type(a)](*a.args))
     expr = [numeric(e) for e in expr] if isinstance(expr, list) else numeric(expr)
@@ -120,6 +124,8 @@ FUNCTIONS: dict[str, object] = {
     "re": sp.re, "im": sp.im, "arg": sp.arg, "conj": sp.conjugate,
     # Dénombrement : factorielle(5) = 5!, combinaison(49, 5), arrangement(10, 3).
     "factorielle": sp.factorial, "combinaison": sp.binomial, "arrangement": sp.ff,
+    # Algèbre de Boole, chiffre binaire par chiffre binaire : et(12, 10) = 8.
+    **logique.LOGIC_FUNCTIONS,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -153,7 +159,7 @@ def name_span(source: str, name: str) -> tuple[int, int] | None:
 
 # Caractères permis dans une formule : lettres (tout alphabet), chiffres 0-9, _, espaces
 # et opérateurs. « ² » n'en fait pas partie (Python le range parmi les caractères de mot).
-_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t!")   # ! : factorielle
+_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t!<>")   # ! : factorielle ; << >> : décalages
 
 
 def _allowed_char(char: str) -> bool:
@@ -189,6 +195,11 @@ def _check_characters(source: str) -> None:
     if (double := re.search(r"!\s*!", source)):
         raise ExpressionError("« !! » non accepté : écrivez (3!)! pour la factorielle "
                               "d'une factorielle", double.span())
+    # << et >> décalent les chiffres binaires ; < et > seuls (comparaisons) n'existent pas.
+    for arrows in re.finditer(r"<+|>+", source):
+        if arrows.group() not in ("<<", ">>"):
+            raise ExpressionError("« < » et « > » ne comparent pas ici : pour décaler les chiffres "
+                                  "binaires, écrivez << ou >>, ex. 3 << 2", arrows.span())
     names = {"(": ("parenthèse « ( »", "e"), "[": ("crochet « [ »", "")}
     pairs = {")": "(", "]": "["}
     opened: list[int] = []
@@ -721,9 +732,10 @@ def parse(
 
 
 def _parse(source, original, text, variables, functions, constants, force_surface, whole):
-    # convertir(3.5, km, m) -> ((3.5)*(1000)) : les noms d'unités disparaissent ici.
+    # convertir(3.5, km, m) -> ((3.5)*(1000)) : les noms d'unités disparaissent ici ;
+    # depuis_base("FF", 16) -> (255) : les chiffres entre guillemets aussi.
     try:
-        source = rewrite_units(source)
+        source = rewrite_bases(rewrite_units(source))
     except MatrixSyntaxError as exc:
         raise ExpressionError(str(exc), exc.span) from exc
     _check_characters(source)
@@ -766,6 +778,13 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         expected = ", ".join(f"{n} attend {_arguments(functions[n].nargs)}" for n in user_calls)
         span = calls[user_calls[0]] if user_calls else None
         raise ExpressionError(f"nombre d'arguments incorrect ({expected})", span) from exc
+    except logique.LogicError as exc:   # et(2.5, 1), non(3), 3 << -1
+        if exc.name[0].isalpha():
+            span = name_span(original, exc.name)
+        else:   # << ou >>
+            at = original.find(exc.name)
+            span = (at, at + len(exc.name)) if at >= 0 else None
+        raise ExpressionError(str(exc), span) from exc
     except (ValueError, TypeError, NotImplementedError) as exc:
         if wrong := _wrong_argument_count(exc, calls, names):
             raise ExpressionError(*wrong) from exc

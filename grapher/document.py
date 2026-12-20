@@ -27,6 +27,8 @@ from PySide6.QtGui import QColor
 
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
 from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
+from grapher.bases import (BASE_FUNCTIONS, base_text, check_base, en_base_call, mask_strings,
+                           rationalize_decimals)
 from grapher.units import UNIT_FUNCTIONS, conversion_table, mask_units, tableau_call
 
 from grapher.expression import (
@@ -63,6 +65,7 @@ VARIABLE_ROLES = {
 }
 DEFAULT_DURATION = 10.0   # durée d'une boucle d'animation, en unités de t
 RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNIT_FUNCTIONS
+            | BASE_FUNCTIONS
             | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
 HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(.*)$")   # f(x) = …
@@ -686,6 +689,14 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
                         "tableau(…) s'utilise seul dans affiche : affiche(tableau(3.5, km))")
                 pieces.append((_conversion_table(table, piece, doc, failed), None))
                 continue
+            try:
+                written = en_base_call(piece)
+            except MatrixSyntaxError as exc:
+                raise ExpressionError(str(exc), exc.span) from exc
+            if written is not None:
+                color = number_format.color if number_format else None
+                pieces.append((_written_in_base(written, doc, failed), color))
+                continue
             source, fmt = piece, number_format
             if local := _LOCAL_FORMAT.fullmatch(piece):
                 source, fmt = _local_format(local, base + start, number, doc, number_format)
@@ -823,6 +834,33 @@ def _conversion_table(table, piece: str, doc: Document, failed) -> str:
     return conversion_table(exact, unit)
 
 
+def _written_in_base(call, doc: Document, failed) -> str:
+    """« en_base(0.1, 2) » -> « 0,000110011001… » : l'écriture de la valeur dans la base."""
+    value_text, value_span, base_source, base_span = call
+    try:   # 0.1 écrit dans la formule est exact : 1/10, et non son arrondi binaire
+        value = _display_value(rationalize_decimals(value_text), doc, failed)
+    except ExpressionError as exc:
+        exc.span = value_span   # le texte a pu changer de longueur : toute la valeur
+        exc.args = (f"en_base : {exc}",)
+        raise
+    if is_matrix(value) or complex_parts(value):
+        raise ExpressionError("en_base : un nombre réel, pas une matrice ni un complexe",
+                              value_span)
+    try:
+        base = _display_value(base_source, doc, failed)
+    except ExpressionError as exc:
+        exc.span = base_span
+        raise
+    try:
+        number_base = check_base(base, base_span)
+    except MatrixSyntaxError as exc:
+        raise ExpressionError(f"en_base : {exc}", exc.span) from exc
+    try:
+        return base_text(value, number_base)
+    except ValueError as exc:
+        raise ExpressionError(f"en_base : {exc}", value_span) from exc
+
+
 def _display_value(source: str, doc: Document, failed) -> sp.Expr:
     """Valeur exacte d'une expression de affiche(…) : un nombre ou une matrice."""
     for match in CALL.finditer(source):
@@ -830,7 +868,7 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
             raise ExpressionError(
                 "format(…) s'utilise seul dans affiche : affiche(format(a {décimales: 2}))",
                 match.span(1))
-    for match in _NAME_USE.finditer(mask_units(source)):
+    for match in _NAME_USE.finditer(mask_strings(mask_units(source))):
         if match.group(1) in failed:
             used = match.group(1)
             raise ExpressionError(f"« {used} » est en erreur (ligne {failed[used]})",
@@ -961,7 +999,8 @@ def _check_names(source, name, number, functions, constants, failed, declared) -
     """Messages clairs pour les fonctions et variables de l'utilisateur utilisées
     dans une formule : auto-référence, nom en erreur, nom défini plus bas,
     variable écrite comme une fonction."""
-    source = mask_units(source)   # « m » dans convertir(3, km, m) est le mètre
+    # « m » dans convertir(3, km, m) est le mètre ; « FF » dans depuis_base("FF", 16), des chiffres.
+    source = mask_strings(mask_units(source))
     # « a(x) » avec a = 2 serait lu comme 2 × x : on refuse l'ambiguïté.
     for match in CALL.finditer(source):
         called = match.group(1)

@@ -17,6 +17,7 @@ from grapher.document import KEYWORDS, parse_document
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS
 
 FICHES = load_fiches()
+from grapher.bases import BASE_FUNCTIONS
 from grapher.units import UNIT_FUNCTIONS
 
 
@@ -33,7 +34,7 @@ def test_il_y_a_des_fiches():
 def test_entete_complet(fiche):
     assert fiche.title and fiche.theme and fiche.summary
     language = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | KEYWORDS
-                | UNIT_FUNCTIONS)
+                | UNIT_FUNCTIONS | BASE_FUNCTIONS)
     assert set(fiche.words) <= language, "mots inconnus du langage"
 
 
@@ -128,7 +129,7 @@ def test_gras_autour_du_code():
 
 
 def test_chaque_fonction_a_sa_fiche():
-    sans_fiche = sorted(name for name in FUNCTIONS.keys() | UNIT_FUNCTIONS
+    sans_fiche = sorted(name for name in FUNCTIONS.keys() | UNIT_FUNCTIONS | BASE_FUNCTIONS
                         if fiche_for_word(name) is None)
     assert sans_fiche == [], f"fonctions sans fiche Comprendre : {sans_fiche}"
 

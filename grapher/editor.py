@@ -31,6 +31,7 @@ from grapher.document import (
     resolve_color,
 )
 from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLES
+from grapher.bases import BASE_FUNCTIONS
 from grapher.units import UNIT_FUNCTIONS, unit_spans
 from grapher.greek import SHORTCUTS
 
@@ -99,7 +100,7 @@ def classify_line(
             else:
                 word = match.group().rstrip("'")   # f' est colorée comme f
                 kind = ("function" if word in FUNCTIONS or word in SPECIAL_FUNCTIONS
-                        or word in UNIT_FUNCTIONS else
+                        or word in UNIT_FUNCTIONS or word in BASE_FUNCTIONS else
                         "user" if word in user_functions else
                         "uservar" if word in user_variables else
                         "constant" if word in CONSTANTS else

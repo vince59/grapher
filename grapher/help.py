@@ -43,6 +43,13 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
                     "(podiums de 3 parmi 10 coureurs : arrangement(10, 3) = 720)", "arrangement(x, 3)"),
     "combinaison": ("combinaison(n, k) : façons de choisir k objets parmi n, l'ordre ne compte pas "
                     "(grilles de loto : combinaison(49, 5) = 1 906 884)", "combinaison(10, x)"),
+    "et": ("ET chiffre binaire par chiffre binaire : 1 seulement là où les deux ont 1 ; "
+           "et(12, 10) = 8 (1100 ET 1010 = 1000) ; sur 0 et 1 : le ET logique", "et(12, 10) x"),
+    "ou": ("OU chiffre binaire par chiffre binaire : 1 là où au moins l'un a 1 ; "
+           "ou(12, 10) = 14 (1110)", "ou(12, 10) x"),
+    "oux": ("OU exclusif : 1 là où un seul des deux a 1 ; oux(12, 10) = 6 (0110)",
+            "oux(12, 10) x"),
+    "non": ("NON logique : non(0) = 1 (faux devient vrai), non(1) = 0", "non(1) + x"),
     "conj": ("conjugué : conj(3 + 4i) = 3 - 4i (le symétrique par rapport à l'axe réel)",
              "re(conj(2 + i)) x"),
     "det": ("déterminant d'une matrice carrée", "det([1, 2; 3, 4])"),
@@ -59,6 +66,8 @@ OPERATORS: list[tuple[str, str, str]] = [
     ("( )", "parenthèses", "(x + 1)^2"),
     ("!", "factorielle : 5! = 1·2·3·4·5 = 120 ; x! se trace (fonction Gamma) ; "
           "« !! » est refusé, écrivez (3!)!", "5! / (2! 3!)"),
+    ("<<  >>", "décalage des chiffres binaires de n crans : a << n = a × 2^n, a >> n = partie "
+               "entière de a / 2^n (mettez des parenthèses : << passe après + et -)", "(x << 1) + 1"),
     ("2x", "multiplication implicite : 2x, 2 sin(x), x(x+1)", "3x^2 - 2x + 1"),
     ("sin x", "les parenthèses peuvent être omises avec une seule variable", "2 sin x"),
 ]
@@ -310,7 +319,7 @@ def help_html() -> str:
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#primitives">Primitives et intégrales</a> ·
-<a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
+<a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
 <a href="#trace">trace</a> ·
@@ -338,7 +347,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 <b>(x, t)</b> pour une courbe animée dans le temps (voir <a href="#animation">Animation</a>),
 <b>(t)</b> pour une courbe paramétrée (voir <a href="#parametrees">Courbes paramétrées</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -535,6 +544,27 @@ chiffres dans le tableau de conversion de l'école (un chiffre par colonne, deux
 aires, trois pour les volumes) et écrit la valeur dans chaque unité. Le tableau complet
 s'affiche dans le panneau Résultats ; au bout de la ligne, seulement les égalités.</li>
 <li>Pour comprendre : menu <b>Comprendre › Les conversions d'unités</b>.</li>
+</ul>
+
+<h2 id="bases"><a name="bases"></a>Bases de numération : binaire, hexadécimal…</h2>
+<p><code>en_base(valeur, base)</code> écrit un nombre dans une autre base, de 2 à 36 (au-delà
+de 9, les chiffres continuent avec les lettres : A = 10, B = 11… Z = 35). C'est une
+<b>écriture</b>, pas un nombre : elle s'utilise dans <code>affiche</code>. Un décimal qui ne
+tombe pas juste se termine par <b>…</b> : ses chiffres continuent à l'infini.</p>
+<p><code>depuis_base("chiffres", base)</code> fait l'inverse : les chiffres, entre guillemets,
+donnent un nombre, utilisable dans tous les calculs. <code>0b101</code> (binaire),
+<code>0o17</code> (octal) et <code>0xFF</code> (hexadécimal) s'écrivent aussi directement.</p>
+{code_html('''affiche(en_base(255, 2))            # ⟶ 11111111
+affiche(en_base(255, 16))           # ⟶ FF
+affiche(en_base(10, 3))             # ⟶ 101
+affiche(en_base(0.5, 2))            # ⟶ 0,1
+affiche(en_base(0.1, 2))            # ⟶ 0,000110011001… (ne s'arrête jamais)
+affiche(depuis_base("FF", 16))      # ⟶ 255
+affiche(depuis_base("0,1", 2))      # ⟶ 0.5
+couleur = 0xFF8000                  # une couleur en hexadécimal : 16744448
+''')}
+<ul>
+<li>Pour comprendre : menu <b>Comprendre › Les bases de numération</b>.</li>
 </ul>
 
 <h2 id="complexes"><a name="complexes"></a>Nombres complexes</h2>
