@@ -10,6 +10,7 @@ c'est une surface z = f(x, y) ; sinon c'est une courbe y = f(x).
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from functools import lru_cache
@@ -20,6 +21,8 @@ from typing import Callable, Mapping, Sequence
 import numpy as np
 import sympy as sp
 from sympy.core.function import AppliedUndef, BadArgumentsError
+from sympy.utilities.lambdify import implemented_function
+from grapher import exact
 from grapher.units import rewrite_units
 from grapher.matrix import (
     MATRIX_FUNCTIONS,
@@ -39,6 +42,8 @@ from sympy.parsing.sympy_parser import (
     standard_transformations,
 )
 
+exact.install()   # pas de fractions exactes de milliers de chiffres
+
 X, Y, T = sp.symbols("x y t", real=True)   # T : le temps des animations
 
 _TRANSFORMS = standard_transformations + (
@@ -47,6 +52,57 @@ _TRANSFORMS = standard_transformations + (
 )
 
 VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y, "t": T}
+
+
+def _factorial_point(n):
+    """n! = Γ(n + 1) pour un réel ; non défini (entiers négatifs, complexes…) -> nan."""
+    try:
+        return math.gamma(float(n) + 1.0)
+    except (ValueError, OverflowError, TypeError):
+        return math.nan
+
+
+def _count_point(n, k, exact, ratio):
+    """Combinaison ou arrangement : exact (math.comb, math.perm) pour des entiers
+    0 ≤ k ≤ n, sinon par la fonction Gamma. 0 si k > n (impossible de choisir)."""
+    try:
+        n, k = float(n), float(k)
+        if n.is_integer() and k.is_integer() and n >= 0 and k >= 0:
+            return 0.0 if k > n else float(exact(int(n), int(k)))
+        return ratio(n, k)
+    except (ValueError, OverflowError, TypeError, ZeroDivisionError):
+        return math.nan
+
+
+def _binomial_point(n, k):
+    return _count_point(n, k, math.comb, lambda n, k: math.gamma(n + 1)
+                        / (math.gamma(k + 1) * math.gamma(n - k + 1)))
+
+
+def _falling_point(n, k):
+    return _count_point(n, k, math.perm,
+                        lambda n, k: math.gamma(n + 1) / math.gamma(n - k + 1))
+
+
+def _vectorized(point, nargs: int):
+    ufunc = np.frompyfunc(point, nargs, 1)
+    return lambda *values: np.asarray(ufunc(*values), dtype=float)
+
+
+# Fonctions de dénombrement que NumPy ne connaît pas : leur version numérique.
+_NUMERIC = {
+    sp.factorial: implemented_function("factorielle", _vectorized(_factorial_point, 1)),
+    sp.binomial: implemented_function("combinaison", _vectorized(_binomial_point, 2)),
+    sp.FallingFactorial: implemented_function("arrangement", _vectorized(_falling_point, 2)),
+}
+
+
+def lambdify_numpy(args, expr):
+    """sp.lambdify vers NumPy, factorielle, combinaison et arrangement compris."""
+    def numeric(e):
+        return e.replace(lambda a: type(a) in _NUMERIC, lambda a: _NUMERIC[type(a)](*a.args))
+    expr = [numeric(e) for e in expr] if isinstance(expr, list) else numeric(expr)
+    return sp.lambdify(args, expr, modules="numpy")
 
 # Paramètres acceptés pour une fonction : courbe, surface, courbe animée.
 SIGNATURES: tuple[tuple[str, ...], ...] = (("x",), ("x", "y"), ("x", "t"), ("t",))
@@ -62,6 +118,8 @@ FUNCTIONS: dict[str, object] = {
     "floor": sp.floor, "ceil": sp.ceiling,
     # Nombres complexes : partie réelle, imaginaire, argument (l'angle), conjugué.
     "re": sp.re, "im": sp.im, "arg": sp.arg, "conj": sp.conjugate,
+    # Dénombrement : factorielle(5) = 5!, combinaison(49, 5), arrangement(10, 3).
+    "factorielle": sp.factorial, "combinaison": sp.binomial, "arrangement": sp.ff,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -95,7 +153,7 @@ def name_span(source: str, name: str) -> tuple[int, int] | None:
 
 # Caractères permis dans une formule : lettres (tout alphabet), chiffres 0-9, _, espaces
 # et opérateurs. « ² » n'en fait pas partie (Python le range parmi les caractères de mot).
-_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t")
+_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t!")   # ! : factorielle
 
 
 def _allowed_char(char: str) -> bool:
@@ -127,6 +185,10 @@ def _check_characters(source: str) -> None:
         if not _allowed_char(char):
             hint = _CHAR_HINTS.get(char, "caractère non accepté dans une formule")
             raise ExpressionError(f"caractère « {char} » non reconnu : {hint}", (i, i + 1))
+    # « 3!! » : ambigu (double factorielle ou (3!)!), on impose les parenthèses.
+    if (double := re.search(r"!\s*!", source)):
+        raise ExpressionError("« !! » non accepté : écrivez (3!)! pour la factorielle "
+                              "d'une factorielle", double.span())
     names = {"(": ("parenthèse « ( »", "e"), "[": ("crochet « [ »", "")}
     pairs = {")": "(", "]": "["}
     opened: list[int] = []
@@ -299,7 +361,9 @@ def format_formula(expr: sp.Expr) -> str:
         return format_matrix(expr, format_formula)
     # Décimaux lisibles : 0.5 (et non 0.500000000000000), -1.0 devient -1.
     # (SymPy considère Float(-1.0) != -1 : on teste la valeur flottante.)
-    expr = expr.replace(lambda e: e.is_Float and float(e).is_integer(),
+    # Seulement pour un entier lisible : 1e-900 et 1e300 restent en écriture scientifique.
+    expr = expr.replace(lambda e: e.is_Float and abs(e) < 1e15 and float(e).is_integer()
+                        and e == float(e),
                         lambda e: sp.Integer(int(e)))
     text = sp.sstr(expr, full_prec=False)
     text = text.replace("**", "^")
@@ -307,6 +371,9 @@ def format_formula(expr: sp.Expr) -> str:
     text = re.sub(r"(?<!\w)I(?!\w)", "i", text)   # le i des nombres complexes
     text = re.sub(r"\bAbs\(", "abs(", text)
     text = re.sub(r"\bceiling\(", "ceil(", text)
+    text = re.sub(r"\bfactorial\(", "factorielle(", text)
+    text = re.sub(r"\bbinomial\(", "combinaison(", text)
+    text = re.sub(r"\bFallingFactorial\(", "arrangement(", text)
     # 3*x -> 3x, 2*pi -> 2pi, 2*sin(x) -> 2 sin(x) : multiplication implicite après
     # un coefficient (pas après un exposant ou un dénominateur : x^2*cos(x) reste tel quel).
     def implicit(match: re.Match) -> str:
@@ -346,8 +413,8 @@ def _velocity_function(expr: sp.Expr) -> Callable:
     """c(t) = [x, y] -> fonction NumPy de c'(t) = [x', y'] (chaque coordonnée dérivée) ;
     z(t) complexe -> z'(t), complexe lui aussi."""
     if is_matrix(expr):
-        return sp.lambdify(T, [_clean(sp.diff(e, T)) for e in expr], modules="numpy")
-    return sp.lambdify(T, _clean(sp.diff(expr, T)), modules="numpy")
+        return lambdify_numpy(T, [_clean(sp.diff(e, T)) for e in expr])
+    return lambdify_numpy(T, _clean(sp.diff(expr, T)))
 
 
 def _evaluate_pair(func: Callable, t) -> tuple[np.ndarray, np.ndarray]:
@@ -431,6 +498,29 @@ class Expression:
         return out
 
 
+_SYMPY_ARGUMENTS = re.compile(
+    r"(\w+) takes (exactly|at least|at most) (\d+) arguments? \(\d+ given\)")
+_HOW_MANY = {"exactly": "", "at least": "au moins ", "at most": "au plus "}
+
+
+def _wrong_argument_count(exc: Exception, calls: dict, names: dict):
+    """combinaison(5), sin(1, 2) : (message, position) en français, ou None.
+
+    SymPy écrit « binomial takes exactly 2 arguments (1 given) » : on retrouve le
+    nom Grapher (combinaison) parmi les fonctions appelées dans la formule."""
+    match = _SYMPY_ARGUMENTS.fullmatch(str(exc))
+    if not isinstance(exc, TypeError) or not match:
+        return None
+    sympy_name, how, count = match.groups()
+    called = sorted((n for n in calls if getattr(names.get(n), "__name__", None) == sympy_name),
+                    key=lambda n: calls[n][0])
+    if not called:
+        return None
+    count = int(count)
+    expected = f"{_HOW_MANY[how]}{count} argument{'s' if count > 1 else ''}"
+    return f"nombre d'arguments incorrect ({called[0]} attend {expected})", calls[called[0]]
+
+
 def _arguments(nargs: sp.FiniteSet) -> str:
     count = min(nargs)
     return f"{count} argument{'s' if count > 1 else ''}"
@@ -469,11 +559,9 @@ def parse_constant(
 def has_value(expr: sp.Expr) -> bool:
     """Nombre (ou matrice de nombres) fini, réel ou complexe."""
     for element in (expr if is_matrix(expr) else [expr]):
-        try:
-            value = complex(sp.N(element))
-        except (TypeError, ValueError):
-            return False
-        if not np.isfinite(value):
+        # Pas de complex() : il rendrait l'infini pour 10^400, qui a bien une valeur.
+        value = sp.N(element)
+        if not value.is_number or value.is_finite is not True:
             return False
     return True
 
@@ -530,8 +618,17 @@ def _approx_text(value: sp.Expr) -> str:
     """Valeur approchée (6 chiffres significatifs), réelle ou complexe."""
     if parts := complex_parts(value):
         return complex_text(*(sp.Float(float(sp.N(p))) for p in parts),
-                            lambda v: f"{float(v):.6g}")
-    return f"{float(sp.N(value)):.6g}"
+                            _six_digits)
+    return _six_digits(value)
+
+
+def _six_digits(value: sp.Expr) -> str:
+    """6 chiffres significatifs, même au-delà de 1e308 : exp(1000) ≈ 1.97007e+434."""
+    number = sp.N(value, 6)
+    if number == 0 or 1e-300 < abs(number) < 1e300:   # float() suffit
+        return f"{float(number):.6g}"
+    mantissa, exponent = f"{sp.Float(number, 6):.5e}".split("e")
+    return f"{float(mantissa):.6g}e{int(exponent):+03d}"
 
 
 def format_value(value: sp.Expr) -> str:
@@ -558,7 +655,7 @@ def format_value(value: sp.Expr) -> str:
         return exact
     if value.is_Integer or value.is_Float:
         return exact
-    return f"{exact} ≈ {float(sp.N(value)):.6g}"
+    return f"{exact} ≈ {_six_digits(value)}"
 
 
 def _exact_text(value: sp.Expr) -> str:
@@ -670,6 +767,8 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         span = calls[user_calls[0]] if user_calls else None
         raise ExpressionError(f"nombre d'arguments incorrect ({expected})", span) from exc
     except (ValueError, TypeError, NotImplementedError) as exc:
+        if wrong := _wrong_argument_count(exc, calls, names):
+            raise ExpressionError(*wrong) from exc
         # Calcul matriciel impossible : dimensions, inverse, matrice + nombre, 2 / A.
         message = matrix_error_message(exc) or mixing_error(exc)
         uses_matrix = "__mat" in source or any(is_matrix(v) for v in names.values())
@@ -717,7 +816,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
                 f"une courbe paramétrée rend un point [x, y] (2 nombres), pas une matrice "
                 f"{rows}×{cols}", whole)
         try:
-            func = sp.lambdify(symbols, list(expr), modules="numpy")
+            func = lambdify_numpy(symbols, list(expr))
             expression = Expression(text=text, expr=expr, variables=symbols, _func=func)
             expression.evaluate_xy(np.linspace(-1.0, 1.0, 3))
         except Exception as exc:
@@ -728,7 +827,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     if symbols == (T,):
         # z(t) = exp(i t) : un nombre complexe par instant, le point (Re z, Im z).
         try:
-            func = sp.lambdify(symbols, expr, modules="numpy")
+            func = lambdify_numpy(symbols, expr)
             with np.errstate(all="ignore"):
                 values = np.asarray(func(np.linspace(-1.0, 1.0, 7)), dtype=complex)
         except Exception as exc:
@@ -743,7 +842,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     # Conversion en NumPy et essai de calcul : détecte ce que NumPy ne sait pas
     # évaluer (fonctions SymPy sans équivalent, infini complexe de 1/0…).
     try:
-        func = sp.lambdify(symbols, expr, modules="numpy")
+        func = lambdify_numpy(symbols, expr)
         expression = Expression(text=text, expr=expr, variables=symbols, _func=func)
         sample = np.linspace(-1.0, 1.0, 3)
         expression.evaluate(sample, sample, sample)

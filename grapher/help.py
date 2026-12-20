@@ -38,6 +38,11 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "re": ("partie réelle d'un complexe : re(3 + 4i) = 3", "re(3 + 4i) x"),
     "im": ("partie imaginaire d'un complexe : im(3 + 4i) = 4", "im(3 + 4i) x"),
     "arg": ("argument d'un complexe : son angle en radians, entre -π et π", "arg(1 + i) x"),
+    "factorielle": ("factorielle : factorielle(5) = 5! = 1·2·3·4·5 = 120", "factorielle(5) x"),
+    "arrangement": ("arrangement(n, k) : façons de ranger k objets pris parmi n, l'ordre compte "
+                    "(podiums de 3 parmi 10 coureurs : arrangement(10, 3) = 720)", "arrangement(x, 3)"),
+    "combinaison": ("combinaison(n, k) : façons de choisir k objets parmi n, l'ordre ne compte pas "
+                    "(grilles de loto : combinaison(49, 5) = 1 906 884)", "combinaison(10, x)"),
     "conj": ("conjugué : conj(3 + 4i) = 3 - 4i (le symétrique par rapport à l'axe réel)",
              "re(conj(2 + i)) x"),
     "det": ("déterminant d'une matrice carrée", "det([1, 2; 3, 4])"),
@@ -52,6 +57,8 @@ OPERATORS: list[tuple[str, str, str]] = [
     ("*  /", "multiplication, division", "x * (x - 1) / 2"),
     ("^", "puissance (** marche aussi)", "x^3"),
     ("( )", "parenthèses", "(x + 1)^2"),
+    ("!", "factorielle : 5! = 1·2·3·4·5 = 120 ; x! se trace (fonction Gamma) ; "
+          "« !! » est refusé, écrivez (3!)!", "5! / (2! 3!)"),
     ("2x", "multiplication implicite : 2x, 2 sin(x), x(x+1)", "3x^2 - 2x + 1"),
     ("sin x", "les parenthèses peuvent être omises avec une seule variable", "2 sin x"),
 ]

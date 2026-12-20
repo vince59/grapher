@@ -36,6 +36,7 @@ from grapher.expression import (
     SIGNATURES,
     SPECIAL_FUNCTIONS,
     VARIABLES,
+    lambdify_numpy,
     T,
     X,
     Expression,
@@ -929,7 +930,7 @@ def _vector_function(name: str, value: sp.Expr, number: int) -> FunctionDef | No
         tip = value
     expr = tip * T   # de 0 (t = 0) à la pointe (t = 1)
     expression = Expression(text=name, expr=expr, variables=(T,),
-                            _func=sp.lambdify(T, expr, modules="numpy"))
+                            _func=lambdify_numpy(T, expr))
     return FunctionDef(name=name, label=f"{name} = {format_value(value)}", expression=expression,
                        line=number, style=Style(start=0.0, end=1.0, vector=True))
 

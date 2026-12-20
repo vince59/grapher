@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from grapher.expression import ExpressionError, parse
+from grapher.expression import ExpressionError, format_formula, parse
 
 
 def test_courbe_simple():
@@ -60,3 +60,29 @@ def test_variables_declarees():
 def test_erreurs(text):
     with pytest.raises(ExpressionError):
         parse(text)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("5!", 120), ("0!", 1), ("(3!)!", 720), ("2*3!", 12), ("3!^2", 36), ("5! / (2! 3!)", 10),
+])
+def test_factorielle(text, value):
+    np.testing.assert_allclose(parse(text).evaluate(np.zeros(2)), [value, value])
+
+
+def test_factorielle_d_une_variable():
+    # x! = Γ(x + 1) : défini pour les réels, sauf aux entiers négatifs.
+    y = parse("x!").evaluate(np.array([4.0, 0.5, -0.5, -1.0]))
+    np.testing.assert_allclose(y[:3], [24.0, np.sqrt(np.pi) / 2, np.sqrt(np.pi)])
+    assert np.isnan(y[3])
+
+
+@pytest.mark.parametrize("text, span", [("3!!", (1, 3)), ("(x! !)", (2, 5))])
+def test_double_point_d_exclamation_refuse(text, span):
+    with pytest.raises(ExpressionError, match=r"\(3!\)!") as info:
+        parse(text)
+    assert info.value.span == span
+
+
+def test_fonction_factorielle():
+    np.testing.assert_allclose(parse("factorielle(5) + 3!").evaluate(np.zeros(1)), [126])
+    assert format_formula(parse("x!").expr) == "factorielle(x)"

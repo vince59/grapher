@@ -134,8 +134,8 @@ courbe `(x, t)`, `fin - début` d'un point mobile). Une ligne `animation {durée
 (un nombre ou une formule, jusqu'à 36000) fixe cette boucle pour tout le graphique :
 chaque mouvement continue à son rythme jusqu'à la fin de la boucle.
 
-Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil re im arg conj`,
-constantes `pi`, `e` et `i`. `^` = puissance, `2x` = `2*x`.
+Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil factorielle arrangement combinaison re im arg conj`,
+constantes `pi`, `e` et `i`. `^` = puissance, `!` = factorielle (`5!`, `(3!)!` ; `!!` refusé), `2x` = `2*x`.
 
 ## Tests
 

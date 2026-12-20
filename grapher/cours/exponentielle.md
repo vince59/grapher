@@ -1,9 +1,9 @@
 ---
 titre: Exponentielle et logarithme
 theme: Fonctions
-mots: exp, log, ln
+mots: exp, log, ln, e
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
-voir: fonction, derivee, hyperbolique
+voir: fonction, derivee, hyperbolique, factorielle
 ordre: 5
 ---
 
@@ -67,15 +67,50 @@ trace(café {couleur: marron, légende: "température du café (°C), x en minut
 
 ## Le nombre e et la fonction exp
 
-Parmi toutes les exponentielles, une est spéciale : `exp(x)`, qui vaut e^x avec e ≈ 2,718.
+### D'où vient e ?
+
+Reprenons l'épargne, avec un taux (irréaliste) de 100 % par an : 1 € devient 2 € en un an.
+Et si la banque versait les intérêts **deux fois** par an, 50 % à chaque fois ? On obtient
+1,5 × 1,5 = 2,25 €. **Douze fois** par an, 1/12 de 100 % chaque mois : (1 + 1/12)^12 ≈ 2,61 €.
+Chaque jour : (1 + 1/365)^365 ≈ 2,71 €. Plus on découpe, plus on gagne, mais de moins en
+moins : le résultat ne dépasse jamais un certain nombre, **e ≈ 2,71828**, le **nombre d'Euler**.
+C'est ce que donnerait un placement dont les intérêts tombent à chaque instant.
+
+```grapher
+banque(x) = (1 + 1/x)^x              # 1 € à 100 %, intérêts versés x fois dans l'année
+affiche("1 fois par an : ", banque(1), " €")
+affiche("12 fois par an : ", format(banque(12) {décimales: 5}), " €")
+affiche("365 fois par an : ", format(banque(365) {décimales: 5}), " €")
+affiche("un million de fois : ", format(banque(1000000) {décimales: 5}), " €")
+affiche("le nombre e : ", format(e {décimales: 5}))
+limite(x) = e
+trace(banque {couleur: vert, légende: "(1 + 1/x)^x"})
+trace(limite {couleur: gris, style: tirets, légende: "e ≈ 2,718"})
+```
+
+Comme π, e a une infinité de décimales sans motif qui se répète. Dans une formule, il s'écrit
+simplement `e` : `2e`, `e^2`, `e^(-x)`.
+
+### La fonction exp
+
+Parmi toutes les exponentielles, une est spéciale : `exp(x)`, qui vaut e^x. `exp(x)` et
+`e^x` sont deux écritures de la même fonction, et `exp(1) = e`.
 Sa particularité : **sa dérivée est elle-même**. Plus elle est grande, plus elle grandit vite,
 exactement en proportion. C'est le modèle naturel de tout ce qui grandit en proportion de ce
 qu'il est déjà : population, intérêts, réaction en chaîne.
 
+```grapher
+affiche("exp(1) - e = ", exp(1) - e)
+affiche("exp(2) - e^2 = ", exp(2) - e^2)
+```
+
+**Attention à l'écriture scientifique.** Collé entre deux nombres, `e` signifie « fois 10
+puissance » : `1e3` vaut 1000 et `2e-3` vaut 0,002. Pour la constante, écrivez `2*e - 3`.
+
 ## Le logarithme
 
 `ln` (ou `log`) est l'inverse de `exp` : si `exp(a) = b`, alors `ln(b) = a`. En pratique, il
-répond à « combien de temps ? ». Combien d'années pour doubler un placement à 3 % ? Il faut
+répond à « combien de temps ? ». En particulier, `ln(e) = 1` et `ln(1) = 0`. Combien d'années pour doubler un placement à 3 % ? Il faut
 résoudre 1,03^x = 2, et le logarithme donne x = ln(2) / ln(1,03), soit environ 23,4 ans.
 
 ```grapher
@@ -91,7 +126,7 @@ affiche("la dérivée de exp est exp : g'(1) - g(1) = ", g'(1) - g(1))
   le même nombre.
 - Multiplier par plus que 1 : croissance qui s'emballe. Par moins que 1 : décroissance qui
   ralentit sans jamais atteindre 0.
-- `exp` est sa propre dérivée.
+- e ≈ 2,718 est la limite de (1 + 1/n)^n ; `exp(x)` = `e^x` est sa propre dérivée.
 - `ln` (ou `log`) inverse `exp` et répond à « combien de temps pour… ».
 
 ## Le piège classique
