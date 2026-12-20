@@ -4,7 +4,7 @@ theme: Matrices
 mots:
 resume: combiner deux tableaux en associant chaque ligne de l'un à chaque colonne de l'autre
 voir: matrice, determinant, inverse, trigonometrie
-ordre: 21
+ordre: 22
 ---
 
 # Le produit de matrices

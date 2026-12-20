@@ -4,7 +4,7 @@ theme: Matrices
 mots: norme, scalaire
 resume: une flèche qu'on peut faire glisser, mettre bout à bout, étirer ou retourner ; sa longueur, et le produit scalaire qui dit si deux flèches sont perpendiculaires
 voir: matrice, produit-matriciel, valeurs-propres, complexes
-ordre: 20
+ordre: 21
 ---
 
 # Les vecteurs
