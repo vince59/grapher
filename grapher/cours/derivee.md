@@ -3,8 +3,8 @@ titre: La dérivée
 theme: Analyse
 mots: derive
 resume: la vitesse à laquelle une fonction change, à un instant précis : la pente de sa courbe
-voir: fonction, primitive, courbes-parametrees, exponentielle
-ordre: 10
+voir: limites, fonction, primitive, courbes-parametrees, exponentielle
+ordre: 11
 ---
 
 # La dérivée
@@ -42,6 +42,8 @@ trace(d' {couleur: rouge, légende: "vitesse (compteur de vitesse)"})
 Sur un profil de montagne, la dérivée est la pente de la route sous vos roues : forte dans la
 montée, nulle au col, négative dans la descente. La droite qui « touche » la courbe en un
 point, sans la traverser, s'appelle la **tangente** : sa pente est la dérivée en ce point.
+C'est une **limite** (voir la fiche « Les limites ») : la pente d'une corde entre deux points
+de la courbe, quand le second point se rapproche du premier jusqu'à se confondre avec lui.
 
 Dans l'animation ci-dessous, la tangente glisse le long de la courbe : regardez-la
 s'aplatir en haut de la bosse, là où la dérivée vaut 0.

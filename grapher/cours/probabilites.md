@@ -3,7 +3,7 @@ titre: Probabilités et densité
 theme: Probabilités
 resume: une probabilité est une part d'un gâteau qui vaut 1 en tout ; du dé à la courbe en cloche, la densité, l'aire qui donne la probabilité, la normalisation et la moyenne
 voir: combinaison, integrales-infinies, sommes, primitive
-ordre: 18
+ordre: 19
 ---
 
 # Probabilités et densité

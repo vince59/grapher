@@ -369,6 +369,11 @@ def _call(name: str, args: list) -> str:
         return f"\\sum_{{{a[1]}={a[2]}}}^{{{a[3]}}} {_sum_body(args[0])}"
     if name == "integrale" and n == 4:
         return f"\\int_{{{a[2]}}}^{{{a[3]}}} {_sum_body(args[0])} \\, d{a[1]}"
+    if name == "limite" and n in (3, 4):
+        point = a[2]
+        if n == 4 and _strip(args[3])[0] == "name" and _strip(args[3])[1] in ("droite", "gauche"):
+            point = f"{{{point}}}^{{{'+' if _strip(args[3])[1] == 'droite' else '-'}}}"
+        return f"\\lim_{{{a[1]} \\to {point}}} {_sum_body(args[0])}"
     if name == "primitive" and n in (2, 4):
         out = f"\\int {_sum_body(args[0])} \\, d{a[1]}"
         if n == 4:

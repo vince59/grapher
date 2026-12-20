@@ -3,8 +3,8 @@ titre: Exponentielle et logarithme
 theme: Analyse
 mots: exp, log, ln, e
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
-voir: fonction, derivee, hyperbolique, factorielle
-ordre: 11
+voir: limites, fonction, derivee, hyperbolique, factorielle
+ordre: 12
 ---
 
 # Exponentielle et logarithme
@@ -74,6 +74,7 @@ Et si la banque versait les intérêts **deux fois** par an, 50 % à chaque fois
 1,5 × 1,5 = 2,25 €. **Douze fois** par an, 1/12 de 100 % chaque mois : (1 + 1/12)^12 ≈ 2,61 €.
 Chaque jour : (1 + 1/365)^365 ≈ 2,71 €. Plus on découpe, plus on gagne, mais de moins en
 moins : le résultat ne dépasse jamais un certain nombre, **e ≈ 2,71828**, le **nombre d'Euler**.
+C'est la **limite** de (1 + 1/x)^x quand x tend vers l'infini (voir la fiche « Les limites »).
 C'est ce que donnerait un placement dont les intérêts tombent à chaque instant.
 
 ```grapher
@@ -83,9 +84,10 @@ affiche("12 fois par an : ", format(banque(12) {décimales: 5}), " €")
 affiche("365 fois par an : ", format(banque(365) {décimales: 5}), " €")
 affiche("un million de fois : ", format(banque(1000000) {décimales: 5}), " €")
 affiche("le nombre e : ", format(e {décimales: 5}))
-limite(x) = e
+affiche("la limite quand x tend vers l'infini : ", limite(banque(x), x, infini))
+niveau(x) = e
 trace(banque {couleur: vert, légende: "(1 + 1/x)^x"})
-trace(limite {couleur: gris, style: tirets, légende: "e ≈ 2,718"})
+trace(niveau {couleur: gris, style: tirets, légende: "e ≈ 2,718"})
 ```
 
 Comme π, e a une infinité de décimales sans motif qui se répète. Dans une formule, il s'écrit

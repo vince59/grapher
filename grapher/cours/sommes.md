@@ -3,8 +3,8 @@ titre: Les sommes : le symbole Σ
 theme: Analyse
 mots: somme
 resume: additionner beaucoup de termes d'un coup : 1 + 2 + … + 100, des fractions qui approchent π, et des sinus qui dessinent un signal carré
-voir: fonctions-par-morceaux, primitive, trigonometrie, factorielle
-ordre: 13
+voir: limites, fonctions-par-morceaux, primitive, trigonometrie, factorielle
+ordre: 14
 ---
 
 # Les sommes : le symbole Σ
@@ -73,7 +73,8 @@ affiche("l'astuce de Gauss : 100 × 101 / 2 =", 100 * 101 / 2)
 
 Si on ajoute une moitié, puis un quart, puis un huitième… on s'approche de 1 sans jamais le
 dépasser : comme une part de gâteau qu'on coupe en deux, puis encore en deux. Plus on ajoute de
-termes, plus on est proche.
+termes, plus on est proche : 1 est la **limite** de la somme quand le nombre de termes tend vers
+l'infini (voir la fiche « Les limites »).
 
 Certaines sommes cachent des nombres célèbres :
 

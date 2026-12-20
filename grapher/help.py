@@ -337,7 +337,7 @@ def help_html() -> str:
 <p>Sommaire : <a href="#syntaxe">Syntaxe</a> · <a href="#operateurs">Opérateurs</a> ·
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
-<a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
+<a href="#composition">Utiliser ses fonctions</a> · <a href="#limites">Limites</a> · <a href="#derivees">Dérivées</a> ·
 <a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> · <a href="#equadiff">Équations différentielles</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
@@ -445,6 +445,21 @@ s(x, y) = f(x) * g(y)     # surface à partir de deux courbes
 d(x) = s(x, 2x)           # courbe à partir d'une surface
 ''')}
 <p>Une fonction ne peut pas s'appeler elle-même, et doit être définie avant d'être utilisée.</p>
+
+<h2 id="limites"><a name="limites"></a>Limites</h2>
+<p><code>limite(formule, x, a)</code> : la valeur dont la formule s'approche quand x s'approche
+de a (un nombre, <code>infini</code> ou <code>-infini</code>), même si la formule n'a pas de
+sens en a.</p>
+{code_html('''affiche(limite(sin(x)/x, x, 0))            # ⟶ 1, alors que sin(0)/0 n'a pas de sens
+affiche(limite((1 + 1/x)^x, x, infini))     # ⟶ e
+affiche(limite(1/x, x, 0, droite))          # ⟶ +infini (gauche : -infini)
+''')}
+<ul>
+<li><code>droite</code> ou <code>gauche</code> en 4e position : en arrivant d'un seul côté.</li>
+<li>Pas de limite : un message dit pourquoi (deux valeurs différentes à gauche et à droite, ou
+une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
+<li>Pour comprendre : menu <b>Comprendre › Les limites</b>.</li>
+</ul>
 
 <h2 id="derivees"><a name="derivees"></a>Dérivées</h2>
 <p>Les dérivées sont calculées <b>exactement</b> (pas d'approximation numérique).

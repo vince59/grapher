@@ -3,8 +3,8 @@ titre: Les intégrales sur un intervalle infini
 theme: Analyse
 mots: infini, oo
 resume: une courbe qui ne s'arrête jamais peut n'enfermer qu'une aire finie, si elle s'aplatit assez vite : 1/x² oui, 1/x non ; la cloche de Gauss et son aire √π
-voir: primitive, sommes, exponentielle
-ordre: 14
+voir: limites, primitive, sommes, exponentielle
+ordre: 15
 ---
 
 # Les intégrales sur un intervalle infini
@@ -30,7 +30,8 @@ Calculons l'aire de 0 jusqu'à une borne b, puis repoussons b de plus en plus lo
 | 100 | 0,999999… (43 chiffres 9) |
 
 L'aire grandit, mais de moins en moins, et **ne dépasse jamais 1** : la courbe est déjà si
-basse que ce qu'on ajoute ne compte presque plus. On dit que l'aire jusqu'à l'infini **vaut 1**,
+basse que ce qu'on ajoute ne compte presque plus. L'aire jusqu'à l'infini est la **limite** de
+l'aire jusqu'à b quand b tend vers l'infini (voir la fiche « Les limites ») : elle **vaut 1**,
 et on l'écrit avec la borne `infini` :
 
 ```grapher

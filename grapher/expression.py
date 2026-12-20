@@ -505,10 +505,110 @@ def _integrate_numeric(expr: sp.Expr, var: sp.Symbol, a, b) -> sp.Expr:
     return sp.Float(value.real, 6) + (sp.I * sp.Float(value.imag, 6) if value.imag else 0)
 
 
-SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
-                                        "integrale": integrale, "somme": somme}
+_SIDES = {"droite": "+", "gauche": "-"}
+_limits: dict[tuple, Future] = {}
 
-_NAMES = {**VARIABLES, **CONSTANTS, **FUNCTIONS, **SPECIAL_FUNCTIONS}
+
+def _one_side(expr, var, point, direction):
+    """si(…) -> la branche active juste à côté du point, du côté demandé. SymPy se trompe
+    sur les morceaux : même limite des deux côtés d'un saut, et la valeur au point exact
+    (si(x == 0, 5, x^2)) prise pour la limite. Or seul le voisinage compte."""
+    if not expr.has(sp.Piecewise):
+        return expr
+    if point.is_finite:
+        probe = point + (1 if direction == "+" else -1) * sp.Rational(1, 10 ** 9)
+    else:
+        probe = sp.Integer(10 ** 9) * (1 if point == sp.oo else -1)
+    unknown = object()
+
+    def branch(piecewise):
+        for value, condition in piecewise.args:
+            test = condition.subs(var, probe)
+            if test == sp.true:
+                return value
+            if test != sp.false:
+                return unknown   # la condition dépend d'autre chose : on laisse SymPy faire
+        return unknown
+
+    def pick(piecewise):
+        found = branch(piecewise)
+        return piecewise if found is unknown else found
+
+    return expr.replace(lambda e: isinstance(e, sp.Piecewise), pick)
+
+
+def _limit(expr, var, point, direction):
+    expr = _one_side(expr, var, point, direction)
+    key = (expr, var, point, direction)
+    future = _limits.get(key)
+    if future is None:
+        future = _limits[key] = _integration_pool.submit(sp.limit, expr, var, point, direction)
+    try:
+        return future.result(timeout=INTEGRATION_TIMEOUT)
+    except FutureTimeout:
+        raise ExpressionError(
+            f"limite : calcul trop long ({INTEGRATION_TIMEOUT:g} s) ; le calcul continue en "
+            "arrière-plan") from None
+    except Exception:
+        return sp.nan
+
+
+def _limit_text(value) -> str:
+    return {sp.oo: "+infini", -sp.oo: "-infini"}.get(value, format_formula(value))
+
+
+def limite(expr, *spec):
+    """limite(formule, x, a) : la valeur dont la formule s'approche quand x s'approche de a ;
+    limite(…, x, a, droite) ou gauche : en arrivant d'un seul côté."""
+    usage = "limite(formule, x, a), ex. limite(sin(x)/x, x, 0) ou limite(1/x, x, 0, droite)"
+    # La variable : x, ou n'importe quel nom libre (h pour un petit pas, n pour un compteur).
+    if len(spec) not in (2, 3) or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
+        raise ExpressionError(f"limite : écrivez {usage}")
+    var, expr = spec[0], sp.sympify(expr)
+    if is_matrix(expr):
+        raise ExpressionError("limite : la formule doit être un nombre, pas une matrice")
+    point = _number(spec[1], "limite", usage, infinite=True)
+    side = None
+    if len(spec) == 3:
+        side = _SIDES.get(str(spec[2]))
+        if side is None or not isinstance(spec[2], sp.Symbol):
+            raise ExpressionError("limite : le côté s'écrit droite ou gauche, "
+                                  "ex. limite(1/x, x, 0, droite)")
+        if not point.is_finite:
+            raise ExpressionError("limite : droite ou gauche n'a de sens qu'en un nombre ; "
+                                  "vers l'infini, on n'arrive que d'un côté")
+    at = _limit_text(point)
+    if side or not point.is_finite:
+        result = _limit(expr, var, point, side or "+")
+    else:
+        left, right = _limit(expr, var, point, "-"), _limit(expr, var, point, "+")
+        if left != right and not (left.has(sp.AccumBounds) or right.has(sp.AccumBounds)
+                                  or sp.nan in (left, right)):
+            raise ExpressionError(
+                f"limite : pas de limite en {at} : la formule s'approche de {_limit_text(left)} "
+                f"à gauche et de {_limit_text(right)} à droite ; précisez le côté, "
+                f"ex. limite(…, {var}, {at}, droite)")
+        result = right if left == right else (left if right is sp.nan else right)
+    if isinstance(result, sp.AccumBounds) or result.has(sp.AccumBounds):
+        bounds = result if isinstance(result, sp.AccumBounds) else None
+        between = (f" entre {_limit_text(bounds.min)} et {_limit_text(bounds.max)}"
+                   if bounds is not None else "")
+        raise ExpressionError(f"limite : pas de limite en {at} : la formule oscille{between} "
+                              "sans se fixer")
+    if result is sp.zoo or result is sp.nan or result.has(sp.Limit, sp.nan, sp.zoo):
+        raise ExpressionError(f"limite : impossible de trouver la limite en {at}")
+    return result
+
+
+SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
+                                        "integrale": integrale, "somme": somme,
+                                        "limite": limite}
+
+# Mots compris seulement comme côté d'une limite : limite(1/x, x, 0, droite). Sans eux, SymPy
+# lirait « droite » comme d × r × o × i × t × e. Une fonction ou une variable de
+# l'utilisateur du même nom les remplace.
+_WORDS = {"droite": sp.Symbol("droite"), "gauche": sp.Symbol("gauche")}
+_NAMES = {**_WORDS, **VARIABLES, **CONSTANTS, **FUNCTIONS, **SPECIAL_FUNCTIONS}
 
 
 def derivative(function: sp.Lambda, order: int, name: str = "f") -> sp.Lambda:
@@ -842,6 +942,8 @@ def format_value(value: sp.Expr) -> str:
     qui tombe juste en décimal s'écrit en décimal (5/2 -> 2.5, mais 1/3 ≈ 0.333333).
 
     Une matrice : « [1, 2; 3, 4] », ou « [sqrt(2)/2, …] ≈ [0.707107, …] »."""
+    if value in (sp.oo, -sp.oo):   # une limite infinie
+        return "+infini" if value == sp.oo else "-infini"
     if is_matrix(value):
         if value.has(sp.I):
             value = value.applyfunc(_simplify_complex)

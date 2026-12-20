@@ -937,6 +937,8 @@ def _display_value(source: str, doc: Document, failed) -> sp.Expr:
             f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "
             f"précise, ex. f(2) plutôt que f(x)", name_span(source, variables[0])
         )
+    if expr in (sp.oo, -sp.oo):   # limite(1/x, x, 0, droite) : +infini, une réponse valable
+        return expr
     if not has_value(expr):
         raise ExpressionError(f"« {source.strip()} » n'a pas de valeur (infinie ou non définie)")
     return expr

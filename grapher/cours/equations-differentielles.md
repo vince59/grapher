@@ -3,7 +3,7 @@ titre: Les équations différentielles
 theme: Analyse
 resume: on ne connaît pas la courbe, seulement la règle qui dit comment elle change ; avec le point de départ, on la reconstruit pas à pas : le café qui refroidit, la population, le ressort
 voir: derivee, primitive, exponentielle, trigonometrie
-ordre: 17
+ordre: 18
 ---
 
 # Les équations différentielles

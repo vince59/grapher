@@ -106,6 +106,9 @@ trace(h {palette: plasma})
   `exp(-x^2)`). `trace(f {aire: 0 à 2})` colorie l'aire et donne sa valeur dans la légende.
   Bornes infinies : `integrale(exp(-x^2), x, -infini, infini)` (= √π ; `oo` accepté aussi),
   `aire: 1 à infini` ; une aire infinie ou qui oscille est signalée.
+- Limites : `limite(sin(x)/x, x, 0)` = 1, `limite((1 + 1/x)^x, x, infini)` = e,
+  `limite(1/x, x, 0, droite)` = +infini (`gauche` : -infini) ; quand il n'y en a pas, un message
+  dit pourquoi (valeurs différentes à gauche et à droite, oscillation).
 - Une fonction peut utiliser celles définies **plus haut** :
 
   ```

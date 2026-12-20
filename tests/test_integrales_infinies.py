@@ -14,6 +14,7 @@ from grapher.notation import line_latex
     ("integrale(sin(x)/x, x, 0, infini)", "pi/2 ≈ 1.5708"),
     ("integrale(1/(1 + x^2), x, -infini, infini)", "pi ≈ 3.14159"),
     ("1/infini", "0"),
+    ("infini", "+infini"),
 ])
 def test_valeurs(code, text):
     doc = parse_document(f"affiche({code})")
@@ -29,7 +30,6 @@ def test_valeur_approchee_sans_formule():
     ("integrale(1/x, x, 1, infini)", "l'aire est infinie entre 1 et l'infini"),
     ("integrale(x, x, 0, infini)", "ne descend pas assez vite vers 0"),
     ("integrale(sin(x), x, 0, infini)", "l'aire oscille sans se fixer"),
-    ("infini", "n'a pas de valeur"),
 ])
 def test_erreurs(code, message):
     doc = parse_document(f"affiche({code})")

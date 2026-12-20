@@ -4,7 +4,7 @@ theme: Analyse
 mots: primitive, integrale
 resume: le chemin inverse de la dérivée : de la vitesse, retrouver la distance ; l'intégrale est l'aire sous la courbe
 voir: derivee, fonction, exponentielle
-ordre: 12
+ordre: 13
 ---
 
 # Primitives et intégrales

@@ -60,7 +60,8 @@ def test_lignes(line, expected):
 def test_chaque_fonction_se_dessine(name):
     args = {"somme": "n, n, 1, 3", "integrale": "x, x, 0, 1", "primitive": "x, x",
             "derive": "x^2, x", "combinaison": "5, 2", "arrangement": "5, 2",
-            "et": "1, 0", "ou": "1, 0", "oux": "1, 0", "si": "x < 0, 1, 2"}.get(name, "x")
+            "et": "1, 0", "ou": "1, 0", "oux": "1, 0", "si": "x < 0, 1, 2",
+            "limite": "1/x, x, 0, droite"}.get(name, "x")
     latex = line_latex(f"f(x) = {name}({args})")
     assert latex and render_svg(latex) is not None
 
