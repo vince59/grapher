@@ -1,11 +1,22 @@
 ﻿# Construit dist\Grapher.exe (un seul fichier, sans console).
-# Usage : .\build_exe.ps1   (depuis le venv du projet)
+# Usage : .\build_exe.ps1   (depuis n'importe quel terminal)
 Set-Location $PSScriptRoot
 
-python -m pip install -q --disable-pip-version-check pyinstaller
+# Le Python du projet (.venv) s'il existe : celui du système n'a pas les modules
+# (PySide6, sympy, OpenGL…) et donnerait un exécutable incomplet.
+$venv = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if (Test-Path $venv) {
+    $python = $venv
+} else {
+    $python = "python"
+    Write-Warning "Pas de .venv : utilisation du Python du système, qui doit avoir les modules du projet."
+}
+Write-Host "Python : $python"
+
+& $python -m pip install -q --disable-pip-version-check pyinstaller
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-python -m PyInstaller `
+& $python -m PyInstaller `
     --noconfirm --clean `
     --onefile --windowed `
     --name Grapher `
