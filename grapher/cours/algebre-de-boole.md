@@ -4,7 +4,7 @@ theme: Nombres
 mots: et, ou, oux, non
 resume: calculer avec vrai (1) et faux (0) : ET, OU, NON, et les mêmes opérations sur les chiffres binaires d'un nombre
 voir: bases
-ordre: 38
+ordre: 40
 ---
 
 # L'algèbre de Boole

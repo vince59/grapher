@@ -507,7 +507,7 @@ def _display_pieces(content: str) -> list[str]:
 
 
 # Une définition qui les emploie a une formule calculée différente de ce qui est écrit.
-_COMPUTING = re.compile(r"\b(developpe|factorise|derive|primitive|hermite|limite|somme|"
+_COMPUTING = re.compile(r"\b(developpe|factorise|simplifie|derive|primitive|hermite|limite|somme|"
                         r"integrale)\s*\(|[^\W\d]\w*'+\s*\(")
 
 

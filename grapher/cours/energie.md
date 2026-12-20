@@ -4,7 +4,7 @@ theme: Physique
 mots:
 resume: l'énergie se transforme sans se perdre ; énergie de mouvement et énergie de position, le diagramme d'énergie, l'espace des phases, et le hamiltonien, la recette qui donne l'énergie
 voir: equations-differentielles, derivee, courbes-parametrees, hermite, valeurs-propres
-ordre: 30
+ordre: 31
 ---
 
 # L'énergie et le hamiltonien

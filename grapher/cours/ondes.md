@@ -4,7 +4,7 @@ theme: Physique
 mots:
 resume: une forme qui voyage sans que la matière voyage ; longueur d'onde, superposition, ondes stationnaires, l'onde complexe exp(i k x), et la matière qui est aussi une onde
 voir: trigonometrie, complexes, derivee, fonctions-vecteurs, energie
-ordre: 31
+ordre: 32
 ---
 
 # Les ondes

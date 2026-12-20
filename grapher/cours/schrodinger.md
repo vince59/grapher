@@ -4,7 +4,7 @@ theme: Physique
 mots:
 resume: la loi des ondes de matière ; le hamiltonien devient une matrice, ses valeurs propres sont les seules énergies permises ; la boîte, l'oscillateur, l'effet tunnel, et l'onde qui bouge dans le temps
 voir: ondes, energie, valeurs-propres, fonctions-vecteurs, hermite, probabilites, equations-differentielles
-ordre: 32
+ordre: 33
 ---
 
 # L'équation de Schrödinger

@@ -85,3 +85,11 @@ def test_style_batons():
     assert doc.errors == [] and doc.displayed()[0].style.stems
     doc = parse_document("f(x) = x\ntrace(f {style: bâtons})")
     assert "pour un vecteur tracé" in doc.errors[0][1]
+
+
+def test_etape_qr_et_simplifie():
+    doc = parse_document("A = [2, 1; 1, 2]\nB = etape_qr(etape_qr(etape_qr(etape_qr(A))))\n"
+                         "affiche(format(B[1, 1] {décimales: 2}), format(B[2, 2] {décimales: 2}))\n"
+                         "affiche(simplifie(sin(x)^2 + cos(x)^2))")
+    assert doc.errors == [] and doc.outputs == [(3, "3,00 1,00"), (4, "1")]
+    assert parse_document("affiche(etape_qr([1, 2, 3]))").errors

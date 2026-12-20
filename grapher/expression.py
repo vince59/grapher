@@ -189,6 +189,13 @@ def factorise(expr):
     return sp.factor(expr)
 
 
+def simplifie(expr):
+    """simplifie(sin(x)^2 + cos(x)^2) = 1 : la forme la plus courte que SymPy trouve."""
+    if is_matrix(expr):
+        return expr.applyfunc(sp.simplify)
+    return sp.simplify(expr)
+
+
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
     "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
@@ -205,7 +212,8 @@ FUNCTIONS: dict[str, object] = {
     # Fonctions par morceaux : si(x < 0, -x, x).
     "si": conditions.si,
     # Polynômes : developpe((x + 1)^2), factorise(x^2 - 1), hermite(3, x).
-    "developpe": developpe, "factorise": factorise, "hermite": hermite,
+    "developpe": developpe, "factorise": factorise, "simplifie": simplifie,
+    "hermite": hermite,
     # Fonctions spéciales de l'atome : harmonique(l, m, θ, φ), laguerre(n, a, x).
     "harmonique": harmonique, "laguerre": laguerre,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
@@ -828,6 +836,8 @@ def format_formula(expr: sp.Expr) -> str:
         return match.group(1) + (" " if spaced else "")
 
     text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[^\W\d]|\()", implicit, text)
+    # -2x*exp(…) -> -2x exp(…) : une fonction après une variable.
+    text = re.sub(r"(?<![\w.^/])(\d*[^\W\d]\w*)\*(?=[^\W\d]\w*\()", r"\1 ", text)
     # sqrt(3)*cos(θ) -> sqrt(3) cos(θ) : une fonction après une parenthèse fermante.
     text = re.sub(r"\)\*(?=[^\W\d]\w*\()", ") ", text)
     # Le i des complexes aussi : 2i*exp(2i*x) -> 2i exp(2i x).

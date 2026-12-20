@@ -4,7 +4,7 @@ theme: Physique
 mots:
 resume: tout signal périodique est une somme de sinus purs ; les fabriquer (synthèse), trouver la recette par des intégrales (analyse), le spectre, le phénomène de Gibbs, et le paquet d'ondes de la mécanique quantique
 voir: sommes, ondes, fonctions-vecteurs, primitive, schrodinger
-ordre: 33
+ordre: 34
 ---
 
 # Les séries de Fourier

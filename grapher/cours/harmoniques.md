@@ -3,8 +3,8 @@ titre: Les harmoniques sphériques
 theme: Physique
 mots: harmonique
 resume: les « notes » d'une sphère, comme les sinus sont les notes d'une corde ; l et m, les formes s, p, d des orbitales, leur perpendicularité, et la série de Fourier sur une sphère
-voir: coordonnees, fourier, ondes, fonctions-vecteurs, hydrogene
-ordre: 35
+voir: coordonnees, fourier, ondes, fonctions-vecteurs, laplacien, hydrogene
+ordre: 36
 ---
 
 # Les harmoniques sphériques
@@ -80,8 +80,9 @@ trace(forme)
 
 Pour une corde, sin(n x) dérivée deux fois redonne −n² sin(n x) : la dérivée seconde
 « mesure » la note. Sur la sphère, l'équivalent de la dérivée seconde est la partie angulaire du
-**laplacien** (la somme des dérivées secondes dans toutes les directions de l'espace). On
-l'admet ici : appliquée à Y(l, m), elle redonne **−l(l + 1) Y(l, m)**.
+**laplacien** (la somme des dérivées secondes dans toutes les directions de l'espace).
+Appliquée à Y(l, m), elle redonne **−l(l + 1) Y(l, m)** : la fiche suivante, « Le gradient et
+le laplacien », le vérifie.
 
 Ce nombre l(l + 1) reviendra dans l'atome d'hydrogène : c'est la **force centrifuge** d'un
 électron qui tourne, et il ne dépend pas de m.

@@ -3,7 +3,7 @@ titre: Valeurs propres et vecteurs propres
 theme: Matrices
 mots: valeurs_propres, vecteur_propre
 resume: les rares directions qu'une matrice ne fait pas tourner, et de combien elle les étire : la corde de guitare, les niveaux d'énergie
-voir: vecteurs, determinant, produit-matriciel, complexes, fonctions-vecteurs
+voir: vecteurs, determinant, produit-matriciel, complexes, calcul-valeurs-propres, fonctions-vecteurs
 ordre: 27
 ---
 
@@ -125,7 +125,8 @@ det([2 − λ, 1; 1, 2 − λ]) = (2 − λ)² − 1 = 0, donc 2 − λ = 1 ou 2
 λ = 3**.
 
 Pour une grande matrice, on ne fait plus ce calcul à la main : `valeurs_propres` utilise une
-méthode numérique, qui traite une matrice de 200 lignes en une fraction de seconde.
+méthode numérique, qui traite une matrice de 200 lignes en une fraction de seconde. Comment ?
+C'est la fiche suivante, « Comment trouver les valeurs propres ».
 
 ## À retenir
 

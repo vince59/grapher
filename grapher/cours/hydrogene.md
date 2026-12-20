@@ -3,8 +3,8 @@ titre: L'atome d'hydrogène
 theme: Physique
 mots: laguerre
 resume: l'équation de Schrödinger d'un électron autour d'un noyau ; séparer direction et distance, les niveaux d'énergie −13,6/n² eV trouvés par une matrice, les polynômes de Laguerre, les orbitales et la lumière des étoiles
-voir: schrodinger, harmoniques, coordonnees, valeurs-propres, hermite, polynomes
-ordre: 36
+voir: schrodinger, harmoniques, laplacien, coordonnees, valeurs-propres, hermite, polynomes
+ordre: 38
 ---
 
 # L'atome d'hydrogène
@@ -30,9 +30,10 @@ On écrit donc l'onde en coordonnées sphériques, et elle se sépare en deux mo
 
 **ψ(r, θ, φ) = R(r) × Y(l, m)(θ, φ)**
 
-- la **direction** est une harmonique sphérique (fiche précédente) ;
+- la **direction** est une harmonique sphérique (fiche « Les harmoniques sphériques ») ;
 - la **distance** obéit à une équation à une seule variable. En posant u(r) = r R(r), elle
-  ressemble à celle de la fiche Schrödinger :
+  ressemble à celle de la fiche Schrödinger (le calcul est dans la fiche « Le gradient et le
+  laplacien ») :
 
 **−u''/2 + (−1/r + l(l + 1)/(2r²)) u = E u**
 

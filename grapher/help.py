@@ -61,6 +61,8 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "identite": ("matrice identité n×n", "identite(3)"),
     "scalaire": ("produit scalaire de deux vecteurs : u1 v1 + u2 v2 + … ; nul quand ils sont "
                  "perpendiculaires ; scalaire([1; 2], [3; -1]) = 1", "scalaire([1; 2], [3; -1])"),
+    "etape_qr": ("une étape de l'algorithme QR : A = Q R, puis R Q ; répétée, la diagonale "
+                 "tend vers les valeurs propres", "etape_qr([2, 1; 1, 2])"),
     "valeurs_propres": ("valeurs propres d'une matrice carrée, de la plus petite à la plus "
                         "grande : de combien la matrice étire ses directions propres ; "
                         "valeurs_propres([2, 1; 1, 2]) = [1, 3]", "valeurs_propres([2, 1; 1, 2])"),
@@ -76,6 +78,8 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
                   "developpe((x + 1)^3)"),
     "factorise": ("factorise : écrit en produit de facteurs ; factorise(x^2 - 1) = (x - 1)(x + 1)",
                   "factorise(x^2 - 1)"),
+    "simplifie": ("simplifie : la forme la plus courte trouvée ; "
+                  "simplifie(sin(x)^2 + cos(x)^2) = 1", "simplifie(sin(x)^2 + cos(x)^2)"),
     "hermite": ("polynôme d'Hermite de degré n : H0 = 1, H1 = 2x, H2 = 4x^2 - 2… ; "
                 "H(n+1) = 2x Hn - 2n H(n-1)", "hermite(3, x)"),
     "harmonique": ("harmonique sphérique réelle Y(l, m) : la forme d'une orbitale (s, p, d…) "
@@ -484,11 +488,13 @@ une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
 <h2 id="polynomes"><a name="polynomes"></a>Polynômes</h2>
 <p>Un polynôme est une somme de puissances entières de x, comme <code>x^3 - 2x + 1</code>.
 <code>racines(p(x), x)</code> donne les nombres réels où il s'annule, du plus petit au plus
-grand ; <code>developpe</code> et <code>factorise</code> le récrivent (la forme obtenue
+grand ; <code>developpe</code> et <code>factorise</code> le récrivent (<code>simplifie</code>
+cherche la forme la plus courte, pour toute formule) (la forme obtenue
 s'affiche sous l'éditeur).</p>
 {code_html('''affiche(racines(x^2 - 2, x))       # ⟶ [-sqrt(2); sqrt(2)]
 p(x) = developpe((x + 1)^3)        # ⟶ x^3 + 3x^2 + 3x + 1
 q(x) = factorise(x^2 - 1)          # ⟶ (x - 1)(x + 1)
+r(x) = simplifie(sin(x)^2 + cos(x)^2)   # ⟶ 1
 h(x) = hermite(3, x)               # ⟶ 8x^3 - 12x
 ''')}
 <p>Pour comprendre : menu <b>Comprendre › Les polynômes</b>.</p>

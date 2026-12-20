@@ -289,6 +289,23 @@ def _eigen_of(matrix: sp.ImmutableMatrix):
     return _numeric_eigen(matrix)
 
 
+def etape_qr(value):
+    """Une étape de l'algorithme QR : A = Q R (Q tourne, R est triangulaire), puis R Q.
+    Répétée, elle rend la matrice triangulaire avec les valeurs propres sur la diagonale ;
+    c'est ce que fait valeurs_propres, en plus rusé."""
+    import numpy as np
+    matrix = _eigen_matrix("etape_qr", value)
+    try:
+        numbers = np.array(matrix.tolist(), dtype=float)
+    except TypeError:
+        raise MatrixSyntaxError("etape_qr : la matrice doit contenir des nombres réels")
+    q, r = np.linalg.qr(numbers)
+    result = r @ q
+    result[np.abs(result) < 1e-12] = 0.0
+    return sp.ImmutableMatrix(result.tolist()).applyfunc(
+        lambda v: sp.Integer(0) if v == 0 else sp.Float(v, 15))
+
+
 def valeurs_propres(value):
     """Les valeurs propres, en ligne : valeurs_propres([2, 1; 1, 2]) = [1, 3]."""
     return sp.ImmutableMatrix([_eigen("valeurs_propres", value)[0]])
@@ -358,7 +375,8 @@ def diagonale(value):
 MATRIX_FUNCTIONS = {"det": det, "inv": inv, "transpose": transpose,
                     "identite": identite, "norme": norme,
                     "scalaire": scalaire, "derivee_seconde": derivee_seconde,
-                    "diagonale": diagonale, "valeurs_propres": valeurs_propres, "vecteur_propre": vecteur_propre}
+                    "diagonale": diagonale, "etape_qr": etape_qr,
+                    "valeurs_propres": valeurs_propres, "vecteur_propre": vecteur_propre}
 
 
 def internal_functions(spans: list[tuple[int, int]]) -> dict[str, object]:

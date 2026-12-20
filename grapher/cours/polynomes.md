@@ -1,7 +1,7 @@
 ---
 titre: Les polynômes
 theme: Fonctions
-mots: racines, developpe, factorise
+mots: racines, developpe, factorise, simplifie
 resume: des fonctions construites avec des briques 1, x, x², x³… ; le degré, la forme de la courbe, les racines, développer et factoriser
 voir: fonction, fonctions-usuelles, limites, hermite
 ordre: 2
@@ -90,6 +90,13 @@ affiche("factorisé :", factorise(x^3 - 7x + 6))
 affiche("racines de x³ - 7x + 6 :", racines(x^3 - 7x + 6, x))
 p(x) = x^3 - 7x + 6
 trace(p)
+```
+
+Pour une formule quelconque (pas seulement un polynôme), `simplifie` cherche la forme la plus
+courte :
+
+```grapher
+affiche(simplifie(sin(x)^2 + cos(x)^2), "  ", simplifie((x^2 - 1)/(x - 1)))
 ```
 
 ## Loin de l'origine, le terme dominant gagne

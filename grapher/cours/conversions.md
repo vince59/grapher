@@ -4,7 +4,7 @@ theme: Mesures
 mots: convertir, tableau
 resume: passer des km aux m, des L aux mL : décaler la virgule dans le tableau de conversion
 voir: fonction
-ordre: 39
+ordre: 41
 ---
 
 # Les conversions d'unités

@@ -4,7 +4,7 @@ theme: Physique
 mots:
 resume: repérer un point par une direction et une distance plutôt que par « à droite, en haut » ; les courbes polaires, les surfaces sphériques, et le sin θ qui apparaît quand on mesure une sphère
 voir: cercle-trigonometrique, radian, courbes-parametrees, primitive, harmoniques, hydrogene
-ordre: 34
+ordre: 35
 ---
 
 # Les coordonnées polaires et sphériques

@@ -4,7 +4,7 @@ theme: Fonctions spéciales
 mots: hermite
 resume: une famille de polynômes qui se fabriquent l'un après l'autre, perpendiculaires à travers une cloche de Gauss ; ils sortent tout seuls du calcul d'une corde posée dans une cuvette
 voir: polynomes, fonctions-vecteurs, probabilites, integrales-infinies, valeurs-propres
-ordre: 29
+ordre: 30
 ---
 
 # Les polynômes d'Hermite
