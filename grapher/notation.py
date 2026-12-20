@@ -506,6 +506,31 @@ def _display_pieces(content: str) -> list[str]:
     return out
 
 
+# Une définition qui les emploie a une formule calculée différente de ce qui est écrit.
+_COMPUTING = re.compile(r"\b(developpe|factorise|derive|primitive|hermite|limite|somme|"
+                        r"integrale)\s*\(|[^\W\d]\w*'+\s*\(")
+
+
+def with_result(latex: str | None, line: str, described: str | None,
+                vectors=frozenset(), functions=frozenset()) -> str | None:
+    """p(x) = developpe((x + 1)^3) -> « p(x) = developpe(…) = x^3 + 3x^2 + 3x + 1 » : on
+    ajoute le résultat calculé (``described``, « p(x) = x^3 + … ») quand la formule écrite
+    le transforme (développer, dériver…). Sinon, ``latex`` tel quel."""
+    if not latex or not described or " = " not in latex:
+        return latex
+    typed = line.split("=", 1)[1] if "=" in line else ""
+    if not _COMPUTING.search(typed):
+        return latex
+    # x^3*cos(x) -> x^3 cos(x) : au tableau, pas de × devant une lettre.
+    result = line_latex(re.sub(r"\*(?=[^\W\d])", " ", described), vectors, functions)
+    if not result or " = " not in result:
+        return latex
+    computed = result.split(" = ", 1)[1]
+    if computed == latex.split(" = ", 1)[1]:
+        return latex
+    return f"{latex} = {computed}"
+
+
 def line_latex(line: str, vectors=frozenset(), functions=frozenset()) -> str | None:
     """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe).
     vectors : les noms de vecteurs du document, dessinés avec une flèche ; functions : les

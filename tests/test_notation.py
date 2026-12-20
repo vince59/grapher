@@ -105,3 +105,17 @@ def test_vecteurs_du_document():
     from grapher.document import parse_document
     doc = parse_document("u = [1; 2]\nA = [1, 2; 3, 4]\nr = [1, 2]\nk = 3\nw = A u")
     assert doc.vectors == {"u", "w"}     # une colonne ; pas une ligne, pas une matrice
+
+
+@pytest.mark.parametrize("line, described, expected", [
+    ("p(x) = developpe(f(x))", "p(x) = x^3 + 3x^2 + 3x + 1",
+     r"p(x) = \mathrm{developpe}(f(x)) = {x}^{3} + 3 {x}^{2} + 3x + 1"),
+    ("g(x) = f'(x)", "g(x) = 3(x + 1)^2", r"g(x) = f'(x) = 3 {(x + 1)}^{2}"),
+    ("d(x) = derive(x^3 sin(x), x)", "d(x) = x^3*cos(x) + 3x^2*sin(x)",
+     r"d(x) = \frac{d}{dx} ({x}^{3} \, \sin(x)) = {x}^{3} \, \cos(x) + 3 {x}^{2} \, \sin(x)"),
+    ("k(x) = (x + 1)/2", "k(x) = x/2 + 1/2", r"k(x) = \frac{x + 1}{2}"),   # rien de calculé
+    ("h(x) = hermite(0, x)", "h(x) = 1", r"h(x) = H_{0}\left(x\right) = 1"),
+])
+def test_resultat_calcule_ajoute(line, described, expected):
+    from grapher.notation import with_result
+    assert with_result(line_latex(line), line, described) == expected

@@ -41,7 +41,7 @@ from grapher.document import (
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
 from grapher.editor import Editor
 from grapher.mathview import MathBanner
-from grapher.notation import line_latex
+from grapher.notation import line_latex, with_result
 from grapher.greek_window import GreekWindow
 from grapher.help import HelpWindow
 from grapher.animation import AnimationBar
@@ -492,9 +492,16 @@ class MainWindow(QMainWindow):
     def _update_math(self) -> None:
         """Le bandeau suit la ligne du curseur ; rien pour trace(…), une propriété, un
         commentaire, ou une ligne en cours de frappe que le traducteur ne sait pas lire."""
-        latex = line_latex(self.editor.textCursor().block().text(), self.doc.vectors,
-                           self.doc.odes.keys()) \
-            if self._math_enabled else None
+        latex = None
+        if self._math_enabled:
+            text = self.editor.textCursor().block().text()
+            functions = self.doc.odes.keys()
+            latex = line_latex(text, self.doc.vectors, functions)
+            # p(x) = developpe(f(x)) : le résultat suit, « = x^2 + 2x + 1 ».
+            if definition := HEADER.match(strip_comment(text)):
+                latex = with_result(latex, strip_comment(text),
+                                    self.doc.describe(definition.group(1)),
+                                    self.doc.vectors, functions)
         self.math.show_latex(latex)
 
     def _update_formula(self) -> None:
