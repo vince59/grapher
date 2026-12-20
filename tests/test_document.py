@@ -386,3 +386,13 @@ def test_diese_couleur_n_est_pas_un_commentaire():
     assert comment_start("    couleur: #ff0000") is None
     assert comment_start("f(x) = x  # note") == 10
     assert comment_start("  # note") == 2
+
+
+def test_nom_seul_de_fonction_dans_derive_et_cie():
+    """derive(f, x) valait 0 (la fonction-objet ne contient pas x) : c'est derive(f(x), x)."""
+    doc = parse_document("f(x) = sqrt(x)\naffiche(derive(f, x))\naffiche(integrale(f, x, 0, 1))\n"
+                         "affiche(limite(f, x, 4))\np(x) = x^2 - 2\naffiche(racines(p, x))\n"
+                         "s(x, y) = x^2 y\naffiche(derive(s, y))")
+    assert doc.errors == []
+    assert [t for _, t in doc.outputs] == ["1/(2 sqrt(x))", "2/3 ≈ 0.666667", "2",
+                                           "[-sqrt(2); sqrt(2)] ≈ [-1.41421; 1.41421]", "x^2"]

@@ -260,7 +260,10 @@ def _numeric_eigen(matrix: sp.ImmutableMatrix):
     """(valeurs, vecteurs en colonnes NumPy) : les vecteurs ne deviennent des nombres SymPy
     qu'à la demande (200 vecteurs de 200 nombres : trop long pour rien)."""
     import numpy as np
-    values = np.array(matrix.tolist(), dtype=complex)
+    try:   # nombres réels (le cas courant) : float() est bien plus rapide que complex()
+        values = np.array(matrix.tolist(), dtype=float).astype(complex)
+    except TypeError:
+        values = np.array(matrix.tolist(), dtype=complex)
     if np.allclose(values, values.conj().T):   # symétrique : valeurs réelles (eigh, sûr)
         eigenvalues, eigenvectors = np.linalg.eigh(values)
         eigenvalues = eigenvalues.astype(complex)
@@ -271,10 +274,15 @@ def _numeric_eigen(matrix: sp.ImmutableMatrix):
     return [_number(eigenvalues[k]) for k in order], eigenvectors[:, order]
 
 
-@lru_cache(maxsize=32)
 def _eigen(name: str, value):
     """(valeurs, vecteurs) : vecteurs est une liste de listes exactes, ou un tableau NumPy."""
-    matrix = _eigen_matrix(name, value)
+    return _eigen_of(_eigen_matrix(name, value))
+
+
+@lru_cache(maxsize=32)
+def _eigen_of(matrix: sp.ImmutableMatrix):
+    """Mémorisé par matrice : valeurs_propres(H) puis vecteur_propre(H, 1) ne calculent
+    qu'une fois."""
     exact = _exact_eigen(matrix)
     if exact is not None:
         return [v for v, _ in exact], [vectors for _, vectors in exact]

@@ -1500,9 +1500,10 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
             raise ExpressionError(
                 "« durée » ne s'applique qu'aux courbes animées, définies avec (x, t)", "key"
             )
-        try:
-            duration = float(value.replace(",", "."))
-        except ValueError:
+        try:   # 10, 2,5 ou une formule : 2π/3 (une période)
+            duration = float(value.replace(",", ".")) if re.fullmatch(r"\s*\d+,\d+\s*", value) \
+                else float(sp.N(parse_constant(value, "durée", doc.lambdas, doc.constants)))
+        except (ExpressionError, TypeError, ValueError):
             duration = 0
         if not 0 < duration <= 3600:
             raise ExpressionError("durée : un nombre entre 0 et 3600 (unités de t)")

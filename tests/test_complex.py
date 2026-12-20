@@ -83,7 +83,7 @@ def test_courbe_complexe():
     assert np.allclose(xs, [1, 0]) and np.allclose(ys, [0, 1])
     vx, vy = u.expression.evaluate_velocity(np.array([0.0]))
     assert np.allclose([vx[0], vy[0]], [0, 1])          # i exp(i t) en t = 0
-    assert doc.describe("u") == "u(t) = exp(i*t)"
+    assert doc.describe("u") == "u(t) = exp(i t)"
     # une fonction de t sans partie imaginaire reste refusée
     msgs, _ = errors("g(t) = t^2\n")
     assert "z(t) = exp(i t)" in msgs[1]

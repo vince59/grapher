@@ -274,6 +274,16 @@ def _clean(expr: sp.Expr) -> sp.Expr:
                         lambda e: sp.S.Zero)
 
 
+def _formula(expr) -> sp.Expr:
+    """derive(f, x) comme derive(f(x), x) : le nom seul d'une fonction donne la fonction
+    elle-même (un objet, sans x), dont SymPy dirait que la dérivée vaut 0. On la remplace
+    par sa formule, écrite avec ses propres variables."""
+    expr = sp.sympify(expr)
+    if isinstance(expr, sp.Lambda):
+        return expr(*expr.variables)
+    return expr
+
+
 def derive(expr, *spec):
     """derive(formule, x) ; derive(formule, x, 2) ; derive(formule, x, y)…"""
     usage = "derive(formule, x), derive(formule, x, 2) ou derive(formule, x, y)"
@@ -287,7 +297,7 @@ def derive(expr, *spec):
             args.append(int(item))
         else:
             raise ExpressionError(f"derive : « {item} » n'est pas accepté, écrivez {usage}")
-    return _clean(sp.diff(sp.sympify(expr), *args))
+    return _clean(sp.diff(_formula(expr), *args))
 
 
 # --- Primitives et intégrales --------------------------------------------------
@@ -343,7 +353,7 @@ def primitive(expr, *spec):
     usage = "primitive(formule, x) ou primitive(formule, x, 0, 5) (celle qui vaut 5 en x = 0)"
     if not spec or spec[0] not in (X, Y, T) or len(spec) not in (1, 3):
         raise ExpressionError(f"primitive : écrivez {usage}")
-    var, expr = spec[0], sp.sympify(expr)
+    var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("primitive : la formule doit être un nombre, pas une matrice")
     if expr.has(sp.Sum):
@@ -373,7 +383,7 @@ def integrale(expr, *spec):
     usage = "integrale(formule, x, a, b), ex. integrale(x^2, x, 0, 3)"
     if len(spec) != 3 or spec[0] not in (X, Y, T):
         raise ExpressionError(f"integrale : écrivez {usage}")
-    var, expr = spec[0], sp.sympify(expr)
+    var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("integrale : la formule doit être un nombre, pas une matrice")
     a, b = (_number(v, "integrale", usage, infinite=True) for v in spec[1:])
@@ -589,7 +599,7 @@ def limite(expr, *spec):
     # La variable : x, ou n'importe quel nom libre (h pour un petit pas, n pour un compteur).
     if len(spec) not in (2, 3) or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
         raise ExpressionError(f"limite : écrivez {usage}")
-    var, expr = spec[0], sp.sympify(expr)
+    var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("limite : la formule doit être un nombre, pas une matrice")
     point = _number(spec[1], "limite", usage, infinite=True)
@@ -655,7 +665,7 @@ def echantillon(expr, *spec):
     usage = "echantillon(f(x), x, a, b, n), ex. echantillon(sin(x), x, 0, pi, 9)"
     if len(spec) != 4 or not isinstance(spec[0], sp.Symbol):
         raise ExpressionError(f"echantillon : écrivez {usage}")
-    var, expr = spec[0], sp.sympify(expr)
+    var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("echantillon : la formule doit donner un nombre")
     a, b = _float_bounds(spec[1], spec[2], "echantillon", usage)
@@ -685,7 +695,7 @@ def racines(expr, *spec):
     usage = "racines(p(x), x), ex. racines(x^2 - 2, x)"
     if len(spec) != 1 or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
         raise ExpressionError(f"racines : écrivez {usage}")
-    var, expr = spec[0], sp.sympify(expr)
+    var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("racines : la formule doit donner un nombre")
     try:
@@ -767,6 +777,8 @@ def format_formula(expr: sp.Expr) -> str:
         return match.group(1) + (" " if spaced else "")
 
     text = re.sub(r"(?<![\w.^/])(\d+(?:\.\d+)?)\*(?=[^\W\d]|\()", implicit, text)
+    # Le i des complexes aussi : 2i*exp(2i*x) -> 2i exp(2i x).
+    text = re.sub(r"(?<![\w.^/])((?:\d+(?:\.\d+)?)?i)\*(?=[^\W\d]|\()", r"\1 ", text)
     return text
 
 
@@ -981,6 +993,10 @@ def parse_constant(
 def has_value(expr: sp.Expr) -> bool:
     """Nombre (ou matrice de nombres) fini, réel ou complexe."""
     for element in (expr if is_matrix(expr) else [expr]):
+        if isinstance(element, sp.Number):   # déjà un nombre (grandes matrices : rapide)
+            if element.is_finite is not True:
+                return False
+            continue
         # Pas de complex() : il rendrait l'infini pour 10^400, qui a bien une valeur.
         value = sp.N(element)
         if not value.is_number or value.is_finite is not True:
