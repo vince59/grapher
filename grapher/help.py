@@ -73,6 +73,10 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
     ("aire", "courbes y = f(x)",
      "aire coloriée sous la courbe entre deux bornes : aire: 0 à 2 (hachurée sous l'axe, "
      "comptée en négatif) ; sa valeur s'affiche dans la légende", "aucune"),
+    ("intervalle", "courbes y = f(x)",
+     "la courbe n'est tracée que pour x entre deux bornes : intervalle: 0 à 30 (ex. des "
+     "années, une durée qui ne peut pas être négative) ; la vue se cadre dessus",
+     "tous les x"),
     ("début", "courbes paramétrées (t)", "première valeur de t (un nombre ou une formule : π/2)",
      "0"),
     ("fin", "courbes paramétrées (t)", "dernière valeur de t", "2π"),

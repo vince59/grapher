@@ -17,6 +17,16 @@ Double-cliquez sur `grapher.bat`, ou :
 .\.venv\Scripts\python -m grapher [fichier.graph]
 ```
 
+## Exécutable Windows
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+.\build_exe.ps1
+```
+
+Produit `dist\Grapher.exe` : un seul fichier (~75 Mo), sans Python à installer. Le premier
+lancement prend quelques secondes (décompression).
+
 ## Écrire ses fonctions
 
 L'aide complète du langage (fonctions, opérateurs, propriétés, exemples à copier)
@@ -27,6 +37,9 @@ de tous les jours, des exemples à ouvrir dans l'éditeur. **Ctrl+clic** ou **F1
 (`det`…) ouvre sa fiche. Les fiches sont des fichiers Markdown dans `grapher/cours/`.
 
 L'éditeur de gauche décrit les fonctions ; le tracé se met à jour pendant la frappe.
+
+Bouton **⤢ Recentrer** en haut à droite du graphique (ou **Affichage › Recentrer les courbes**,
+Ctrl+0) : la vue se cadre pour que les courbes tiennent dans l'écran (en 3D : la caméra du départ).
 
 Fichiers (menu **Fichier**, fichiers texte `.graph`) :
 - **enregistrement automatique** du fichier en cours, une seconde après la dernière frappe ;
@@ -108,6 +121,7 @@ trace(h {palette: plasma})
 | `palette` | 3D | `viridis plasma inferno magma cividis turbo` (ignorée si `couleur` est donnée) |
 | `légende` | 2D et 3D | texte ajouté après le nom dans la légende, entre guillemets s'il contient des virgules |
 | `aire` | courbes `y = f(x)` | `0 à 2` : aire coloriée sous la courbe (hachurée sous l'axe), valeur dans la légende |
+| `intervalle` | courbes `y = f(x)` | `0 à 30` : la courbe n'est tracée que pour x entre ces bornes, la vue se cadre dessus |
 | `durée` | courbes animées `(x, t)` | longueur de la boucle : t va de 0 à durée puis recommence (défaut 10) |
 | `début`, `fin` | courbes paramétrées `(t)` | valeurs de t du tracé, nombre ou formule (défaut 0 et 2π) |
 | `mobile` | courbes paramétrées `(t)` | `oui` : un point parcourt la courbe en `fin - début` secondes |

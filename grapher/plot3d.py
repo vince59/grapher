@@ -42,6 +42,10 @@ class Plot3D(gl.GLViewWidget):
         self.legend.move(10, 10)
         self.legend.hide()
 
+    def reset_view(self) -> None:
+        """La caméra du départ : toute la surface en vue."""
+        self.setCameraPosition(pos=pg.Vector(0, 0, 0), distance=25, elevation=30, azimuth=45)
+
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for item in self._surfaces:
             self.removeItem(item)

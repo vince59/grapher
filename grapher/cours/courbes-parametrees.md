@@ -40,23 +40,49 @@ affiche("elle retombe après ", format(10 / 4.9 {décimales: 2}), " s, à ", for
 trace(balle {début: 0, fin: 10 / 4.9, mobile: oui, couleur: orange, légende: "trajectoire de la balle"})
 ```
 
-### La valve de la roue de vélo
+### La gommette sur le pneu du vélo
 
-Collez une gommette sur le bord d'une roue de vélo et faites-la rouler. La gommette ne décrit
-pas un cercle : elle trace une suite d'arches, la **cycloïde**. Pour une roue de rayon 1 :
+Collez une gommette **sur le pneu**, à l'endroit qui touche le sol, puis poussez le vélo. Restez
+immobile sur le trottoir et regardez la roue de côté : la gommette part du sol, monte en
+avançant, passe tout en haut de la roue, redescend et retouche le sol un tour plus loin. Elle ne
+décrit pas un cercle, car la roue avance pendant qu'elle tourne : elle trace une suite
+d'**arches** posées sur le sol, la **cycloïde**. (Assis sur le vélo, qui avance avec la roue, on
+verrait au contraire la gommette tourner en rond.)
 
-`valve(t) = [t - sin(t), 1 - cos(t)]`
+Pour une roue de rayon 1, t étant l'angle dont la roue a tourné :
 
-- `t` : la roue avance de t (elle roule sans glisser) ;
-- `- sin(t)` et `- cos(t)` : la gommette tourne autour du centre de la roue.
+`gommette(t) = [t - sin(t), 1 - cos(t)]`
+
+- `[t, 1]` : le **centre de la roue**. Elle roule sans glisser, donc quand elle a tourné de t,
+  elle a avancé de t (la longueur de pneu qui a touché le sol) ;
+- `[- sin(t), - cos(t)]` : la gommette **tourne autour du centre**, en partant d'en bas ;
+- la position de la gommette est la somme des deux.
 
 Au moment où la gommette touche le sol, elle est **immobile** pendant un instant : c'est le
-point d'appui de la roue. Le point mobile le montre : il s'arrête presque en bas de chaque arche,
-et file à toute vitesse en haut.
+point d'appui de la roue. Le point mobile le montre : il s'arrête en bas de chaque arche, et
+file en haut, **deux fois plus vite que le vélo** (le centre avance, et la gommette tourne
+vers l'avant en plus).
+
+### La valve, elle, ne touche jamais le sol
+
+La valve n'est pas au bord : elle sort de la **jante**, un peu à l'intérieur du pneu, disons
+aux 85 % du rayon. Même calcul, avec un cercle plus petit autour du centre :
+
+`valve(t) = [t - 0.85 sin(t), 1 - 0.85 cos(t)]`
+
+Le centre avance pareil (c'est toute la roue qui roule), mais la valve tourne moins loin du
+centre. Ses arches ne descendent donc pas jusqu'au sol (elle reste à 0,15 au-dessus) et
+s'arrondissent en bas. Et elle ne s'arrête **jamais** : en bas, elle recule un peu par
+rapport au centre, mais le centre avance plus vite. Comparez les deux points mobiles.
 
 ```grapher
-valve(t) = [t - sin(t), 1 - cos(t)]
-trace(valve {début: 0, fin: 4π, mobile: oui, couleur: violet, légende: "la valve d'une roue qui roule"})
+gommette(t) = [t - sin(t), 1 - cos(t)]
+valve(t) = [t - 0.85 sin(t), 1 - 0.85 cos(t)]
+format {décimales: 2}
+affiche("vitesse de la gommette en bas : ", norme(gommette'(0)), " ; en haut : ", norme(gommette'(π)))
+affiche("vitesse de la valve en bas : ", norme(valve'(0)), " ; en haut : ", norme(valve'(π)))
+trace(gommette {début: 0, fin: 4π, mobile: oui, couleur: violet, légende: "la gommette sur le pneu"})
+trace(valve {début: 0, fin: 4π, mobile: oui, couleur: vert, légende: "la valve sur la jante"})
 ```
 
 ### Le pendule de sable

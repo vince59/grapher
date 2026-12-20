@@ -153,3 +153,66 @@ def test_vue_cadree_sur_l_aire(qapp, tmp_path):
     (xmin, xmax), (ymin, ymax) = window.plot2d.getViewBox().viewRange()
     assert xmin <= 0 and xmax >= 12 and ymin <= 0 and ymax >= 70   # d monte jusqu'à 72
     window.close()
+
+
+def test_propriete_intervalle():
+    doc = parse_document("f(x) = 1000 * 1.03^x\ng(x, t) = x + t\n"
+                         "trace(f {intervalle: 0 à 30}, g {intervalle: π à -π})\n")
+    assert doc.errors == []
+    f, g = doc.curves
+    assert f.style.domain == (0, 30)
+    assert g.style.domain == pytest.approx((-np.pi, np.pi))   # bornes remises dans l'ordre
+
+
+def test_propriete_intervalle_erreurs():
+    msgs, spans = errors("f(x) = x\ntrace(f {intervalle: 0})\n")
+    assert "intervalle: 0 à 30" in msgs[2] and spans[2] == "0"
+    msgs, spans = errors("f(x) = x\ntrace(f {intervalle: 2 à 2})\n")
+    assert "deux bornes différentes" in msgs[2]
+    msgs, spans = errors("f(x) = x\ntrace(f {intervalle: 0 à z})\n")
+    assert "bornes en nombres" in msgs[2]
+    msgs, spans = errors("c(t) = [t, t]\ntrace(c {intervalle: 0 à 1})\n")
+    assert "début et fin" in msgs[2] and spans[2] == "intervalle"
+    msgs, spans = errors("s(x, y) = x y\ntrace(s {intervalle: 0 à 1})\n")
+    assert "y = f(x)" in msgs[2]
+
+
+def test_intervalle_dessine_et_cadre(qapp, tmp_path):
+    window = MainWindow(settings=QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat),
+                        draft_path=tmp_path / "d.graph")
+    window._set_text("capital = 10000\nvaleur(x) = capital * 1.03^x\n"
+                     "trace(valeur {intervalle: 0 à 30})\n", None)
+    (xmin, xmax), (ymin, ymax) = window.plot2d.getViewBox().viewRange()
+    assert xmin <= 0 and xmax >= 30 and ymin <= 0 and ymax >= 24000   # 10000 × 1,03^30 ≈ 24273
+    x, y = window.plot2d._curves[0][1].getData()
+    assert x.min() == pytest.approx(0) and x.max() == pytest.approx(30)
+    window.plot2d.setXRange(40, 50, padding=0)   # vue hors de l'intervalle : rien
+    x, _ = window.plot2d._curves[0][1].getData()
+    assert x is None or len(x) == 0
+    window.close()
+
+
+def test_recentrer(qapp, tmp_path):
+    window = MainWindow(settings=QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat),
+                        draft_path=tmp_path / "d.graph")
+    view = window.plot2d.getViewBox()
+    # Sans bornes : même largeur, hauteur ajustée à la courbe.
+    window._set_text("f(x) = 1000 * 1.03^x\ntrace(f)\n", None)
+    view.setRange(xRange=(-10, 10), yRange=(-5, 5), padding=0)
+    window.fit_view()
+    (xmin, xmax), (ymin, ymax) = view.viewRange()
+    assert xmin == pytest.approx(-10, abs=1.5) and xmax == pytest.approx(10, abs=1.5)
+    assert 700 < ymin < 760 and 1330 < ymax < 1400   # 1000 × 1,03^±10 : 744 à 1344
+    # Avec un intervalle : la vue revient dessus, même après un déplacement.
+    window._set_text("f(x) = 1000 * 1.03^x\ntrace(f {intervalle: 0 à 30})\n", None)
+    view.setRange(xRange=(100, 200), yRange=(-5, 5), padding=0)
+    window.plot2d.fit_button.click()
+    (xmin, xmax), (ymin, ymax) = view.viewRange()
+    assert -2 < xmin <= 0 and 30 <= xmax < 32 and 900 < ymin <= 1000 and ymax >= 2427
+    # Courbe paramétrée : entière, repère orthonormé gardé.
+    window._set_text("c(t) = [3 cos(t), 3 sin(t)]\ntrace(c)\n", None)
+    view.setRange(xRange=(50, 60), yRange=(50, 60), padding=0)
+    window.fit_view()
+    (xmin, xmax), (ymin, ymax) = view.viewRange()
+    assert xmin <= -3 and xmax >= 3 and ymin <= -3 and ymax >= 3 and xmax < 20
+    window.close()

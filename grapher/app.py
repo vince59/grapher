@@ -220,6 +220,9 @@ class MainWindow(QMainWindow):
         insert_menu = self.menuBar().addMenu("&Insertion")
         insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
 
+        view_menu = self.menuBar().addMenu("A&ffichage")
+        view_menu.addAction("&Recentrer les courbes", QKeySequence("Ctrl+0"), self.fit_view)
+
         cours_menu = self.menuBar().addMenu("&Comprendre")
         cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"), self.show_cours)
         cours_menu.addSeparator()
@@ -230,6 +233,13 @@ class MainWindow(QMainWindow):
         help_menu = self.menuBar().addMenu("&Aide")
         help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
                             QKeySequence.StandardKey.HelpContents, self.contextual_help)
+
+    def fit_view(self) -> None:
+        """Ctrl+0 : les courbes tiennent dans l'écran (en 3D : la caméra du départ)."""
+        if self.tabs.currentWidget() is self.plot3d:
+            self.plot3d.reset_view()
+        else:
+            self.plot2d.fit_curves()
 
     def show_greek(self) -> None:
         if self._greek is None:

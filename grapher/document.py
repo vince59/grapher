@@ -141,6 +141,8 @@ class Style:
     # texte pour la légende (« aire de 0 à 2 = 8 »).
     area: tuple[float, float] | None = None
     area_label: str = ""
+    # Courbes y = f(x) : tracées seulement pour x de domain[0] à domain[1] (intervalle: 0 à 30).
+    domain: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -1023,6 +1025,27 @@ def _set_area(func: FunctionDef, value: str, doc: Document) -> None:
     func.style.area_label = f"aire de {texts[0]} à {texts[1]} {equals} {text}"
 
 
+def _set_domain(func: FunctionDef, value: str, doc: Document) -> None:
+    """« intervalle: 0 à 30 » : la courbe n'est tracée que pour x entre 0 et 30."""
+    expression = func.expression
+    if expression.is_surface or expression.is_parametric:
+        raise ExpressionError("« intervalle » s'applique aux courbes y = f(x) ; pour une courbe "
+                              "paramétrée, réglez début et fin", "key")
+    bounds = _AREA_BOUNDS.match(value.strip())
+    if not bounds:
+        raise ExpressionError("intervalle : écrivez les bornes, ex. intervalle: 0 à 30")
+    try:
+        floats = tuple(float(sp.N(parse_constant(text.strip(), "intervalle", doc.lambdas,
+                                                 doc.constants)))
+                       for text in bounds.groups())
+    except (ExpressionError, TypeError) as exc:
+        raise ExpressionError("intervalle : des bornes en nombres, ex. intervalle: 0 à 30 "
+                              "ou intervalle: -π à π") from exc
+    if not all(math.isfinite(f) for f in floats) or floats[0] == floats[1]:
+        raise ExpressionError("intervalle : deux bornes différentes, ex. intervalle: 0 à 30")
+    func.style.domain = (min(floats), max(floats))
+
+
 def _yes_no(key: str, value: str) -> bool:
     word = normalize(value)
     if word in ("oui", "yes", "vrai", "true"):
@@ -1132,6 +1155,8 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         func.style.legend = text
     elif key == "aire":
         _set_area(func, value, doc)
+    elif key in ("intervalle", "domain"):
+        _set_domain(func, value, doc)
     elif key == "visible":
         raise ExpressionError(
             "« visible » n'existe plus : seules les fonctions citées dans trace(…) sont dessinées",
@@ -1139,6 +1164,6 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, début, fin, mobile, ombres, vitesse)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, début, fin, mobile, ombres, vitesse)",
             "key",
         )

@@ -9,7 +9,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from grapher.document import FunctionDef
 
@@ -89,7 +89,7 @@ class Plot2D(pg.PlotWidget):
                                   pg.PlotDataItem | None]] = []
         self._areas: list[pg.PlotDataItem] = []   # aires coloriées sous les courbes
         self._parametric_names: tuple[str, ...] = ()
-        self._area_keys: tuple = ()   # aires tracées, pour cadrer la vue à leur arrivée   # pour cadrer la vue à leur arrivée
+        self._area_keys: tuple = ()   # aires et intervalles tracés, pour cadrer la vue à leur arrivée
         self.time = 0.0   # instant t des courbes animées
         self.getViewBox().sigRangeChanged.connect(self._refresh)
 
@@ -108,6 +108,77 @@ class Plot2D(pg.PlotWidget):
         self.scene().sigMouseMoved.connect(self._on_mouse_moved)
         # Maj appuyée / relâchée sans bouger la souris : on met à jour quand même.
         QApplication.instance().installEventFilter(self)
+
+        # Bouton en haut à droite : cadre la vue pour que les courbes tiennent dans l'écran.
+        self.fit_button = QToolButton(self)
+        self.fit_button.setText("⤢ Recentrer")
+        self.fit_button.setToolTip("Recentrer : les courbes tiennent dans l'écran (Ctrl+0)")
+        self.fit_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.fit_button.setStyleSheet(
+            "QToolButton { background: rgba(255, 255, 255, 220); border: 1px solid #bbb;"
+            " border-radius: 4px; padding: 3px 8px; color: black; }"
+            "QToolButton:hover { background: #e8f0fe; border-color: #6a9be0; }")
+        self.fit_button.clicked.connect(self.fit_curves)
+        self.fit_button.adjustSize()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "fit_button"):   # appelé dès la construction, avant le bouton
+            self.fit_button.move(self.width() - self.fit_button.width() - 10, 10)
+
+    def fit_curves(self) -> None:
+        """Cadre la vue sur les courbes tracées. En largeur : les intervalles, aires et
+        courbes paramétrées s'il y en a (une courbe y = f(x) sans bornes n'a pas de fin),
+        sinon la largeur actuelle ; en hauteur : tout ce que les courbes atteignent sur
+        cette largeur (sans les pics des asymptotes, comme 1/x près de 0)."""
+        if not self._curves:
+            self.getViewBox().setRange(xRange=(-10, 10), yRange=(-5, 5), padding=0)
+            return
+        ends: list[float] = []
+        ys: list[np.ndarray] = []
+        for func, item in self._curves:
+            if func.expression.is_parametric:
+                xs, yp = item.getData()
+                if xs is not None:
+                    ends += [float(v) for v in xs[np.isfinite(xs)]]
+                    ys.append(np.asarray(yp, dtype=float))
+            else:
+                ends += [*(func.style.domain or ()), *(func.style.area or ())]
+        if ends:
+            left, right = min(ends), max(ends)
+        else:
+            left, right = self.getViewBox().viewRange()[0]
+        if right - left < 1e-9:
+            left, right = left - 1, right + 1
+        curve_ys = []
+        for func, _ in self._curves:
+            if func.expression.is_parametric:
+                continue
+            low_x, high_x = left, right
+            if func.style.domain:
+                low_x, high_x = max(left, func.style.domain[0]), min(right, func.style.domain[1])
+                if low_x >= high_x:
+                    continue
+            x = np.linspace(low_x, high_x, SAMPLES)
+            with np.errstate(all="ignore"):
+                y = np.asarray(func.expression.evaluate(x, t=self.time), dtype=float)
+            curve_ys.append(np.broadcast_to(y, x.shape))
+        bottom = top = None
+        if curve_ys:
+            values = np.concatenate(curve_ys)
+            values = values[np.isfinite(values)]
+            if values.size:
+                bottom, top = (float(v) for v in np.percentile(values, [1, 99]))
+        for yp in ys:   # courbes paramétrées : en entier
+            yp = yp[np.isfinite(yp)]
+            if yp.size:
+                bottom = float(yp.min()) if bottom is None else min(bottom, float(yp.min()))
+                top = float(yp.max()) if top is None else max(top, float(yp.max()))
+        if bottom is None:
+            bottom, top = -5.0, 5.0
+        if top - bottom < 1e-9:
+            bottom, top = bottom - 1, top + 1
+        self.getViewBox().setRange(xRange=(left, right), yRange=(bottom, top), padding=0.05)
 
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for _, item in self._curves:
@@ -246,22 +317,29 @@ class Plot2D(pg.PlotWidget):
         self._parametric_names = names
 
     def _frame_areas(self) -> None:
-        """Quand une aire apparaît (ou change de bornes), la vue est cadrée dessus : de la
-        plus petite à la plus grande borne, à la hauteur des courbes tracées sur cet
-        intervalle (origine comprise). Rien si une courbe paramétrée impose son cadrage."""
-        areas = [f for f, _ in self._curves if f.style.area]
-        keys = tuple((f.label, f.style.area) for f in areas)
+        """Quand une aire ou un intervalle apparaît (ou change de bornes), la vue est cadrée
+        dessus : de la plus petite à la plus grande borne, à la hauteur des courbes tracées
+        sur cet intervalle (origine comprise). Rien si une courbe paramétrée impose son
+        cadrage."""
+        bounded = [f for f, _ in self._curves
+                   if not f.expression.is_parametric and (f.style.area or f.style.domain)]
+        keys = tuple((f.label, f.style.area, f.style.domain) for f in bounded)
         changed = keys != self._area_keys
         self._area_keys = keys
-        if not areas or not changed or self._parametric_names:
+        if not bounded or not changed or self._parametric_names:
             return
-        left = min(min(f.style.area) for f in areas)
-        right = max(max(f.style.area) for f in areas)
-        x = np.linspace(left, right, SAMPLES)
+        ends = [v for f in bounded for v in (*(f.style.area or ()), *(f.style.domain or ()))]
+        left, right = min(ends), max(ends)
         ys = []
         for func, _ in self._curves:
             if func.expression.is_parametric:
                 continue
+            low_x, high_x = left, right
+            if func.style.domain:
+                low_x, high_x = max(left, func.style.domain[0]), min(right, func.style.domain[1])
+                if low_x >= high_x:
+                    continue
+            x = np.linspace(low_x, high_x, SAMPLES)
             with np.errstate(all="ignore"):
                 y = np.asarray(func.expression.evaluate(x, t=self.time), dtype=float)
             ys.append(np.broadcast_to(y, x.shape)[np.isfinite(np.broadcast_to(y, x.shape))])
@@ -365,13 +443,21 @@ class Plot2D(pg.PlotWidget):
 
     def _refresh(self, *_, only_animated: bool = False):
         (xmin, xmax), (ymin, ymax) = self.getViewBox().viewRange()
-        x = np.linspace(xmin, xmax, SAMPLES)
+        view_x = np.linspace(xmin, xmax, SAMPLES)
         for func, item in self._curves:
             if func.expression.is_parametric:
                 continue   # calculée une fois pour toutes (ne dépend pas de la vue)
             if only_animated and not func.expression.is_animated:
                 continue
-            y = func.expression.evaluate(x, t=self.time)
+            x = view_x
+            if func.style.domain:   # intervalle: a à b : rien en dehors
+                left, right = max(xmin, func.style.domain[0]), min(xmax, func.style.domain[1])
+                if left >= right:
+                    item.setData([], [])
+                    continue
+                x = np.linspace(left, right, SAMPLES)
+            y = np.array(np.broadcast_to(func.expression.evaluate(x, t=self.time), x.shape),
+                         dtype=float)
             # Coupe la courbe aux asymptotes (tan(x), 1/x…) : entre deux points
             # voisins, elle change de signe en traversant tout l'écran.
             with np.errstate(invalid="ignore"):
