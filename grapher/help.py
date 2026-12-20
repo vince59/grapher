@@ -101,7 +101,8 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
      ", ".join(COLORS) + ", noms anglais (red, navy…) ou code #rrggbb",
      "automatique"),
     ("épaisseur", "courbes 2D", "nombre entre 0 et 20 (3,5 accepté)", "2"),
-    ("style", "courbes 2D", ", ".join(LINE_STYLES).replace("pointilles", "pointillés"), "plein"),
+    ("style", "courbes 2D", ", ".join(LINE_STYLES).replace("pointilles", "pointillés")
+     + " ; bâtons pour un vecteur tracé (un trait par nombre, comme un spectre)", "plein"),
     ("palette", "surfaces 3D",
      ", ".join(PALETTES) + " (ignorée si une couleur est donnée)", "viridis"),
     ("durée", "courbes animées (x, t)",

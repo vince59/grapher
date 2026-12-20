@@ -521,6 +521,9 @@ def with_result(latex: str | None, line: str, described: str | None,
     typed = line.split("=", 1)[1] if "=" in line else ""
     if not _COMPUTING.search(typed):
         return latex
+    # Rien n'a été calculé (une somme avec x reste une somme) : pas de « = » qui la recopie.
+    if _COMPUTING.search(described.split(" = ", 1)[-1]):
+        return latex
     # x^3*cos(x) -> x^3 cos(x) : au tableau, pas de × devant une lettre.
     result = line_latex(re.sub(r"\*(?=[^\W\d])", " ", described), vectors, functions)
     if not result or " = " not in result:

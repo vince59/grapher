@@ -154,6 +154,7 @@ class Style:
     vector: bool = False
     # trace(v {intervalle: a à b}) d'un long vecteur : ses points (x, valeur), reliés.
     samples: tuple | None = field(default=None, repr=False)
+    stems: bool = False   # style: bâtons : un trait vertical par nombre, sans les relier
     # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
     origin: tuple[float, float] = (0.0, 0.0)
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
@@ -1482,8 +1483,14 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
     elif key == "style":
         if surface:
             raise ExpressionError("« style » ne s'applique qu'aux courbes 2D", "key")
+        if normalize(value) == "batons":   # un vecteur tracé : un bâton par nombre (spectre)
+            if func.style.samples is None:
+                raise ExpressionError("style bâtons : pour un vecteur tracé, "
+                                      "ex. trace(v {intervalle: 0 à 10, style: bâtons})")
+            func.style.stems = True
+            return
         if normalize(value) not in LINE_STYLES:
-            raise ExpressionError("style : plein, tirets ou pointillés")
+            raise ExpressionError("style : plein, tirets ou pointillés (bâtons pour un vecteur)")
         func.style.line = normalize(value)
     elif key == "palette":
         if not surface:

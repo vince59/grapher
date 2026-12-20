@@ -209,6 +209,13 @@ class Plot2D(pg.PlotWidget):
                 self._curves.append((part, item))
                 if part.expression.is_parametric:
                     self._add_parametric(part, item, color)
+            if func.style.stems:   # style: bâtons : un trait de l'axe à chaque nombre
+                xs, ys = func.style.samples
+                bars = pg.PlotDataItem(np.repeat(xs, 2), np.column_stack([np.zeros_like(ys), ys])
+                                       .ravel(), connect="pairs",
+                                       pen=pg.mkPen(color, width=max(3.0, func.style.width)))
+                self.addItem(bars)
+                self._areas.append(bars)
             if func.style.samples is not None and len(func.style.samples[0]) <= DOTS_MAX:
                 # Un vecteur tracé en courbe : ses nombres sont des points, qu'on montre.
                 xs, ys = func.style.samples
@@ -473,6 +480,9 @@ class Plot2D(pg.PlotWidget):
             if func.expression.is_parametric:
                 continue   # calculée une fois pour toutes (ne dépend pas de la vue)
             if only_animated and not func.expression.is_animated:
+                continue
+            if func.style.stems:   # les bâtons remplacent la ligne brisée
+                item.setData([], [])
                 continue
             x = view_x
             if func.style.domain:   # intervalle: a à b : rien en dehors

@@ -119,3 +119,10 @@ def test_vecteurs_du_document():
 def test_resultat_calcule_ajoute(line, described, expected):
     from grapher.notation import with_result
     assert with_result(line_latex(line), line, described) == expected
+
+
+def test_pas_de_resultat_quand_rien_n_est_calcule():
+    from grapher.notation import with_result
+    line = "p(x) = somme(exp(i k x), k, 0, 3)"
+    described = "p(x) = somme(exp(i k*x), k, 0, 3)"
+    assert with_result(line_latex(line), line, described) == line_latex(line)

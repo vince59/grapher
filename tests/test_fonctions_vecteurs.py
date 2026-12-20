@@ -77,3 +77,11 @@ def test_erreurs(source, message):
 def test_grande_matrice_abregee():
     text = format_value(sp.ImmutableMatrix(20, 1, lambda i, j: i))
     assert text == "[0; 1; 2; …; 18; 19] (20 nombres)"
+
+
+def test_style_batons():
+    doc = parse_document("v = [1; 0; 0.5]\nw = [1; 0; 0.5; 0.2]\n"
+                         "trace(w {intervalle: 0 à 5, style: bâtons})")
+    assert doc.errors == [] and doc.displayed()[0].style.stems
+    doc = parse_document("f(x) = x\ntrace(f {style: bâtons})")
+    assert "pour un vecteur tracé" in doc.errors[0][1]
