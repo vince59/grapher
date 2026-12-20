@@ -29,7 +29,8 @@ lancement prend quelques secondes (décompression).
 
 ## Écrire ses fonctions
 
-Le document est un **cahier** : du texte (double-clic pour l'écrire, en Markdown) et des
+Le document est un **cahier** : du texte, écrit comme dans un traitement de texte (gras,
+italique, couleurs, titres, listes ; **Source** montre le Markdown enregistré) et des
 **cellules de code**, chacune avec ses résultats et son dessin (2D, 3D, animations) juste en
 dessous, recalculés pendant la frappe. Une cellule voit les définitions des cellules au-dessus ;
 une nouvelle définition d'un nom remplace l'ancienne, comme dans Jupyter. Les blocs se

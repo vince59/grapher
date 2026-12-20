@@ -55,8 +55,8 @@ AUTOSAVE_DELAY_MS = 1000
 INTRODUCTION = """\
 # Bienvenue dans Grapher
 
-Un document mélange du **texte** (double-cliquez dessus pour l'écrire) et des **cellules de
-code** : chaque cellule a ses résultats et son dessin, juste en dessous, recalculés pendant la
+Un document mélange du **texte**, qui s'écrit comme dans un traitement de texte (gras,
+couleurs, titres, listes : la barre apparaît en écrivant), et des **cellules de code** : chaque cellule a ses résultats et son dessin, juste en dessous, recalculés pendant la
 frappe. Une cellule voit tout ce qui est défini dans les cellules au-dessus.
 Les boutons à droite d'un bloc le déplacent, le suppriment ou ajoutent un bloc en dessous.
 """

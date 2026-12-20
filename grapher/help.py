@@ -945,9 +945,11 @@ la frappe. <b>Une cellule voit tout ce qui est défini dans les cellules au-dess
 nouvelle définition d'un nom remplace l'ancienne (ce qui a été défini avant la garde). Ce
 qu'une cellule dessine ou affiche reste dans cette cellule.</p>
 <ul>
-<li><b>Double-clic sur un texte</b> pour l'écrire (Markdown : <code>**gras**</code>,
-<code>*italique*</code>, <code>`code`</code>, <code># titre</code>, <code>- liste</code>) ;
-Échap ou un clic ailleurs le remet en forme.</li>
+<li><b>Un texte s'écrit comme dans un traitement de texte</b> : cliquez dedans, une barre
+apparaît au-dessus : <b>G</b> gras (Ctrl+B), <i>I</i> italique (Ctrl+I), &lt;/&gt; code,
+<b>A</b> couleur du texte, Titre 1, 2, 3 (cliquer à nouveau : texte normal), listes à puces ou
+numérotées. <b>Source</b> montre le Markdown enregistré dans le fichier, qu'on peut aussi
+modifier directement. Ctrl+clic sur un lien l'ouvre.</li>
 <li>À droite de chaque bloc : ↑ ↓ pour le déplacer, ✕ pour le supprimer, +T et +C pour ajouter
 un texte ou une cellule de code en dessous. Les boutons « + Texte » et « + Code » en bas
 ajoutent à la fin.</li>

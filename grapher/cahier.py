@@ -22,10 +22,24 @@ import re
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QKeySequence,
+    QPixmap,
+    QTextCharFormat,
+    QTextCursor,
+    QTextFormat,
+    QTextListFormat,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -33,6 +47,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QTextBrowser,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -52,6 +67,10 @@ CURRENT_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #6e9fd0; border
 BUTTON_STYLE = "QPushButton { padding: 2px 10px; }"
 TOOL_STYLE = ("QToolButton { border: none; color: #8c959f; padding: 1px 4px; }"
               "QToolButton:hover { color: #1f3b57; background: #e6ebf0; border-radius: 3px; }")
+FORMAT_STYLE = ("QToolButton { border: 1px solid #d8dee4; background: #f6f8fa; padding: 1px 6px;"
+                " border-radius: 3px; color: #1f2328; }"
+                "QToolButton:hover { background: #e6ebf0; }"
+                "QToolButton:checked { background: #dbe7f3; border-color: #6e9fd0; }")
 NOTE_STYLE = "color: #8c959f; border: none; font-size: 9pt;"
 
 
@@ -592,31 +611,125 @@ def _evaluate_next_visible(scroll: QScrollArea, cells: list[Cell], timer: QTimer
 
 # --- le document : un cahier -----------------------------------------------------------------
 
-class _RenderedText(TextPart):
-    """Le texte mis en forme : un double-clic passe à l'écriture."""
-
-    def __init__(self, on_link, on_double_click, parent=None):
-        super().__init__("", on_link, parent)
-        self.on_double_click = on_double_click
-        self.setToolTip("Double-clic : modifier le texte")
-
-    def mouseDoubleClickEvent(self, event) -> None:
-        self.on_double_click()
+# Le Markdown n'a pas de couleurs : un morceau coloré s'écrit <span style="color:#c62828">…</span>
+# (Qt le relit). Pour l'écrire, chaque morceau coloré est entouré de marques dans une copie du
+# texte, avant que Qt la traduise en Markdown ; les marques deviennent ensuite les balises.
+_OPEN, _MID, _CLOSE = "\u0001", "\u0002", "\u0003"
+TEXT_COLORS = [("Noir", None), ("Rouge", "#c62828"), ("Orange", "#e65100"),
+               ("Vert", "#2e7d32"), ("Bleu", "#1565c0"), ("Violet", "#6a1b9a"),
+               ("Gris", "#6e7781")]
 
 
-class _MarkdownEditor(QPlainTextEdit):
-    """L'écriture d'un texte (Markdown), à la hauteur de son contenu."""
+def _color_of(fmt: QTextCharFormat) -> str | None:
+    brush = fmt.foreground()
+    if brush.style() == Qt.BrushStyle.NoBrush:
+        return None
+    name = brush.color().name()
+    return None if name == "#000000" else name
 
-    def __init__(self, on_leave, parent=None):
+
+def document_markdown(document) -> str:
+    """Le texte en Markdown, couleurs comprises."""
+    copy = document.clone()
+    colored = []   # (début, fin, style) des morceaux colorés
+    block = copy.begin()
+    while block.isValid():
+        it = block.begin()
+        while not it.atEnd():
+            fragment = it.fragment()
+            fmt = fragment.charFormat()
+            if color := _color_of(fmt):
+                style = f"color:{color}"
+                if fmt.fontWeight() > QFont.Weight.Normal:
+                    style += "; font-weight:bold"
+                if fmt.fontItalic():
+                    style += "; font-style:italic"
+                colored.append((fragment.position(),
+                                fragment.position() + fragment.length(), style))
+            it += 1
+        block = block.next()
+    styles = []
+    plain = QTextCharFormat()   # les marques, hors de tout gras ou italique
+    for start, end, style in reversed(colored):   # de la fin : les positions restent justes
+        cursor = QTextCursor(copy)
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        unstyled = QTextCharFormat()   # le gras et l'italique sont dans la balise
+        unstyled.setFontWeight(QFont.Weight.Normal)
+        unstyled.setFontItalic(False)
+        cursor.mergeCharFormat(unstyled)
+        cursor.setPosition(end)
+        cursor.insertText(_CLOSE, plain)
+        cursor.setPosition(start)
+        cursor.insertText(_OPEN + str(len(styles)) + _MID, plain)
+        styles.append(style)
+    text = copy.toMarkdown().strip("\n")
+    text = re.sub(f"{_OPEN}(\\d+){_MID}",
+                  lambda m: f'<span style="{styles[int(m.group(1))]}">', text)
+    return text.replace(_CLOSE, "</span>")
+
+
+class _RichEditor(QTextEdit):
+    """Le texte, modifié directement mis en forme (comme dans un traitement de texte), à la
+    hauteur de son contenu. Ctrl+clic sur un lien l'ouvre."""
+
+    def __init__(self, on_link, on_focus, parent=None):
         super().__init__(parent)
-        self.on_leave = on_leave
+        self.on_link, self.on_focus = on_link, on_focus
+        self.setAcceptRichText(False)   # un collage garde le texte, pas la mise en forme
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setPlaceholderText("Écrivez ici (Markdown : **gras**, *italique*, # titre, - liste)."
-                                " Échap ou clic ailleurs : terminer.")
+        self.setStyleSheet("QTextEdit { background: transparent; }")
+        self.setPlaceholderText("Écrivez ici…")
         font = self.font()
         font.setPointSize(font.pointSize() + 1)
         self.setFont(font)
+        self.document().documentLayout().documentSizeChanged.connect(self._fit)
+
+    def _fit(self, *_) -> None:
+        height = int(self.document().size().height()) + 2 * self.frameWidth() + 4
+        if height != self.height():
+            self.setFixedHeight(height)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        self.on_focus(True)
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if event.reason() != Qt.FocusReason.PopupFocusReason:
+            self.on_focus(False)
+
+    def mouseMoveEvent(self, event) -> None:
+        super().mouseMoveEvent(event)
+        link = self.anchorAt(event.position().toPoint())
+        self.viewport().setCursor(Qt.CursorShape.PointingHandCursor
+                                  if link and event.modifiers() & Qt.KeyboardModifier.ControlModifier
+                                  else Qt.CursorShape.IBeamCursor)
+        self.setToolTip("Ctrl+clic : ouvrir le lien" if link else "")
+
+    def mouseReleaseEvent(self, event) -> None:
+        link = self.anchorAt(event.position().toPoint())
+        if link and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.on_link(QUrl(link))
+            return
+        super().mouseReleaseEvent(event)
+
+
+class _MarkdownEditor(QPlainTextEdit):
+    """Le Markdown du texte (bouton « Source »), à la hauteur de son contenu."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.document().documentLayout().documentSizeChanged.connect(self._fit)
         self._fit()
 
@@ -627,53 +740,260 @@ class _MarkdownEditor(QPlainTextEdit):
         if height != self.height():
             self.setFixedHeight(height)
 
-    def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key.Key_Escape:
-            self.on_leave()
-            return
-        super().keyPressEvent(event)
-
-    def focusOutEvent(self, event) -> None:
-        super().focusOutEvent(event)
-        self.on_leave()
-
 
 class TextBlock(QWidget):
-    """Un bloc de texte du cahier : mis en forme, ou en écriture (double-clic)."""
+    """Un bloc de texte du cahier, modifié directement mis en forme. Une barre d'outils
+    apparaît pendant l'écriture : gras, italique, code, titres, listes ; « Source » montre le
+    Markdown enregistré dans le fichier."""
 
     changed = Signal()
 
     def __init__(self, markdown: str, on_link, wheel: _WheelToPage, parent=None):
+        from grapher.cours import COURS_DIR
+
         super().__init__(parent)
+        self._markdown = markdown   # le texte du fichier, gardé tel quel tant qu'on n'y touche pas
+        self._dirty = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.view = _RenderedText(on_link, self.edit)
-        self.source = _MarkdownEditor(self.render)
-        self.source.setPlainText(markdown)
-        self.source.textChanged.connect(self.changed)
+        layout.setSpacing(2)
+
+        self.toolbar = QWidget()
+        bar = QHBoxLayout(self.toolbar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(1)
+        self.buttons: dict[str, QToolButton] = {}
+        for key, text, tip, action in (
+                ("gras", "G", "Gras (Ctrl+B)", self.toggle_bold),
+                ("italique", "I", "Italique (Ctrl+I)", self.toggle_italic),
+                ("code", "</>", "Code (police à chasse fixe)", self.toggle_code),
+                ("couleur", "A ▾", "Couleur du texte", None),
+                ("t1", "Titre 1", "Grand titre (cliquer à nouveau : texte normal)",
+                 lambda: self.set_heading(1)),
+                ("t2", "Titre 2", "Titre (cliquer à nouveau : texte normal)",
+                 lambda: self.set_heading(2)),
+                ("t3", "Titre 3", "Petit titre (cliquer à nouveau : texte normal)",
+                 lambda: self.set_heading(3)),
+                ("puces", "• Liste", "Liste à puces", lambda: self.toggle_list(False)),
+                ("numeros", "1. Liste", "Liste numérotée", lambda: self.toggle_list(True)),
+                ("source", "Source", "Voir et modifier le Markdown", self.toggle_source)):
+            button = QToolButton()
+            button.setText(text)
+            button.setToolTip(tip)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)   # l'écriture garde le curseur
+            button.setStyleSheet(FORMAT_STYLE)
+            if action is not None:
+                button.clicked.connect(action)
+            bar.addWidget(button)
+            self.buttons[key] = button
+        font = self.buttons["gras"].font()
+        font.setBold(True)
+        self.buttons["gras"].setFont(font)
+        font = self.buttons["italique"].font()
+        font.setItalic(True)
+        self.buttons["italique"].setFont(font)
+        self.buttons["source"].setCheckable(True)
+        colors = QMenu(self)
+        for name, color in TEXT_COLORS:
+            pixmap = QPixmap(14, 14)
+            pixmap.fill(QColor(color or "#1f2328"))
+            colors.addAction(QIcon(pixmap), name, lambda c=color: self.set_color(c))
+        self.buttons["couleur"].setMenu(colors)
+        self.buttons["couleur"].setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bar.addStretch(1)
+        self.toolbar.hide()
+        layout.addWidget(self.toolbar)
+
+        self.editor = _RichEditor(on_link, self._on_focus)
+        self.editor.document().setBaseUrl(QUrl.fromLocalFile(str(COURS_DIR) + "/"))
+        self.editor.viewport().installEventFilter(wheel)
+        self._load(markdown)
+        self.editor.textChanged.connect(self._on_edit)
+        self.editor.addAction(self._shortcut("Ctrl+B", self.toggle_bold))
+        self.editor.addAction(self._shortcut("Ctrl+I", self.toggle_italic))
+        layout.addWidget(self.editor)
+
+        self.source = _MarkdownEditor()
+        self.source.textChanged.connect(self._on_source_edit)
         self.source.viewport().installEventFilter(wheel)
-        layout.addWidget(self.view)
+        self.source.hide()
         layout.addWidget(self.source)
-        self.render()
+
+        self._hide_timer = QTimer(self, singleShot=True, interval=150)
+        self._hide_timer.timeout.connect(self._maybe_hide_toolbar)
+
+    def _shortcut(self, keys: str, slot) -> QAction:
+        action = QAction(self)
+        action.setShortcut(QKeySequence(keys))
+        action.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
+        action.triggered.connect(slot)
+        return action
+
+    def _load(self, markdown: str) -> None:
+        self.editor.blockSignals(True)
+        self.editor.setMarkdown(markdown)
+        self.editor.blockSignals(False)
+        self.editor._fit()
+
+    # --- contenu ---------------------------------------------------------------
 
     def markdown(self) -> str:
-        return self.source.toPlainText()
+        if not self.source.isHidden():   # en mode Source : le Markdown tel qu'écrit
+            return self.source.toPlainText()
+        if self._dirty:
+            self._markdown = document_markdown(self.editor.document())
+            self._dirty = False
+        return self._markdown
 
-    def render(self) -> None:
-        from grapher.cours import STYLE, markdown_html
+    def _on_edit(self) -> None:
+        self._dirty = True
+        self.changed.emit()
 
-        text = self.markdown()
-        html = (markdown_html(text) if text.strip() else
-                '<p style="color:#8c959f"><i>Texte vide : double-cliquez pour écrire.</i></p>')
-        self.view.setHtml(STYLE + html)
-        self.view._fit()
-        self.source.hide()
-        self.view.show()
+    def _on_source_edit(self) -> None:
+        if not self.source.isHidden():
+            self.changed.emit()
 
     def edit(self) -> None:
-        self.view.hide()
-        self.source.show()
-        self.source.setFocus()
+        """Pour écrire tout de suite (un bloc qu'on vient d'ajouter)."""
+        (self.source if not self.source.isHidden() else self.editor).setFocus()
+
+    # --- barre d'outils ------------------------------------------------------------
+
+    def _on_focus(self, focused: bool) -> None:
+        if focused:
+            self._hide_timer.stop()
+            self.toolbar.show()
+        else:
+            self._hide_timer.start()
+
+    def _maybe_hide_toolbar(self) -> None:
+        if not (self.editor.hasFocus() or self.source.hasFocus()):
+            self.toolbar.hide()
+
+    def _merge(self, fmt: QTextCharFormat) -> None:
+        cursor = self.editor.textCursor()
+        if not cursor.hasSelection():
+            cursor.select(QTextCursor.SelectionType.WordUnderCursor)
+        cursor.mergeCharFormat(fmt)
+        self.editor.mergeCurrentCharFormat(fmt)
+
+    def toggle_bold(self) -> None:
+        fmt = QTextCharFormat()
+        bold = self.editor.fontWeight() > QFont.Weight.Normal
+        fmt.setFontWeight(QFont.Weight.Normal if bold else QFont.Weight.Bold)
+        self._merge(fmt)
+
+    def toggle_italic(self) -> None:
+        fmt = QTextCharFormat()
+        fmt.setFontItalic(not self.editor.fontItalic())
+        self._merge(fmt)
+
+    def toggle_code(self) -> None:
+        fmt = QTextCharFormat()
+        code = self.editor.currentCharFormat().fontFixedPitch()
+        fmt.setFontFixedPitch(not code)
+        fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        fmt.setFontFamilies([self.editor.font().family()] if code else [fixed.family()])
+        self._merge(fmt)
+
+    def set_color(self, color: str | None) -> None:
+        """La couleur du texte sélectionné (None : la couleur normale)."""
+        if color is None:
+            # mergeCharFormat ne sait pas retirer une couleur : caractère par caractère, en
+            # gardant le reste de la mise en forme (gras, italique…).
+            cursor = self.editor.textCursor()
+            if not cursor.hasSelection():
+                cursor.select(QTextCursor.SelectionType.WordUnderCursor)
+            start, end = cursor.selectionStart(), cursor.selectionEnd()
+            pieces = []   # (début, fin, format) des morceaux de la sélection
+            block = self.editor.document().findBlock(start)
+            while block.isValid() and block.position() <= end:
+                it = block.begin()
+                while not it.atEnd():
+                    fragment = it.fragment()
+                    a = max(start, fragment.position())
+                    b = min(end, fragment.position() + fragment.length())
+                    if a < b:
+                        pieces.append((a, b, fragment.charFormat()))
+                    it += 1
+                block = block.next()
+            cursor.beginEditBlock()
+            for a, b, fmt in pieces:
+                fmt.clearForeground()
+                piece = QTextCursor(self.editor.document())
+                piece.setPosition(a)
+                piece.setPosition(b, QTextCursor.MoveMode.KeepAnchor)
+                piece.setCharFormat(fmt)
+            cursor.endEditBlock()
+            if not self.editor.textCursor().hasSelection():   # la suite de la frappe aussi
+                plain = self.editor.currentCharFormat()
+                plain.clearForeground()
+                self.editor.setCurrentCharFormat(plain)
+            return
+        fmt = QTextCharFormat()
+        fmt.setForeground(QColor(color))
+        self._merge(fmt)
+
+    def set_heading(self, level: int) -> None:
+        """Le paragraphe du curseur devient un titre de ce niveau (ou redevient normal)."""
+        cursor = self.editor.textCursor()
+        if cursor.blockFormat().headingLevel() == level:
+            level = 0
+        cursor.beginEditBlock()
+        block = cursor.blockFormat()
+        block.setHeadingLevel(level)
+        cursor.setBlockFormat(block)
+        fmt = QTextCharFormat()
+        fmt.setFontWeight(QFont.Weight.Bold if level else QFont.Weight.Normal)
+        fmt.setProperty(QTextFormat.Property.FontSizeAdjustment, 4 - level if level else 0)
+        cursor.select(QTextCursor.SelectionType.BlockUnderCursor)
+        cursor.mergeCharFormat(fmt)
+        cursor.endEditBlock()
+        self.editor.mergeCurrentCharFormat(fmt)
+
+    def toggle_list(self, numbered: bool) -> None:
+        cursor = self.editor.textCursor()
+        style = (QTextListFormat.Style.ListDecimal if numbered
+                 else QTextListFormat.Style.ListDisc)
+        current = cursor.currentList()
+        cursor.beginEditBlock()
+        if current is not None and current.format().style() == style:
+            for block in [current.item(i) for i in range(current.count())]:
+                if cursor.block() == block or cursor.selectionStart() <= block.position() <= cursor.selectionEnd():
+                    current.remove(block)
+                    fmt = block.blockFormat()
+                    fmt.setIndent(0)
+                    QTextCursor(block).setBlockFormat(fmt)
+        elif current is not None:
+            fmt = current.format()
+            fmt.setStyle(style)
+            current.setFormat(fmt)
+        else:
+            cursor.createList(style)
+        cursor.endEditBlock()
+
+    def toggle_source(self) -> None:
+        """Le Markdown (bouton « Source ») ou le texte mis en forme."""
+        if self.source.isHidden():
+            text = self.markdown()
+            self.source.blockSignals(True)
+            self.source.setPlainText(text)
+            self.source.blockSignals(False)
+            self.editor.hide()
+            self.source.show()
+            self.source.setFocus()
+            for key, button in self.buttons.items():
+                button.setEnabled(key == "source")
+        else:
+            self._markdown = self.source.toPlainText()
+            self._dirty = False
+            self.source.hide()
+            self._load(self._markdown)
+            self.editor.show()
+            self.editor.setFocus()
+            for button in self.buttons.values():
+                button.setEnabled(True)
+        self.buttons["source"].setChecked(not self.source.isHidden())
 
 
 class Block(QWidget):

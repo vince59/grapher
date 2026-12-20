@@ -139,3 +139,53 @@ def test_copier_une_fiche_dans_un_nouveau_document(qapp, tmp_path):
     assert codes[1:] == load_fiches()["determinant"].examples[1:]
     assert blocks[0][1].startswith("# Le déterminant")
     assert window.path is None
+
+
+def test_texte_comme_un_traitement_de_texte(qapp):
+    from PySide6.QtGui import QFont, QTextCursor
+    from PySide6.QtWidgets import QScrollArea
+
+    from grapher.cahier import TextBlock, _WheelToPage
+
+    wheel = _WheelToPage(QScrollArea())
+    source = "# Titre\n\nDu **gras**, `code` et <span style=\"color:#c62828\">rouge</span>.\n\n- un"
+    block = TextBlock(source, lambda url: None, wheel)
+    assert block.markdown() == source   # pas touché : le texte du fichier, tel quel
+
+    # Un mot en gras et en bleu, une ligne en titre 2, puis une liste numérotée.
+    block.editor.moveCursor(QTextCursor.MoveOperation.End)
+    block.editor.insertPlainText(" deux")
+    cursor = block.editor.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.PreviousWord, QTextCursor.MoveMode.KeepAnchor)
+    block.editor.setTextCursor(cursor)
+    block.set_color("#1565c0")
+    block.toggle_bold()
+    text = block.markdown()
+    assert '<span style="color:#1565c0; font-weight:bold">deux</span>' in text
+    assert "**gras**" in text and "`code`" in text and "# Titre" in text
+
+    again = TextBlock(text, lambda url: None, wheel)   # relu : la même mise en forme
+    assert again.markdown() == text
+    word = QTextCursor(again.editor.document().lastBlock())
+    word.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+    word.movePosition(QTextCursor.MoveOperation.PreviousCharacter)
+    fmt = word.charFormat()
+    assert fmt.foreground().color().name() == "#1565c0" and fmt.fontWeight() == QFont.Weight.Bold
+
+    block.set_color(None)   # couleur normale : la balise disparaît, le gras reste
+    assert "<span" not in block.markdown().split("\n")[-1]
+    assert "**deux**" in block.markdown()
+
+    cursor = block.editor.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.Start)
+    block.editor.setTextCursor(cursor)
+    block.set_heading(2)
+    assert block.markdown().startswith("## Titre")
+    block.set_heading(2)   # à nouveau : texte normal
+    assert block.markdown().startswith("Titre")
+
+    block.toggle_source()   # Source : le Markdown, modifiable
+    assert not block.source.isHidden() and block.source.toPlainText() == block.markdown()
+    block.source.setPlainText("*nouveau*")
+    block.toggle_source()
+    assert block.markdown() == "*nouveau*" and block.editor.fontItalic() is not None
