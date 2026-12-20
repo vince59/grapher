@@ -27,6 +27,7 @@ from PySide6.QtGui import QColor
 
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
 from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
+from grapher.complexview import BOTH, VIEW_NAMES, VIEWS
 from grapher.bases import (BASE_FUNCTIONS, base_text, check_base, en_base_call, mask_strings,
                            rationalize_decimals)
 from grapher.units import UNIT_FUNCTIONS, conversion_table, mask_units, tableau_call
@@ -130,6 +131,7 @@ class Style:
     palette: str = "viridis"     # surfaces 3D (si pas de couleur)
     duration: float = DEFAULT_DURATION   # courbes animées : t va de 0 à durée, en boucle
     legend: str | None = None    # explication ajoutée après le nom dans la légende
+    view: str | None = None      # fonction complexe : re et im, module, densite, phase…
     # Courbes paramétrées c(t) = [x, y] : t va de start à end ; un point mobile la parcourt
     # (mobile), avec ses ombres sur les axes (shadows).
     start: float = 0.0
@@ -1194,6 +1196,14 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         if value.strip()[:1] in QUOTES and unquote(value) == value.strip():
             raise ExpressionError("légende : guillemet fermant manquant")
         func.style.legend = text
+    elif key == "vue":
+        if surface or parametric:
+            raise ExpressionError("« vue » s'applique aux courbes y = f(x) ou f(x, t) à valeurs "
+                                  "complexes", "key")
+        view = re.sub(r"\s+", " ", normalize(unquote(value)))
+        if view not in (BOTH, *VIEWS):
+            raise ExpressionError(f"vue : {VIEW_NAMES}")
+        func.style.view = view
     elif key == "aire":
         _set_area(func, value, doc)
     elif key in ("intervalle", "domain"):
@@ -1205,6 +1215,6 @@ def _set_property(func: FunctionDef, key: str, value: str, doc: Document) -> Non
         )
     else:
         raise ExpressionError(
-            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, début, fin, mobile, ombres, vitesse)",
+            f"propriété inconnue : {key} (couleur, épaisseur, style, palette, durée, légende, aire, intervalle, vue, début, fin, mobile, ombres, vitesse)",
             "key",
         )

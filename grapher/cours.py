@@ -185,7 +185,10 @@ def markdown_html(body: str) -> str:
             flush()
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                # \| : une barre dans la cellule (le module |ψ|), pas un séparateur.
+                row = lines[i].strip().removeprefix("|")
+                row = row[:-1] if row.endswith("|") and not row.endswith("\\|") else row
+                cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", row)]
                 if not all(re.fullmatch(r":?-+:?", c) for c in cells):
                     rows.append(cells)
                 i += 1

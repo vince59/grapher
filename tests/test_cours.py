@@ -148,3 +148,10 @@ def test_images_des_fiches_presentes():
 def test_image_affichee_a_demi_taille():
     html = markdown_html("![le triangle](images/pascal.png)\n")
     assert '<img src="file:' in html and 'width="620"' in html and 'alt="le triangle"' in html
+
+
+def test_barre_echappee_dans_un_tableau():
+    """\\| écrit une barre dans une cellule (le module |ψ|) au lieu de séparer les colonnes."""
+    from grapher.cours import markdown_html
+    html = markdown_html("| a | b |\n|---|---|\n| \\|ψ\\|² | x |\n")
+    assert "<td>|ψ|²</td><td>x</td>" in html

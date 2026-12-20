@@ -124,6 +124,44 @@ trace(f {couleur: bleu, légende: "sin(i x) × i = -sinh(x)"})
 
 Voir la fiche « Les fonctions hyperboliques ».
 
+## Une fonction de x qui rend un complexe
+
+**Pour chaque x, une fonction complexe donne une flèche, pas une hauteur : on ne peut pas la
+poser sur un seul axe, alors on choisit ce qu'on en regarde.**
+
+Prenons `psi(x) = exp(i x)` : à chaque x, c'est la flèche du cercle à l'angle x. On peut en
+regarder :
+
+| On regarde | Ce que c'est | Pour exp(i x) | Dans trace |
+|---|---|---|---|
+| ses deux ombres | partie réelle et partie imaginaire | cos(x) et sin(x) | par défaut |
+| sa longueur | le module \|ψ\| | toujours 1 | `vue: module` |
+| sa longueur au carré | \|ψ\|², la **densité** | toujours 1 | `vue: densité` |
+| son angle | l'argument | x (ramené entre -π et π) | `vue: argument` |
+| longueur et angle à la fois | \|ψ\|² rempli, colorié selon l'angle | une bande de couleurs qui tourne | `vue: phase` |
+
+Par défaut, Grapher trace les **deux ombres** : la partie réelle en trait plein, la partie
+imaginaire en tirets, de la même couleur. Pour exp(i x), on retrouve cos et sin : la formule
+d'Euler, vue sur un graphique.
+
+```grapher
+psi(x) = exp(i x)
+trace(psi {couleur: bleu})
+```
+
+La vue **phase** montre tout d'un coup : la hauteur est la longueur au carré, la couleur est
+l'angle (rouge pour 0, puis jaune, vert, cyan pour π, bleu, magenta, et retour au rouge). Voici
+un **paquet d'ondes** : une bosse qui porte une onde. La bosse dit *où* il y a quelque chose,
+les couleurs qui défilent disent que la flèche tourne en avançant.
+
+```grapher
+paquet(x) = exp(-(x - 2)^2 / 2) exp(3i x)
+trace(paquet {vue: phase})
+```
+
+En physique quantique, une particule est décrite par une telle fonction complexe ψ, et
+**|ψ|² est la probabilité de la trouver à cet endroit** : c'est la vue `densité`.
+
 ## Dans la vie de tous les jours
 
 ### Le courant alternatif
@@ -148,6 +186,8 @@ flèches qui tournent, grâce aux complexes.
   ajoutés.
 - `exp(i t) = cos(t) + i sin(t)`, le point du cercle à l'angle t ; `exp(i π) = -1`.
 - `trace(z)` dessine un complexe en flèche ; `z(t) = …` dessine une courbe.
+- Une fonction de x à valeurs complexes se trace par ses parties réelle et imaginaire ; la
+  propriété `vue` montre plutôt le module, la densité |ψ|², l'argument ou la phase en couleur.
 
 ## Le piège classique
 

@@ -98,6 +98,10 @@ PROPERTIES: list[tuple[str, str, str, str]] = [
      "la courbe n'est tracée que pour x entre deux bornes : intervalle: 0 à 30 (ex. des "
      "années, une durée qui ne peut pas être négative) ; la vue se cadre dessus",
      "tous les x"),
+    ("vue", "courbes y = f(x) à valeurs complexes",
+     "ce qu'on montre d'une fonction complexe : re et im (Re en trait plein, Im en tirets), "
+     "re, im, module (|ψ|), densité (|ψ|², la probabilité de présence), argument (l'angle), "
+     "phase (|ψ|² rempli, colorié selon l'angle)", "re et im"),
     ("début", "courbes paramétrées (t)", "première valeur de t (un nombre ou une formule : π/2)",
      "0"),
     ("fin", "courbes paramétrées (t)", "dernière valeur de t", "2π"),
@@ -609,9 +613,17 @@ vecteur <code>[a; b]</code> se trace de la même façon.</li>
 (re z(t), im z(t)). Elle a les propriétés des courbes paramétrées (<code>début</code>,
 <code>fin</code>, <code>mobile</code>, <code>ombres</code>, <code>vitesse</code>) :
 <code>z(t) = exp(i t)</code> est le cercle trigonométrique.</li>
-<li>Les courbes <code>y = f(x)</code> restent réelles : <code>sqrt(x)</code> ne se dessine
-pas pour x &lt; 0.</li>
+<li>Une fonction de x qui rend un complexe, comme <code>psi(x) = exp(3i x)</code>, se trace
+avec sa <b>partie réelle</b> en trait plein et sa <b>partie imaginaire</b> en tirets. La
+propriété <code>vue</code> choisit autre chose : <code>module</code>, <code>densité</code>
+(|ψ|²), <code>argument</code>, ou <code>phase</code> (|ψ|² colorié selon l'angle : rouge pour
+0, cyan pour π).</li>
+<li>Une fonction sans <code>i</code>, comme <code>sqrt(x)</code>, reste réelle : sa courbe
+s'arrête en 0, même si <code>sqrt(-4)</code> donne bien 2i dans un calcul.</li>
 </ul>
+{code_html('''psi(x) = exp(-(x - 2)^2 / 2) exp(3i x)   # un paquet d'ondes
+trace(psi {vue: phase})               # |ψ|², colorié selon la phase
+''')}
 {code_html('''z = 2 + i
 trace(z {couleur: bleu}, w {couleur: rouge})
 w = i z                               # multiplier par i : un quart de tour

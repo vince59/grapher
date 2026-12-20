@@ -11,6 +11,7 @@ c'est une surface z = f(x, y) ; sinon c'est une courbe y = f(x).
 from __future__ import annotations
 
 import math
+from functools import cached_property
 import re
 import unicodedata
 from functools import lru_cache
@@ -650,6 +651,39 @@ class Expression:
             out = np.broadcast_to(out.astype(float), shape).copy()
         out[~np.isfinite(out)] = np.nan
         return out
+
+    def evaluate_complex(self, x: np.ndarray, y: np.ndarray | None = None,
+                         t: float | np.ndarray | None = None) -> np.ndarray:
+        """Comme evaluate, mais la partie imaginaire est gardée : exp(i x) -> cos x + i sin x.
+        (evaluate, lui, rend NaN là où la valeur n'est pas réelle.)"""
+        given = {X: x, Y: y, T: t}
+        args = []
+        for variable in self.variables:
+            if given[variable] is None:
+                raise ValueError(f"il manque la valeur de {variable}")
+            args.append(np.asarray(given[variable], dtype=float))
+        shape = np.broadcast(*args).shape
+        with np.errstate(all="ignore"):
+            out = np.broadcast_to(np.asarray(self._func(*args), dtype=complex), shape).copy()
+        out[~np.isfinite(out)] = np.nan
+        return out
+
+    @cached_property
+    def is_complex_valued(self) -> bool:
+        """La fonction prend des valeurs non réelles : exp(i x), mais pas exp(i x) exp(-i x).
+        On regarde d'abord si i apparaît, puis on vérifie sur quelques points."""
+        if self.is_matrix or self.is_parametric or not self.expr.has(sp.I):
+            return False
+        sample = np.linspace(-4.7, 5.3, 41)
+        values = {X: sample, Y: sample[::-1], T: np.full_like(sample, 0.37)}
+        try:
+            z = self.evaluate_complex(*(values[v] for v in (X,)),
+                                      y=values[Y] if Y in self.variables else None,
+                                      t=values[T] if T in self.variables else None)
+        except Exception:
+            return False
+        z = z[np.isfinite(z)]
+        return bool(z.size) and bool((np.abs(z.imag) > 1e-9 * (1 + np.abs(z.real))).any())
 
 
 _SYMPY_ARGUMENTS = re.compile(

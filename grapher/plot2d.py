@@ -11,9 +11,11 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QApplication, QToolButton
 
+from grapher.complexview import expand, phase_colors, view_of
 from grapher.document import FunctionDef
 
 SAMPLES = 2000
+PHASE_BARS = 400   # bandes colorées sous |ψ|² (vue phase) : assez fin, et rapide à animer
 AUTO_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
                "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
 PEN_STYLES = {
@@ -88,6 +90,8 @@ class Plot2D(pg.PlotWidget):
         self._mobiles: list[tuple[FunctionDef, pg.ScatterPlotItem, list | None,
                                   pg.PlotDataItem | None]] = []
         self._areas: list[pg.PlotDataItem] = []   # aires coloriées sous les courbes
+        # Vue « phase » d'une fonction complexe : (fonction, bandes colorées sous |ψ|²).
+        self._phases: list[tuple[FunctionDef, pg.BarGraphItem]] = []
         self._parametric_names: tuple[str, ...] = ()
         self._area_keys: tuple = ()   # aires et intervalles tracés, pour cadrer la vue à leur arrivée
         self.time = 0.0   # instant t des courbes animées
@@ -188,16 +192,26 @@ class Plot2D(pg.PlotWidget):
                 self.removeItem(extra)
         for item in self._areas:
             self.removeItem(item)
-        self._curves, self._mobiles, self._areas = [], [], []
+        for _, bars in self._phases:
+            self.removeItem(bars)
+        self._curves, self._mobiles, self._areas, self._phases = [], [], [], []
         for i, func in enumerate(functions):
             color = func.style.color or AUTO_COLORS[i % len(AUTO_COLORS)]
-            pen = pg.mkPen(color, width=func.style.width, style=PEN_STYLES[func.style.line])
-            item = self.plot(pen=pen, name=func.display_label, connect="finite")
-            self._curves.append((func, item))
-            if func.expression.is_parametric:
-                self._add_parametric(func, item, color)
+            # Une fonction complexe devient une ou deux courbes réelles (Re et Im, |ψ|²…).
+            parts = expand(func, color)
+            for part in parts:
+                pen = pg.mkPen(color, width=part.style.width, style=PEN_STYLES[part.style.line])
+                item = self.plot(pen=pen, name=part.display_label, connect="finite")
+                self._curves.append((part, item))
+                if part.expression.is_parametric:
+                    self._add_parametric(part, item, color)
             if func.style.area:
-                self._add_area(func, color)
+                self._add_area(parts[0], color)
+            if view_of(func) == "phase":
+                bars = pg.BarGraphItem(x=[], height=[], width=1, pen=None)
+                bars.setZValue(-10)   # sous la courbe |ψ|²
+                self.addItem(bars)
+                self._phases.append((func, bars))
         self._frame_parametric()
         self._frame_areas()
         self._refresh()
@@ -464,3 +478,22 @@ class Plot2D(pg.PlotWidget):
                 jumps = (y[:-1] * y[1:] < 0) & (np.abs(np.diff(y)) > ymax - ymin)
             y[1:][jumps] = np.nan
             item.setData(x, y)
+        self._refresh_phases(xmin, xmax, only_animated)
+
+    def _refresh_phases(self, xmin: float, xmax: float, only_animated: bool) -> None:
+        """Vue phase : sous |ψ|², des bandes verticales coloriées selon l'angle de ψ."""
+        for func, bars in self._phases:
+            if only_animated and not func.expression.is_animated:
+                continue
+            left, right = xmin, xmax
+            if func.style.domain:
+                left, right = max(xmin, func.style.domain[0]), min(xmax, func.style.domain[1])
+            if left >= right:
+                bars.setOpts(x=[], height=[])
+                continue
+            x = np.linspace(left, right, PHASE_BARS)
+            z = func.expression.evaluate_complex(x, t=self.time)
+            height = np.where(np.isfinite(z), np.abs(z) ** 2, 0.0)
+            brushes = [pg.mkBrush(*c) for c in phase_colors(z)]
+            bars.setOpts(x=x, height=height, width=(right - left) / (PHASE_BARS - 1),
+                         brushes=brushes, pen=None)
