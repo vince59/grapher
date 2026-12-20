@@ -99,9 +99,7 @@ class MainWindow(QMainWindow):
             QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
         ) / "brouillon.graph"
         self.path: Path | None = None   # None : document sans nom (brouillon)
-        self._help: HelpWindow | None = None
         self._greek: GreekWindow | None = None
-        self._cours: CoursWindow | None = None
 
         self.doc = Document()
         self.editor = Editor()
@@ -162,6 +160,11 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self.view2d, "2D")
         self.tabs.addTab(self.plot3d, "3D")
+        # Les fiches et l'aide du langage, en onglets à côté des dessins.
+        self._cours = CoursWindow(self.open_example, window=False)
+        self._help = HelpWindow(window=False)
+        self.tabs.addTab(self._cours, "Comprendre")
+        self.tabs.addTab(self._help, "Aide")
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
@@ -283,13 +286,9 @@ class MainWindow(QMainWindow):
             self.show_help()
 
     def show_cours(self, fiche_id: str | None = None) -> None:
-        if self._cours is None:
-            self._cours = CoursWindow(self.open_example, self)
         if fiche_id:
             self._cours.show_fiche(fiche_id)
-        self._cours.show()
-        self._cours.raise_()
-        self._cours.activateWindow()
+        self.tabs.setCurrentWidget(self._cours)
 
     def open_example(self, code: str) -> None:
         """« Ouvrir dans l'éditeur » : l'exemple devient un nouveau brouillon
@@ -300,15 +299,13 @@ class MainWindow(QMainWindow):
         self.settings.setValue("last_file", "")
         self.editor.document().setModified(True)   # le brouillon sera enregistré
         self.autosave()
-        self.raise_()
-        self.activateWindow()
+        # On quitte la fiche pour voir le dessin (l'onglet Comprendre la garde ouverte).
+        self.redraw()
+        surfaces_only = self.doc.surfaces and not self.doc.curves
+        self.tabs.setCurrentWidget(self.plot3d if surfaces_only else self.view2d)
 
     def show_help(self) -> None:
-        if self._help is None:
-            self._help = HelpWindow(self)
-        self._help.show()
-        self._help.raise_()
-        self._help.activateWindow()
+        self.tabs.setCurrentWidget(self._help)
 
     def _fill_recent_menu(self) -> None:
         self.recent_menu.clear()
@@ -448,13 +445,20 @@ class MainWindow(QMainWindow):
         self.autosave()
         if self.path is not None or not self.editor.toPlainText().strip():
             return True
-        answer = QMessageBox.question(
-            self, "Grapher",
+        box = QMessageBox(
+            QMessageBox.Icon.Question, "Grapher",
             "Ce brouillon n'a pas de nom. L'enregistrer avant de continuer ?",
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel,
+            | QMessageBox.StandardButton.Cancel, self,
         )
+        # Textes explicites (la traduction de Qt dit « Ne pas tenir compte »).
+        box.button(QMessageBox.StandardButton.Save).setText("Enregistrer…")
+        box.button(QMessageBox.StandardButton.Discard).setText("Ne pas enregistrer")
+        box.button(QMessageBox.StandardButton.Cancel).setText("Annuler")
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        box.exec()
+        answer = box.standardButton(box.clickedButton()) if box.clickedButton() else None
         if answer == QMessageBox.StandardButton.Save:
             return self.save_as()
         if answer == QMessageBox.StandardButton.Discard:
@@ -552,15 +556,33 @@ class MainWindow(QMainWindow):
         self.tabs.setTabText(0, f"2D ({len(curves)})")
         self.tabs.setTabText(1, f"3D ({len(surfaces)})")
 
-        # Bascule seule sur l'onglet qui a du contenu si l'autre est vide.
-        if surfaces and not curves:
+        # Bascule seule sur l'onglet qui a du contenu si l'autre est vide (sauf si on lit
+        # une fiche ou l'aide : la frappe ne doit pas les faire disparaître).
+        if self.tabs.currentWidget() not in (self.view2d, self.plot3d):
+            pass
+        elif surfaces and not curves:
             self.tabs.setCurrentWidget(self.plot3d)
         elif curves and not surfaces:
             self.tabs.setCurrentWidget(self.view2d)
 
 
+def install_french(app: QApplication) -> None:
+    """Les boutons et fenêtres standard de Qt (Enregistrer, Annuler, Ouvrir…) en français."""
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+
+    QLocale.setDefault(QLocale(QLocale.Language.French, QLocale.Country.France))
+    folder = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    app._translators = []   # gardés en vie aussi longtemps que l'application
+    for name in ("qtbase_fr", "qt_fr"):
+        translator = QTranslator(app)
+        if translator.load(name, folder):
+            app.installTranslator(translator)
+            app._translators.append(translator)
+
+
 def main() -> None:
     app = QApplication(sys.argv)
+    install_french(app)
     app.setOrganizationName("Grapher")
     app.setApplicationName("Grapher")
     window = MainWindow()

@@ -277,8 +277,9 @@ class CoursWindow(QWidget):
     ``open_example(code)`` est appelée par « Ouvrir dans l'éditeur ».
     """
 
-    def __init__(self, open_example: Callable[[str], None], parent=None):
-        super().__init__(parent, Qt.WindowType.Window)
+    def __init__(self, open_example: Callable[[str], None], parent=None, window: bool = True):
+        # window=False : un onglet de la fenêtre principale plutôt qu'une fenêtre à part.
+        super().__init__(parent, Qt.WindowType.Window if window else Qt.WindowType.Widget)
         self.setWindowTitle("Comprendre — Grapher")
         self.resize(980, 760)
         self.open_example = open_example
@@ -298,11 +299,12 @@ class CoursWindow(QWidget):
         splitter = QSplitter()
         splitter.addWidget(self.tree)
         splitter.addWidget(self.browser)
-        splitter.setSizes([220, 760])
+        splitter.setSizes([280, 700])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
-        QShortcut(QKeySequence("Esc"), self, self.close)
+        if window:
+            QShortcut(QKeySequence("Esc"), self, self.close)
 
         self._fill_tree()
         self.show_index()

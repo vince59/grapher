@@ -155,3 +155,19 @@ def test_barre_echappee_dans_un_tableau():
     from grapher.cours import markdown_html
     html = markdown_html("| a | b |\n|---|---|\n| \\|ψ\\|² | x |\n")
     assert "<td>|ψ|²</td><td>x</td>" in html
+
+
+def test_comprendre_et_aide_en_onglets(qapp, tmp_path):
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    window = MainWindow(settings=settings, draft_path=tmp_path / "draft.graph")
+    window._set_text("f(x) = x\ntrace(f)\n", None)
+    window.show_cours("hydrogene")
+    assert window.tabs.currentWidget() is window._cours
+    window.redraw()   # la frappe retrace, mais ne quitte pas la fiche
+    assert window.tabs.currentWidget() is window._cours
+    window.show_help()
+    assert window.tabs.currentWidget() is window._help
+    # Ouvrir un exemple montre son dessin.
+    window._set_text("", None)
+    window.open_example("s(x, y) = x y\ntrace(s)")
+    assert window.tabs.currentWidget() is window.plot3d

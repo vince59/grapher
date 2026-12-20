@@ -949,8 +949,9 @@ sa valeur exacte, par exemple <code>h(0.85) = 1.411</code>.</p>
 class HelpWindow(QWidget):
     """Fenêtre indépendante : reste ouverte à côté de l'éditeur."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent, Qt.WindowType.Window)
+    def __init__(self, parent=None, window: bool = True):
+        # window=False : un onglet de la fenêtre principale plutôt qu'une fenêtre à part.
+        super().__init__(parent, Qt.WindowType.Window if window else Qt.WindowType.Widget)
         self.setWindowTitle("Aide — Grapher")
         self.resize(780, 860)
 
@@ -967,7 +968,8 @@ class HelpWindow(QWidget):
         layout.addWidget(self.browser, stretch=1)
         layout.addWidget(self.status)
 
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.close)
+        if window:
+            QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.close)
 
     def _on_link(self, url: QUrl) -> None:
         if url.scheme() == "copy":
