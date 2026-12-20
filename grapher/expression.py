@@ -22,7 +22,7 @@ import numpy as np
 import sympy as sp
 from sympy.core.function import AppliedUndef, BadArgumentsError
 from sympy.utilities.lambdify import implemented_function
-from grapher import exact, logique
+from grapher import conditions, exact, logique
 from grapher.bases import rewrite_bases
 from grapher.units import rewrite_units
 from grapher.matrix import (
@@ -51,6 +51,7 @@ X, Y, T = sp.symbols("x y t", real=True)   # T : le temps des animations
 _TRANSFORMS = standard_transformations + (
     implicit_multiplication_application,  # "2x", "sin x"
     convert_xor,                          # "x^2" -> x**2
+    conditions.comparisons,               # "x < 1" -> 1 ou 0 (Python dirait vrai/faux)
 )
 
 VARIABLES: dict[str, sp.Symbol] = {"x": X, "y": Y, "t": T}
@@ -126,6 +127,8 @@ FUNCTIONS: dict[str, object] = {
     "factorielle": sp.factorial, "combinaison": sp.binomial, "arrangement": sp.ff,
     # Algèbre de Boole, chiffre binaire par chiffre binaire : et(12, 10) = 8.
     **logique.LOGIC_FUNCTIONS,
+    # Fonctions par morceaux : si(x < 0, -x, x).
+    "si": conditions.si,
     **MATRIX_FUNCTIONS,   # det, inv, transpose, identite, norme
 }
 
@@ -159,7 +162,8 @@ def name_span(source: str, name: str) -> tuple[int, int] | None:
 
 # Caractères permis dans une formule : lettres (tout alphabet), chiffres 0-9, _, espaces
 # et opérateurs. « ² » n'en fait pas partie (Python le range parmi les caractères de mot).
-_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t!<>")   # ! : factorielle ; << >> : décalages
+# ! : factorielle ; << >> : décalages ; < > <= >= == != : comparaisons.
+_OPERATOR_CHARS = set("0123456789_+-*/^().,'[]; \t!<>=")
 
 
 def _allowed_char(char: str) -> bool:
@@ -169,7 +173,13 @@ _CHAR_HINTS = {
     "÷": "utilisez / pour diviser", "−": "utilisez - pour soustraire",
     "–": "utilisez - pour soustraire", "²": "utilisez ^2", "³": "utilisez ^3",
     "{": "utilisez des parenthèses ( )", "}": "utilisez des parenthèses ( )",
-    "=": "une formule ne contient qu'un seul =",
+}
+
+
+_COMPARE_HINTS = {
+    "=": "un seul = sert à définir (f(x) = …) ; pour comparer, écrivez ==, ex. si(x == 0, 1, 2)",
+    "=<": "écrivez <= (inférieur ou égal)", "=>": "écrivez >= (supérieur ou égal)",
+    "<>": "écrivez != pour « différent de »", "===": "écrivez == pour comparer",
 }
 
 
@@ -195,11 +205,16 @@ def _check_characters(source: str) -> None:
     if (double := re.search(r"!\s*!", source)):
         raise ExpressionError("« !! » non accepté : écrivez (3!)! pour la factorielle "
                               "d'une factorielle", double.span())
-    # << et >> décalent les chiffres binaires ; < et > seuls (comparaisons) n'existent pas.
-    for arrows in re.finditer(r"<+|>+", source):
-        if arrows.group() not in ("<<", ">>"):
-            raise ExpressionError("« < » et « > » ne comparent pas ici : pour décaler les chiffres "
-                                  "binaires, écrivez << ou >>, ex. 3 << 2", arrows.span())
+    # Comparaisons (< > <= >= == !=) et décalages (<< >>) ; un = seul sert à définir.
+    for run in re.finditer(r"[<>=]+", source):
+        symbol, span = run.group(), run.span()
+        if symbol == "=" and run.start() > 0 and source[run.start() - 1] == "!":
+            continue   # !=
+        if symbol in _COMPARE_HINTS:
+            raise ExpressionError(_COMPARE_HINTS[symbol], span)
+        if symbol not in ("<", ">", "<=", ">=", "==", "<<", ">>"):
+            raise ExpressionError(f"« {symbol} » non reconnu : comparez avec < > <= >= == !=, "
+                                  f"décalez avec << >>", span)
     names = {"(": ("parenthèse « ( »", "e"), "[": ("crochet « [ »", "")}
     pairs = {")": "(", "]": "["}
     opened: list[int] = []
@@ -376,7 +391,7 @@ def format_formula(expr: sp.Expr) -> str:
     expr = expr.replace(lambda e: e.is_Float and abs(e) < 1e15 and float(e).is_integer()
                         and e == float(e),
                         lambda e: sp.Integer(int(e)))
-    text = sp.sstr(expr, full_prec=False)
+    text = conditions.GrapherPrinter({"full_prec": False}).doprint(expr)
     text = text.replace("**", "^")
     text = re.sub(r"\bE\b", "e", text)
     text = re.sub(r"(?<!\w)I(?!\w)", "i", text)   # le i des nombres complexes
@@ -707,8 +722,9 @@ def parse(
     source = text.strip()
     force_surface = False
 
-    if variables is None and "=" in source:
-        left, _, right = source.partition("=")
+    lone_equal = re.search(r"(?<![<>=!])=(?!=)", source)   # y = …, mais pas x == 1
+    if variables is None and lone_equal:
+        left, right = source[:lone_equal.start()], source[lone_equal.end():]
         left = left.strip().lower()
         if left not in ("y", "z"):
             raise ExpressionError(f"partie gauche non reconnue : « {left} »")
@@ -741,7 +757,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     _check_characters(source)
 
     functions = dict(functions or {})
-    names = {**_NAMES, **(constants or {}), **functions}
+    names = {**_NAMES, **(constants or {}), **functions, conditions.COMPARE: conditions.compare}
 
     # Sans ce contrôle, SymPy lirait « foo(x) » comme f*o*o*(x).
     calls = {m.group(1): m.span(1) for m in reversed(list(CALL.finditer(source)))}
@@ -778,6 +794,13 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         expected = ", ".join(f"{n} attend {_arguments(functions[n].nargs)}" for n in user_calls)
         span = calls[user_calls[0]] if user_calls else None
         raise ExpressionError(f"nombre d'arguments incorrect ({expected})", span) from exc
+    except conditions.ConditionError as exc:   # si(x), i < 1, [1, 2] < 3
+        if exc.name == "si":
+            span = name_span(original, "si")
+        else:
+            found = re.search(rf"(?<![<>=!]){re.escape(exc.name)}(?![<>=])", original)
+            span = found.span() if found else None
+        raise ExpressionError(str(exc), span) from exc
     except logique.LogicError as exc:   # et(2.5, 1), non(3), 3 << -1
         if exc.name[0].isalpha():
             span = name_span(original, exc.name)

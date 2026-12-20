@@ -43,6 +43,9 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
                     "(podiums de 3 parmi 10 coureurs : arrangement(10, 3) = 720)", "arrangement(x, 3)"),
     "combinaison": ("combinaison(n, k) : façons de choisir k objets parmi n, l'ordre ne compte pas "
                     "(grilles de loto : combinaison(49, 5) = 1 906 884)", "combinaison(10, x)"),
+    "si": ("fonction par morceaux : si(condition, valeur si vrai, valeur sinon) ; plusieurs cas "
+           "s'enchaînent, si(x < 0, 0, x < 1, 5, 0) ; sans « sinon », la courbe n'est pas tracée "
+           "ailleurs", "si(x < 0, -x, x)"),
     "et": ("ET chiffre binaire par chiffre binaire : 1 seulement là où les deux ont 1 ; "
            "et(12, 10) = 8 (1100 ET 1010 = 1000) ; sur 0 et 1 : le ET logique", "et(12, 10) x"),
     "ou": ("OU chiffre binaire par chiffre binaire : 1 là où au moins l'un a 1 ; "
@@ -66,6 +69,8 @@ OPERATORS: list[tuple[str, str, str]] = [
     ("( )", "parenthèses", "(x + 1)^2"),
     ("!", "factorielle : 5! = 1·2·3·4·5 = 120 ; x! se trace (fonction Gamma) ; "
           "« !! » est refusé, écrivez (3!)!", "5! / (2! 3!)"),
+    ("<  >  <=  >=  ==  !=", "comparaison : vaut 1 si c'est vrai, 0 sinon ; 0 < x < 1 "
+                              "s'enchaîne ; un seul = sert à définir", "5 (x > 0)"),
     ("<<  >>", "décalage des chiffres binaires de n crans : a << n = a × 2^n, a >> n = partie "
                "entière de a / 2^n (mettez des parenthèses : << passe après + et -)", "(x << 1) + 1"),
     ("2x", "multiplication implicite : 2x, 2 sin(x), x(x+1)", "3x^2 - 2x + 1"),

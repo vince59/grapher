@@ -134,10 +134,11 @@ courbe `(x, t)`, `fin - début` d'un point mobile). Une ligne `animation {durée
 (un nombre ou une formule, jusqu'à 36000) fixe cette boucle pour tout le graphique :
 chaque mouvement continue à son rythme jusqu'à la fin de la boucle.
 
-Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil factorielle arrangement combinaison et ou oux non re im arg conj`,
+Fonctions : `sin cos tan asin acos atan sinh cosh tanh exp log ln sqrt abs floor ceil factorielle arrangement combinaison et ou oux non si re im arg conj`,
 constantes `pi`, `e` et `i`. Bases de numération : `en_base(255, 2)` écrit `11111111` (dans `affiche`),
 `depuis_base("FF", 16)` vaut 255, et `0b101`, `0xFF` s'écrivent directement. Algèbre de Boole : `et`, `ou`, `oux` (ou exclusif) chiffre binaire par chiffre binaire,
-`non` (0 ou 1), et les décalages `<<`, `>>`. `^` = puissance, `!` = factorielle (`5!`, `(3!)!` ; `!!` refusé), `2x` = `2*x`.
+`non` (0 ou 1), et les décalages `<<`, `>>`. Comparaisons `<`, `>`, `<=`, `>=`, `==`, `!=` (1 si vrai, 0 sinon)
+et fonctions par morceaux : `si(x < 0, -x, x)`, `si(x < 0, 0, x < 1, 5, 0)`. `^` = puissance, `!` = factorielle (`5!`, `(3!)!` ; `!!` refusé), `2x` = `2*x`.
 
 ## Tests
 

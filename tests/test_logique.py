@@ -40,7 +40,7 @@ def test_valeurs(code, value):
     ("et(2.5, 1)", "entiers positifs ou nuls"), ("ou(-1, 3)", "entiers positifs ou nuls"),
     ("non(3)", "seulement 0 (faux) ou 1 (vrai)"), ("3 << -1", "nombre de crans"),
     ("3 << 1.5", "nombre de crans"), ("i << 1", "pas un complexe"),
-    ("3 < 2", "écrivez << ou >>"), ("3 <<< 2", "écrivez << ou >>"),
+    ("3 <<< 2", "« <<< » non reconnu"),
     ("et(12)", "et attend 2 arguments"),
 ])
 def test_erreurs(code, message):
@@ -48,7 +48,7 @@ def test_erreurs(code, message):
 
 
 @pytest.mark.parametrize("line, expected", [
-    ("a = et(2.5, 1)", "et"), ("a = non(3)", "non"), ("a = 3 << -1", "<<"), ("a = 3 > 2", ">"),
+    ("a = et(2.5, 1)", "et"), ("a = non(3)", "non"), ("a = 3 << -1", "<<"), ("a = 3 => 2", "=>"),
 ])
 def test_erreur_soulignee(line, expected):
     doc = parse_document(line)
