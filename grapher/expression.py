@@ -870,6 +870,7 @@ def parse(
     variables: Sequence[str] | None = None,
     functions: Mapping[str, sp.Lambda] | None = None,
     constants: Mapping[str, sp.Expr] | None = None,
+    state: Mapping[str, sp.Symbol] | None = None,
 ) -> Expression:
     """Analyse une formule.
 
@@ -879,7 +880,9 @@ def parse(
 
     ``functions`` : fonctions définies plus haut par l'utilisateur, utilisables
     dans la formule (voir ``as_function``). ``constants`` : variables définies
-    plus haut (``a = 2``), remplacées par leur valeur exacte.
+    plus haut (``a = 2``), remplacées par leur valeur exacte. ``state`` : symboles
+    supplémentaires permis (y, y'… d'une équation différentielle) ; la formule rendue
+    n'a alors pas de version NumPy (l'appelant s'en charge).
     """
     source = text.strip()
     force_surface = False
@@ -902,14 +905,16 @@ def parse(
     whole = (0, len(source))
 
     try:
-        return _parse(source, original, text, variables, functions, constants, force_surface, whole)
+        return _parse(source, original, text, variables, functions, constants, force_surface,
+                      whole, state)
     except ExpressionError as exc:
         if exc.span is None:
             exc.span = whole   # erreur non localisée : toute la formule
         raise exc.shifted(lead)
 
 
-def _parse(source, original, text, variables, functions, constants, force_surface, whole):
+def _parse(source, original, text, variables, functions, constants, force_surface, whole,
+           state=None):
     # convertir(3.5, km, m) -> ((3.5)*(1000)) : les noms d'unités disparaissent ici ;
     # depuis_base("FF", 16) -> (255) : les chiffres entre guillemets aussi.
     try:
@@ -920,6 +925,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
 
     functions = dict(functions or {})
     names = {**_NAMES, **(constants or {}), **functions, conditions.COMPARE: conditions.compare}
+    names.update(state or {})
 
     # Sans ce contrôle, SymPy lirait « foo(x) » comme f*o*o*(x).
     calls = {m.group(1): m.span(1) for m in reversed(list(CALL.finditer(source)))}
@@ -1004,6 +1010,7 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     else:
         symbols = tuple(VARIABLES[v] for v in variables)
         allowed = set(symbols)
+    allowed |= set((state or {}).values())
 
     unknown = sorted(str(s) for s in expr.free_symbols - allowed)
     if unknown:
@@ -1011,6 +1018,10 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         spans = sorted(s for s in (name_span(original, n) for n in unknown) if s)
         raise ExpressionError(f"variable inconnue : {', '.join(unknown)}",
                               spans[0] if spans else whole)
+    if state:
+        if is_matrix(expr):
+            raise ExpressionError("l'équation doit donner un nombre, pas une matrice", whole)
+        return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
 
     if is_matrix(expr) and symbols == (T,):
         # Courbe paramétrée : c(t) = [x(t), y(t)].

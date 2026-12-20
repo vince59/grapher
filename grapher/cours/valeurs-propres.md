@@ -4,7 +4,7 @@ theme: Matrices
 mots: valeurs_propres, vecteur_propre
 resume: les rares directions qu'une matrice ne fait pas tourner, et de combien elle les étire : la corde de guitare, les niveaux d'énergie
 voir: vecteurs, determinant, produit-matriciel, complexes
-ordre: 22
+ordre: 23
 ---
 
 # Valeurs propres et vecteurs propres

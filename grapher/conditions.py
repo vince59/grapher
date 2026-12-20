@@ -138,6 +138,13 @@ def comparisons(tokens, local_dict, global_dict):
 class GrapherPrinter(StrPrinter):
     """Comme sstr, mais les comparaisons et si(…) s'écrivent dans la syntaxe de Grapher."""
 
+    def _print_Function(self, expr):
+        # Solution d'une équation différentielle : y__ode1(x) s'écrit y'(x).
+        if hasattr(expr.func, "ode_name"):
+            args = ", ".join(self._print(a) for a in expr.args)
+            return f"{expr.func.ode_name}{chr(39) * expr.func.ode_order}({args})"
+        return super()._print_Function(expr)
+
     def _print_Relational(self, expr):
         prec = precedence(expr)
         return (f"{self.parenthesize(expr.lhs, prec)} {expr.rel_op} "

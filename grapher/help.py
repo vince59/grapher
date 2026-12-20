@@ -338,7 +338,7 @@ def help_html() -> str:
 <a href="#fonctions">Fonctions</a> · <a href="#constantes">Constantes</a> ·
 <a href="#variables">Variables</a> · <a href="#grec">Lettres grecques</a> ·
 <a href="#composition">Utiliser ses fonctions</a> · <a href="#derivees">Dérivées</a> ·
-<a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> ·
+<a href="#primitives">Primitives et intégrales</a> · <a href="#sommes">Sommes</a> · <a href="#equadiff">Équations différentielles</a> ·
 <a href="#affiche">affiche</a> · <a href="#unites">Unités</a> · <a href="#bases">Bases</a> · <a href="#complexes">Complexes</a> · <a href="#matrices">Matrices</a> ·
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#animation">Animation</a> ·
@@ -513,6 +513,29 @@ trace(carre)
 7381/2520), approchée au-delà ; au plus un million de termes.</li>
 <li>Une somme qui dépend de x se trace, se dérive et s'intègre (au plus 10 000 termes).</li>
 <li>Pour comprendre : menu <b>Comprendre › Les sommes</b>.</li>
+</ul>
+
+<h2 id="equadiff"><a name="equadiff"></a>Équations différentielles</h2>
+<p>Une équation différentielle donne la <b>règle de changement</b> d'une fonction ; Grapher
+calcule la courbe qui la suit, pas à pas, à partir des <b>conditions de départ</b>. On l'écrit
+comme au tableau : l'équation (avec <code>y'</code>, <code>y''</code>…), puis la valeur de
+départ, et la pente de départ pour une équation en <code>y''</code>.</p>
+{code_html('''y''(x) = -y(x)        # le ressort
+y(0) = 1              # position de départ
+y'(0) = 0             # vitesse de départ
+trace(y, y')          # y = cos(x), y' = -sin(x)
+affiche(y(pi))        # ⟶ -1
+''')}
+<ul>
+<li>À droite du <code>=</code> : x, la fonction et ses dérivées plus petites que celle de gauche
+(<code>y(x)</code> ou simplement <code>y</code>), vos variables et fonctions, et t pour une
+animation (la courbe est recalculée à chaque image).</li>
+<li>Une condition par dérivée plus petite que l'ordre (<code>y(0)</code>, <code>y'(0)</code>…),
+toutes au même point ; la courbe part de ce point vers la gauche et vers la droite.</li>
+<li>La solution s'utilise comme une fonction : <code>y(2)</code>, <code>y'(x)</code>,
+<code>g(x) = 2 y(x)</code>. Calcul numérique (Runge-Kutta, environ 8 chiffres justes) ; la
+courbe s'arrête si la solution devient infinie.</li>
+<li>Pour comprendre : menu <b>Comprendre › Les équations différentielles</b>.</li>
 </ul>
 
 <h2 id="affiche"><a name="affiche"></a>Afficher des valeurs : affiche (ou print)</h2>

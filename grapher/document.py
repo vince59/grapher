@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 import sympy as sp
 from PySide6.QtGui import QColor
 
+from grapher import ode
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
 from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
 from grapher.complexview import BOTH, VIEW_NAMES, VIEWS
@@ -72,6 +73,9 @@ RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNI
 
 HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")   # f(x) = …
 VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")                   # a = …
+# Équation différentielle : y''(x) = -y(x) (ou y'' = -y) ; condition de départ : y'(0) = 1.
+ODE_LINE = re.compile(r"^\s*([^\W\d]\w*)('+)\s*(?:\(\s*x\s*\))?\s*=(?!=)(.*)$")
+CONDITION = re.compile(r"^\s*([^\W\d]\w*)('*)\s*\(([^()]*)\)\s*=(?!=)(.*)$")
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
 DISPLAY = re.compile(r"^\s*(affiche|print)\s*\((.*)\)\s*$")   # affiche("a = ", a)
 FORMAT_LINE = re.compile(r"^\s*(format)\s*\{(.*)\}\s*$")        # format {décimales: 2}
@@ -221,6 +225,8 @@ class Document:
     # Instructions écrites sur plusieurs lignes (matrice dont le crochet reste ouvert) :
     # ligne de début -> [(ligne, colonne de début dans le texte joint, longueur)].
     segments: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict, repr=False)
+    # Équations différentielles : nom -> l'équation telle qu'écrite (pour describe).
+    odes: dict[str, str] = field(default_factory=dict)
     # Durée de la boucle fixée par une ligne « animation {durée: …} », None sinon.
     loop: float | None = None
 
@@ -250,6 +256,8 @@ class Document:
         if not match or match.group(1) not in self.lambdas:
             return None
         name, primes = match.groups()
+        if name in self.odes:
+            return f"{token} : solution de {self.odes[name]}"
         function = self.lambdas[name]
         if primes:
             try:
@@ -435,7 +443,7 @@ def _open_brackets(line: str) -> int:
 def _is_statement(line: str) -> bool:
     """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
     return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, FORMAT_LINE,
-                                                    ANIMATION_LINE))
+                                                    ANIMATION_LINE, ODE_LINE))
 
 
 def _logical_lines(lines: list[str], doc: Document) -> list[tuple[int, str]]:
@@ -469,6 +477,18 @@ def parse_document(text: str) -> Document:
 
     # Toutes les fonctions et variables déclarées (pour signaler « définie plus bas »).
     declared: dict[str, int] = {}
+    # Équations différentielles (nom -> ligne) et leurs conditions de départ.
+    odes: dict[str, int] = {}
+    for number, line in lines:
+        if (ode_line := ODE_LINE.match(line)) and ode_line.group(1) not in ("x", "t"):
+            odes.setdefault(ode_line.group(1), number)
+            declared.setdefault(ode_line.group(1), number)
+    starts: dict[str, list[tuple[int, re.Match]]] = {}
+    for number, line in lines:
+        condition = CONDITION.match(line)
+        if condition and condition.group(1) in odes and condition.group(3).strip() != "x":
+            starts.setdefault(condition.group(1), []).append((number, condition))
+    start_lines = {number for found in starts.values() for number, _ in found}
     for number, line in lines:
         definition = HEADER.match(line) or VARDEF.match(line)
         if definition and definition.group(1) not in RESERVED:
@@ -536,6 +556,23 @@ def parse_document(text: str) -> Document:
                 traces.extend(_parse_trace(trace, number, doc))
                 continue
 
+            if number in start_lines:
+                continue   # condition de départ : lue avec son équation
+            if (ode_line := ODE_LINE.match(line)) and ode_line.group(1) in odes:
+                new_name, name_cols = ode_line.group(1), ode_line.span(1)
+                if odes[new_name] != number or new_name in functions or new_name in constants \
+                        or new_name in failed:
+                    raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
+                if new_name in RESERVED and new_name != "y":
+                    raise ExpressionError(_reserved_message(new_name), name_cols)
+                name = new_name
+                last_function = name
+                func = _ode_function(ode_line, number, starts.get(name, []), doc, functions,
+                                     constants, failed, declared)
+                functions[name] = as_function(func.expression)
+                doc.functions.append(func)
+                continue
+
             definition = HEADER.match(line) or VARDEF.match(line)
             if not definition:
                 content = len(line) - len(line.lstrip())
@@ -551,6 +588,12 @@ def parse_document(text: str) -> Document:
                     f"« {new_name} » est {VARIABLE_ROLES[new_name]}, elle ne peut pas recevoir "
                     f"de valeur : choisissez un autre nom, ex. {new_name}0 = {source}", name_cols
                 )
+            if definition.re is HEADER and not re.search(r"[^\W\d]", definition.group(2)):
+                raise ExpressionError(
+                    f"{new_name}({definition.group(2).strip()}) = … ressemble à une condition de "
+                    f"départ : il faut aussi l'équation, ex. {new_name}'(x) = -{new_name}(x) "
+                    "(voir la fiche « Les équations différentielles »)",
+                    _bad_parameter_span(definition))
             if new_name in RESERVED:
                 raise ExpressionError(_reserved_message(new_name), name_cols)
             for i, char in enumerate(new_name):
@@ -984,6 +1027,113 @@ def _vector_function(name: str, value: sp.Expr, number: int) -> FunctionDef | No
                             _func=lambdify_numpy(T, expr))
     return FunctionDef(name=name, label=f"{name} = {format_value(value)}", expression=expression,
                        line=number, style=Style(start=0.0, end=1.0, vector=True))
+
+
+def _ode_function(ode_line: re.Match, number: int, starts, doc: Document, functions,
+                  constants, failed, declared) -> FunctionDef:
+    """y''(x) = -y(x) avec y(0) = 1, y'(0) = 0 : la solution, calculée pas à pas."""
+    name, order = ode_line.group(1), len(ode_line.group(2))
+    source, offset = ode_line.group(3), ode_line.start(3)
+    if order > ode.MAX_ORDER:
+        raise ExpressionError(f"équation d'ordre {order} : au plus {ode.MAX_ORDER} primes",
+                              ode_line.span(2))
+    # y, y', y(x), y'(x) dans l'équation -> les symboles de l'état (y, y', …).
+    state = tuple(sp.Symbol(f"__s{k}") for k in range(order))
+    pattern = re.compile(rf"(?<![\w']){re.escape(name)}('*)(\s*\(([^()]*)\))?(?![\w'])")
+
+    def substitute(match: re.Match) -> str:
+        k = len(match.group(1))
+        span = (offset + match.start(), offset + match.end())
+        if match.group(2) and match.group(3).strip() != "x":
+            raise ExpressionError(f"dans l'équation, {name} s'écrit {name}(x) (ou {name})", span)
+        if k >= order:
+            primes = "'" * order
+            raise ExpressionError(
+                f"à droite du =, seules les dérivées plus petites que {name}{primes} servent "
+                f"(c'est elle qu'on calcule)", span)
+        return f"__s{k}"
+
+    rhs = pattern.sub(substitute, source)
+    try:
+        _check_names(pattern.sub("", source), name, number, functions, constants, failed,
+                     declared)
+        equation = parse(rhs, ("x", "t"), functions, constants,
+                         state={str(s): s for s in state})
+    except ExpressionError as exc:
+        if rhs != source:   # positions décalées par le remplacement : toute la formule
+            exc.span = None
+        exc = exc.shifted(offset) if exc.span else ExpressionError(
+            str(exc), (offset, offset + len(source)))
+        raise exc
+
+    # Conditions de départ : y(x0) = …, y'(x0) = …, une par dérivée plus petite que l'ordre.
+    values: dict[int, float] = {}
+    x0 = None
+    ok = True
+    for line, condition in starts:
+        k = len(condition.group(2))
+        cond_name = f"{name}{condition.group(2)}"
+        try:
+            if k >= order:
+                raise ExpressionError(
+                    f"{cond_name}(…) : une équation d'ordre {order} se donne avec "
+                    f"{_needed(name, order)}", condition.span(2) if k else condition.span(1))
+            if k in values:
+                raise ExpressionError(f"{cond_name}(…) est donnée deux fois", condition.span(1))
+            point = _real_number(condition.group(3), "le point de départ", functions, constants,
+                                 condition.span(3))
+            value = _real_number(condition.group(4), cond_name, functions, constants,
+                                 condition.span(4))
+            if x0 is not None and point != x0:
+                raise ExpressionError(
+                    f"toutes les conditions se donnent au même point (ici x = {x0:g})",
+                    condition.span(3))
+            x0 = point
+            values[k] = value
+        except ExpressionError as exc:
+            _report(doc, line, exc)
+            ok = False
+    if not ok:
+        raise ExpressionError(f"{name} : une condition de départ est en erreur",
+                              ode_line.span(1))
+    missing = [k for k in range(order) if k not in values]
+    if missing:
+        example = ", ".join(f"{name}{chr(39) * k}({x0 if x0 is not None else 0:g}) = …"
+                            for k in missing)
+        raise ExpressionError(
+            f"il manque la condition de départ : {example} (une équation d'ordre {order} "
+            f"part de {_needed(name, order)})", ode_line.span(1))
+    try:
+        found = ode.solution(equation.expr, state, X, T, x0, [values[k] for k in range(order)])
+    except Exception as exc:
+        message = str(exc) if isinstance(exc, ode.OdeError) else \
+            f"impossible de calculer l'équation au départ (x = {x0:g})"
+        raise ExpressionError(message, (offset, offset + len(source))) from exc
+    classes = ode.functions(name, found)
+    args = (X, T) if found.uses_t else (X,)
+    expr = classes[0](*args)
+    expression = Expression(text=source, expr=expr, variables=args,
+                            _func=lambdify_numpy(args, expr))
+    equation_text = f"{name}{chr(39) * order}(x) = {source.strip()}"
+    doc.odes[name] = equation_text
+    label = f"{name}({', '.join(str(a) for a in args)})"
+    return FunctionDef(name=name, label=label, expression=expression, line=number)
+
+
+def _needed(name: str, order: int) -> str:
+    """« y(x0) et y'(x0) » : ce qu'il faut connaître au départ."""
+    parts = [f"{name}{chr(39) * k}(x0)" for k in range(order)]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " et " + parts[-1]
+
+
+def _real_number(source: str, what: str, functions, constants, span) -> float:
+    try:
+        value = complex(sp.N(parse_constant(source, what, functions, constants)))
+    except (ExpressionError, TypeError, ValueError) as exc:
+        raise ExpressionError(f"{what} : un nombre, ex. 0 ou 1.5", span) from exc
+    if value.imag or not math.isfinite(value.real):
+        raise ExpressionError(f"{what} : un nombre réel", span)
+    return value.real
 
 
 def _reserved_message(name: str) -> str:

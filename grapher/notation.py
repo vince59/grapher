@@ -169,7 +169,8 @@ class Parser:
             name = token.text
             following = self.peek()
             if following is not None and following.text == "(" \
-                    and name not in VARIABLES and name not in CONSTANTS:
+                    and (name.rstrip("'") not in VARIABLES
+                         or name.rstrip("'") in _CALLABLE.get()) and name not in CONSTANTS:
                 self.take()
                 return ("call", name, self.arguments(")"))
             if name in _APPLIED and self._starts_term(following):   # sin x
@@ -268,6 +269,9 @@ def _parens(text: str) -> str:
 # Noms des vecteurs du document (u = [1; 2]) : dessinés avec une flèche, u⃗. Fixé par
 # line_latex le temps d'une ligne.
 _VECTORS: ContextVar[frozenset] = ContextVar("vectors", default=frozenset())
+# Fonctions qui portent un nom de variable : y dans y''(x) = -y(x) (une équation
+# différentielle) ; y(x) y est un appel, pas y × x.
+_CALLABLE: ContextVar[frozenset] = ContextVar("callable", default=frozenset())
 
 
 def _is_column(node) -> bool:
@@ -455,7 +459,7 @@ def formula_latex(source: str) -> str:
 
 # ---------------------------------------------------------------------------- lignes
 _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
-_VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")
+_VARDEF = re.compile(r"^\s*([^\W\d]\w*'*)\s*=(?!=)(.*)$")   # a = …, y'' = -y
 _DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
 _COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
 
@@ -495,14 +499,18 @@ def _display_pieces(content: str) -> list[str]:
     return out
 
 
-def line_latex(line: str, vectors=frozenset()) -> str | None:
+def line_latex(line: str, vectors=frozenset(), functions=frozenset()) -> str | None:
     """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe).
-    vectors : les noms de vecteurs du document, dessinés avec une flèche."""
-    token = _VECTORS.set(frozenset(vectors))
+    vectors : les noms de vecteurs du document, dessinés avec une flèche ; functions : les
+    fonctions nommées comme une variable (y d'une équation différentielle)."""
+    own = re.match(r"\s*([^\W\d]\w*)'", line)   # y'' = … : y est ici une fonction
+    callable_names = frozenset(functions) | ({own.group(1)} if own else set())
+    tokens = _VECTORS.set(frozenset(vectors)), _CALLABLE.set(callable_names)
     try:
         return _line_latex(line)
     finally:
-        _VECTORS.reset(token)
+        _VECTORS.reset(tokens[0])
+        _CALLABLE.reset(tokens[1])
 
 
 def _line_latex(line: str) -> str | None:

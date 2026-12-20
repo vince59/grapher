@@ -492,7 +492,8 @@ class MainWindow(QMainWindow):
     def _update_math(self) -> None:
         """Le bandeau suit la ligne du curseur ; rien pour trace(…), une propriété, un
         commentaire, ou une ligne en cours de frappe que le traducteur ne sait pas lire."""
-        latex = line_latex(self.editor.textCursor().block().text(), self.doc.vectors) \
+        latex = line_latex(self.editor.textCursor().block().text(), self.doc.vectors,
+                           self.doc.odes.keys()) \
             if self._math_enabled else None
         self.math.show_latex(latex)
 
