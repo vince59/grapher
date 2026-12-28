@@ -121,11 +121,16 @@ arrosage.
 ```grapher
 écris(x = 2 implique x^2 = 4)
 écris(x^2 = 4 équivaut x = 2 ou x = -2)
-écris(2x + 1 = 7 équivaut 2x = 6 équivaut x = 3)
 ```
 
 Dans la première ligne, le retour est faux : si x² = 4, x peut aussi valoir -2. Résoudre une
 équation, c'est avancer avec des ⇔ : à chaque ligne, les solutions restent les mêmes.
+
+```grapher
+écris(2x + 1 = 7)
+écris(équivaut 2x = 6)
+écris(équivaut x = 3)
+```
 
 ## À retenir
 

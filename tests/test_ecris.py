@@ -1,11 +1,17 @@
 """écris(…) : la formule est montrée en notation mathématique, jamais calculée."""
 import pytest
+from PySide6.QtWidgets import QApplication
 
-from grapher.cahier import evaluate_shared
+from grapher.cahier import CELL_MATH_SIZE, RenderedCode, evaluate_shared
 from grapher.document import parse_document
 from grapher.editor import classify_line
-from grapher.mathview import render_svg
-from grapher.notation import line_latex
+from grapher.mathview import MathFormula, aligned_widgets, render_svg
+from grapher.notation import line_latex, write_parts
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
 
 
 @pytest.mark.parametrize("line, expected", [
@@ -61,3 +67,51 @@ def test_cellule_du_dessus():
 
 def test_coloration():
     assert (0, 5, "keyword") in classify_line("écris(f(x) = 2)")
+
+
+# --- alignement sur le signe = ---------------------------------------------------------
+
+def test_parties_a_aligner():
+    assert write_parts("écris(2x + 1 = 7)") == (None, "2x + 1 = 7", "2x + 1 =")
+    assert write_parts("écris(équivaut 2x <= 6)") == (r"\Leftrightarrow", r"2x \leq 6", r"2x \leq")
+    assert write_parts("écris(implique x = 3 ou x = 4)")[0::2] == (r"\Rightarrow", "x =")
+    assert write_parts("écris(x dans R)")[2] is None and write_parts('écris("donc")')[2] is None
+    assert write_parts("x = 2") is None and write_parts("écris(2x + = 7)") is None
+    assert line_latex("écris(équivaut 2x = 6)") == r"\Leftrightarrow \; 2x = 6"
+    assert parse_document("écris(équivaut 2x = 6)").errors == []
+    assert parse_document("écris(équivaut)").errors
+
+
+def _formulas(code: str) -> list[MathFormula]:
+    cell = RenderedCode(lambda line: None)
+    cell.set_code(code, parse_document(code))
+    formulas = [row.findChild(MathFormula) for row, _ in cell.rows]
+    formulas[0].keep = cell   # la cellule vit autant que ses formules
+    return formulas
+
+
+def _sign(formula: MathFormula, start: str) -> float:
+    """Le bord droit du signe = de la formule, dans sa cellule."""
+    alone = aligned_widgets([(None, start, None)], CELL_MATH_SIZE)[0]
+    return formula.shift + alone._renderer.viewBoxF().right()
+
+
+def test_alignement_sur_le_signe(qapp):
+    first, second, third = _formulas("écris(x^2 + 4x + 1 = 7)\nécris(x^2 = 6)\nécris(x/2 <= 3)")
+    assert first.shift == 0 < second.shift
+    assert _sign(first, "{x}^{2} + 4x + 1 =") == pytest.approx(_sign(second, "{x}^{2} ="), abs=0.1)
+    assert _sign(first, "{x}^{2} + 4x + 1 =") == pytest.approx(
+        _sign(third, r"\frac{x}{2} \leq"), abs=0.1)
+
+
+@pytest.mark.parametrize("between", ["", "a = 2", "# puis"])
+def test_alignement_arrete(qapp, between):
+    formulas = _formulas(f"écris(x^2 + 4x + 1 = 7)\n{between}\nécris(x = 6)")
+    assert formulas[-1].shift == 0
+
+
+def test_equivaut_en_marge(qapp):
+    first, second, text = _formulas('écris(2x + 1 = 7)\nécris(équivaut 2x = 6)\nécris("fini")')
+    assert first.lead is None and second.lead is not None
+    assert first.shift > second.lead.viewBoxF().width()     # la colonne du ⇔ est réservée
+    assert second.shift > first.shift and text.shift == 0

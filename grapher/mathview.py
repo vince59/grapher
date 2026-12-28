@@ -8,6 +8,7 @@ rendu : le démarrage n'en est pas ralenti.
 from __future__ import annotations
 
 from functools import lru_cache
+from math import ceil
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
@@ -87,35 +88,84 @@ class MathBanner(QWidget):
 
 
 class MathFormula(QWidget):
-    """Une formule dessinée, réduite si la place manque (jamais agrandie)."""
+    """Une formule dessinée, réduite si la place manque (jamais agrandie). ``shift`` : décalage
+    vers la droite, pour aligner les = ; ``lead`` : le ⇔ dessiné à gauche, sur la même ligne."""
 
-    def __init__(self, renderer: QSvgRenderer, parent: QWidget | None = None):
+    def __init__(self, renderer: QSvgRenderer, parent: QWidget | None = None,
+                 shift: float = 0.0, lead: QSvgRenderer | None = None):
         super().__init__(parent)
         self._renderer = renderer
-        size = renderer.defaultSize()
+        self.shift = shift
+        self.lead = lead
+        # Hauteur au-dessus de la ligne d'écriture (y = 0 dans le SVG), et au-dessous.
+        boxes = [r.viewBoxF() for r in (renderer, lead) if r is not None]
+        self._ascent = max(-box.top() for box in boxes)
+        self._size = renderer.defaultSize()
+        if shift or lead is not None:
+            self._size = QSize(ceil(shift + boxes[0].width()),
+                               ceil(self._ascent + max(box.bottom() for box in boxes)))
+        size = self._size
         self.setFixedHeight(min(MAX_HEIGHT, size.height()))
         self.setMinimumWidth(1)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:
-        size = self._renderer.defaultSize()
-        return QSize(size.width(), min(MAX_HEIGHT, size.height()))
+        return QSize(self._size.width(), min(MAX_HEIGHT, self._size.height()))
 
     def paintEvent(self, event) -> None:
-        size = self._renderer.defaultSize()
+        size = self._size
         if size.isEmpty():
             return
         scale = min(1.0, self.width() / size.width(), self.height() / size.height())
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._renderer.render(painter, QRectF(0, 0, size.width() * scale,
-                                              size.height() * scale))
+        if not self.shift and self.lead is None:
+            self._renderer.render(painter, QRectF(0, 0, size.width() * scale,
+                                                  size.height() * scale))
+            return
+        painter.scale(scale, scale)
+        for renderer, x in ((self._renderer, self.shift), (self.lead, 0.0)):
+            if renderer is not None:
+                box = renderer.viewBoxF()
+                renderer.render(painter, QRectF(x, self._ascent + box.top(),
+                                                box.width(), box.height()))
+
+
+def _renderer(latex: str | None, size: int) -> QSvgRenderer | None:
+    svg = render_svg(latex, size) if latex else None
+    renderer = QSvgRenderer(QByteArray(svg)) if svg else None
+    return renderer if renderer is not None and renderer.isValid() else None
 
 
 def formula_widget(latex: str | None, size: int = RESULT_SIZE) -> MathFormula | None:
-    svg = render_svg(latex, size) if latex else None
-    renderer = QSvgRenderer(QByteArray(svg)) if svg else None
-    return MathFormula(renderer) if renderer is not None and renderer.isValid() else None
+    renderer = _renderer(latex, size)
+    return MathFormula(renderer) if renderer is not None else None
+
+
+def aligned_widgets(parts: list[tuple[str | None, str, str | None]],
+                    size: int = RESULT_SIZE) -> list[MathFormula | None]:
+    """Des écris(…) qui se suivent (voir notation.write_parts), alignés sur leur premier signe
+    =, ≤… ; les ⇔ et ⇒ du début ont leur colonne à gauche. Une ligne sans signe reste à gauche."""
+    def end(latex: str | None) -> float | None:
+        """Où finit « 2x + 1 = » : le bord droit du signe."""
+        renderer = _renderer(latex, size)
+        return renderer.viewBoxF().right() if renderer else None
+
+    leads = [_renderer(lead, size) for lead, _, _ in parts]
+    column = max((lead.viewBoxF().width() + size / 2 for lead in leads if lead), default=0.0)
+    signs = [end(start) for _, _, start in parts]
+    furthest = max((sign for sign in signs if sign is not None), default=0.0)
+    widgets = []
+    for (_, latex, _), lead, sign in zip(parts, leads, signs):
+        renderer = _renderer(latex, size)
+        if renderer is None:
+            widgets.append(None)
+            continue
+        shift = column if sign is not None or lead else 0.0
+        if sign is not None:
+            shift += furthest - sign
+        widgets.append(MathFormula(renderer, shift=shift, lead=lead))
+    return widgets
 
 
 ROW_STYLE = "color: #33475b; font-family: Consolas, monospace; font-size: 10pt;"

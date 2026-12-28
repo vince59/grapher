@@ -55,7 +55,7 @@ from PySide6.QtWidgets import (
 
 from grapher.document import HEADER, Document, comment_start, parse_document, strip_comment
 from grapher.editor import Editor
-from grapher.mathview import ResultsPanel, formula_widget
+from grapher.mathview import ResultsPanel, aligned_widgets, formula_widget
 
 PLOT_HEIGHT = 320
 PLOT3D_HEIGHT = 400
@@ -300,7 +300,7 @@ class RenderedCode(QWidget):
         self.setToolTip("Cliquer pour modifier le code")
         self.lines = QVBoxLayout(self)
         self.lines.setContentsMargins(10, 6, 10, 6)
-        self.lines.setSpacing(3)
+        self.lines.setSpacing(7)
 
     def set_code(self, code: str, doc: Document) -> None:
         key = (code, id(doc))
@@ -318,7 +318,9 @@ class RenderedCode(QWidget):
         functions = doc.odes.keys()
         outputs = dict(doc.outputs)
         blank = False
-        for number, line in enumerate(code.rstrip("\n").split("\n")):
+        code_lines = code.rstrip("\n").split("\n")
+        written = self._written(code_lines, doc)
+        for number, line in enumerate(code_lines):
             statement = strip_comment(line).strip()
             cut = comment_start(line)
             comment = line[cut:].lstrip("#").strip() if cut is not None else ""
@@ -338,7 +340,8 @@ class RenderedCode(QWidget):
                 if latex and (definition := HEADER.match(statement)):
                     latex = with_result(latex, statement, doc.describe(definition.group(1)),
                                         doc.vectors, functions)
-                formula = formula_widget(latex, CELL_MATH_SIZE) if latex else None
+                formula = written.get(number) or (
+                    formula_widget(latex, CELL_MATH_SIZE) if latex else None)
                 if formula is not None:
                     formula.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
                     layout.addWidget(formula)
@@ -367,6 +370,24 @@ class RenderedCode(QWidget):
             layout.addStretch(1)
             self.lines.addWidget(row)
             self.rows.append((row, number))
+
+    @staticmethod
+    def _written(code_lines: list[str], doc: Document) -> dict[int, QWidget]:
+        """Les écris(…) qui se suivent, alignés sur leur signe = : numéro de ligne -> formule.
+        Une ligne vide, un commentaire seul ou une autre instruction arrête l'alignement."""
+        from grapher.notation import write_parts
+
+        widgets: dict[int, QWidget] = {}
+        group: list[tuple[int, tuple]] = []
+        for number, line in enumerate([*code_lines, ""]):
+            parts = write_parts(line, doc.vectors, doc.odes.keys())
+            if parts is not None:
+                group.append((number, parts))
+            elif group:
+                aligned = aligned_widgets([p for _, p in group], CELL_MATH_SIZE)
+                widgets.update((n, w) for (n, _), w in zip(group, aligned) if w is not None)
+                group = []
+        return widgets
 
     def mousePressEvent(self, event) -> None:
         y = event.position().toPoint().y()

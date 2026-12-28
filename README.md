@@ -101,6 +101,8 @@ trace(h {palette: plasma})
   `écris(pour tout x dans R, x^2 >= 0)` montre ∀ x ∈ ℝ, x² ≥ 0 (`union`, `inter`, `inclus dans`,
   `il existe`, `implique`, `équivaut`, intervalles `]0; 1]`, ensembles `{1; 2}`…). Les symboles
   s'insèrent aussi par **Insertion › Symboles** (Ctrl+Maj+G) ou `\dans` puis espace.
+  Des lignes `écris` qui se suivent sont alignées sur leur signe `=` ; `écris(équivaut 2x = 6)`
+  met un ⇔ dans la marge.
 - `format(d {décimales: 2, milliers: oui, couleur: rouge})` présente un nombre dans `affiche`
   (`1 234 567,89`, virgule décimale par défaut, propriété `virgule: "."` sinon). Une ligne
   `format {décimales: 2}` seule fixe le format de tous les `affiche` qui suivent ;

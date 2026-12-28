@@ -15,6 +15,7 @@ reste (trace, propriétés, commentaires) ou une ligne en cours de frappe.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
@@ -549,7 +550,7 @@ def _like(node, other):
 
 class WriteParser(Parser):
     """Le contenu de écris(…). Nœuds en plus :
-      ("list", [n…], [séparateur…])  ("logic", op, a, b)  ("quant", "∀", n)
+      ("lead", "⇔", n)  ("list", [n…], [séparateur…])  ("logic", op, a, b)  ("quant", "∀", n)
       ("set", n ou None)  ("interval", "[", a, b, "[")  ("sets", "ℝ", "*+")  ("vide",)"""
 
     BINARY = _BINARY | {"∪": 10, "∩": 12, "∖": 10}
@@ -562,7 +563,11 @@ class WriteParser(Parser):
         self.in_bounds = False   # dans ]a; b[, le crochet ferme l'intervalle
 
     def parse(self):
+        # « équivaut 2x = 6 » : la suite de la ligne du dessus.
+        lead = self.take().text if self._at("⇔", "⇒") else None
         node = self.items(None)
+        if lead:
+            node = ("lead", lead, node)
         if self.peek() is not None:
             raise NotationError(f"en trop : {self.peek().text!r}")
         return node
@@ -717,6 +722,8 @@ def _write_latex(node) -> str:
     if kind == "sets":
         low = "".join(c for c in node[2] if c in "+-")
         return LATEX[node[1]] + (f"_{{{low}}}" if low else "") + ("^{*}" if "*" in node[2] else "")
+    if kind == "lead":
+        return f"{LATEX[node[1]]} \\; {latex(node[2])}"
     if kind == "quant":
         return f"{LATEX[node[1]]} {latex(node[2])}"
     if kind == "logic":
@@ -747,6 +754,34 @@ def _list_latex(node, such_that: str) -> str:
 
 def write_latex(source: str) -> str:
     return latex(WriteParser(_write_tokens(source)).parse())
+
+
+def _up_to_sign(node) -> str | None:
+    """« 2x + 1 = » : le début de la formule jusqu'à son premier =, <, ≤…, None sans signe."""
+    while node[0] in ("list", "logic"):   # 2x = 6 ⇔ x = 3 : le premier énoncé
+        node = node[1][0] if node[0] == "list" else node[2]
+    if node[0] == "cmp" and node[2][0] in _COMPARISONS:
+        return f"{latex(node[1][0])} {_COMPARE[node[2][0]]}"
+    return None
+
+
+def write_parts(line: str, vectors=frozenset(),
+                functions=frozenset()) -> tuple[str | None, str, str | None] | None:
+    """Une ligne écris(…) prête à être alignée avec ses voisines : le ⇔ ou ⇒ du début (ou
+    None), la formule, et son début jusqu'au signe à aligner (ou None). None si la ligne n'est
+    pas un écris lisible."""
+    write = _WRITE.match(_without_comment(line).strip())
+    if not write:
+        return None
+    with _names(line, vectors, functions):
+        try:
+            node = WriteParser(_write_tokens(write.group(1))).parse()
+            lead = None
+            if node[0] == "lead":
+                lead, node = LATEX[node[1]], node[2]
+            return lead, latex(node), _up_to_sign(node)
+        except (NotationError, IndexError, KeyError, ValueError):
+            return None
 
 # ---------------------------------------------------------------------------- lignes
 _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
@@ -819,20 +854,27 @@ def with_result(latex: str | None, line: str, described: str | None,
     return f"{latex} = {computed}"
 
 
-def line_latex(line: str, vectors=frozenset(), functions=frozenset()) -> str | None:
-    """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe).
-    vectors : les noms de vecteurs du document, dessinés avec une flèche ; functions : les
-    fonctions nommées comme une variable (y d'une équation différentielle)."""
+@contextmanager
+def _names(line: str, vectors, functions):
+    """Le sens des noms le temps d'une ligne : les vecteurs, et les fonctions comme y."""
     own = re.match(r"\s*([^\W\d]\w*)'", line)   # y'' = … : y est ici une fonction
     callable_names = frozenset(functions) | ({own.group(1)} if own else set())
     if _WRITE.match(_without_comment(line)):   # écris(y'' + y = 0) : pareil, n'importe où
         callable_names |= set(re.findall(r"([^\W\d]\w*)'", line))
     tokens = _VECTORS.set(frozenset(vectors)), _CALLABLE.set(callable_names)
     try:
-        return _line_latex(line)
+        yield
     finally:
         _VECTORS.reset(tokens[0])
         _CALLABLE.reset(tokens[1])
+
+
+def line_latex(line: str, vectors=frozenset(), functions=frozenset()) -> str | None:
+    """La ligne en LaTeX, ou None (rien à montrer, ou ligne en cours de frappe).
+    vectors : les noms de vecteurs du document, dessinés avec une flèche ; functions : les
+    fonctions nommées comme une variable (y d'une équation différentielle)."""
+    with _names(line, vectors, functions):
+        return _line_latex(line)
 
 
 def _line_latex(line: str) -> str | None:
