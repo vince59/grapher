@@ -19,6 +19,7 @@ cellule, sans texte, s'enregistre comme du code seul (les anciens fichiers .grap
 from __future__ import annotations
 
 import re
+from math import ceil
 from typing import Callable
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl, Signal
@@ -55,7 +56,7 @@ from PySide6.QtWidgets import (
 
 from grapher.document import HEADER, Document, comment_start, parse_document, strip_comment
 from grapher.editor import Editor
-from grapher.mathview import ResultsPanel, aligned_widgets, formula_widget
+from grapher.mathview import MathFormula, ResultsPanel, aligned_widgets, formula_widget
 
 PLOT_HEIGHT = 320
 PLOT3D_HEIGHT = 400
@@ -258,14 +259,21 @@ class CellEditor(Editor):
         self._fit()
 
     def _fit(self, *_) -> None:
-        lines = max(self.blockCount(), 1)
-        height = (lines * self.fontMetrics().lineSpacing()
-                  + 2 * int(self.document().documentMargin()) + 2 * self.frameWidth() + 4)
+        spacing, lines = self.fontMetrics().lineSpacing(), 0
+        block = self.document().firstBlock()
+        while block.isValid():
+            lines += max(spacing, ceil(self._formula_height(block)))
+            block = block.next()
+        height = (lines + 2 * int(self.document().documentMargin()) + 2 * self.frameWidth() + 4)
         bar = self.horizontalScrollBar()
         if bar.maximum() > 0:   # une ligne trop longue : la barre horizontale en plus
             height += bar.sizeHint().height()
         if height != self.height():
             self.setFixedHeight(height)
+
+    def _relayout(self) -> None:
+        super()._relayout()
+        self._fit()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -280,6 +288,48 @@ class CellEditor(Editor):
         if event.reason() not in (Qt.FocusReason.PopupFocusReason,
                                   Qt.FocusReason.ActiveWindowFocusReason):
             self.left.emit()
+
+
+def line_formulas(code_lines: list[str], doc: Document) -> dict[int, MathFormula]:
+    """Les lignes de code qui se traduisent en notation mathématique : numéro -> formule."""
+    from grapher.notation import line_latex, with_result
+
+    functions = doc.odes.keys()
+    formulas = _written(code_lines, doc)
+    for number, line in enumerate(code_lines):
+        statement = strip_comment(line).strip()
+        if number in formulas or not statement:
+            continue
+        latex = line_latex(line, doc.vectors, functions)
+        if latex and (definition := HEADER.match(statement)):
+            latex = with_result(latex, statement, doc.describe(definition.group(1)),
+                                doc.vectors, functions)
+        if latex and (formula := formula_widget(latex, CELL_MATH_SIZE)) is not None:
+            formulas[number] = formula
+    return formulas
+
+
+def _written(code_lines: list[str], doc: Document) -> dict[int, MathFormula]:
+    """Les écris(…) qui se suivent, alignés sur leur signe = : numéro de ligne -> formule.
+    Une ligne vide, un commentaire seul ou une autre instruction arrête l'alignement."""
+    from grapher.notation import write_parts
+
+    formulas: dict[int, MathFormula] = {}
+    group: list[tuple[int, tuple]] = []
+    for number, line in enumerate([*code_lines, ""]):
+        parts = write_parts(line, doc.vectors, doc.odes.keys())
+        if parts is not None:
+            group.append((number, parts))
+        elif group:
+            aligned = aligned_widgets([p for _, p in group], CELL_MATH_SIZE)
+            formulas.update((n, w) for (n, _), w in zip(group, aligned) if w is not None)
+            group = []
+    return formulas
+
+
+def _comment(line: str) -> str:
+    cut = comment_start(line)
+    return line[cut:].lstrip("#").strip() if cut is not None else ""
 
 
 class RenderedCode(QWidget):
@@ -307,23 +357,19 @@ class RenderedCode(QWidget):
         if key == self.key:
             return
         self.key = key
-        from grapher.notation import line_latex, with_result
-
         while self.lines.count():
             item = self.lines.takeAt(0)
             if item.widget() is not None:
                 item.widget().setParent(None)   # retiré tout de suite
                 item.widget().deleteLater()
         self.rows = []
-        functions = doc.odes.keys()
         outputs = dict(doc.outputs)
         blank = False
         code_lines = code.rstrip("\n").split("\n")
-        written = self._written(code_lines, doc)
+        formulas = line_formulas(code_lines, doc)
         for number, line in enumerate(code_lines):
             statement = strip_comment(line).strip()
-            cut = comment_start(line)
-            comment = line[cut:].lstrip("#").strip() if cut is not None else ""
+            comment = _comment(line)
             if not statement and not comment:
                 if not blank and self.rows:   # une ligne vide : un petit espace
                     self.lines.addSpacing(6)
@@ -336,13 +382,7 @@ class RenderedCode(QWidget):
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(12)
             if statement:
-                latex = line_latex(line, doc.vectors, functions)
-                if latex and (definition := HEADER.match(statement)):
-                    latex = with_result(latex, statement, doc.describe(definition.group(1)),
-                                        doc.vectors, functions)
-                formula = written.get(number) or (
-                    formula_widget(latex, CELL_MATH_SIZE) if latex else None)
-                if formula is not None:
+                if (formula := formulas.get(number)) is not None:
                     formula.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
                     layout.addWidget(formula)
                 else:
@@ -370,24 +410,6 @@ class RenderedCode(QWidget):
             layout.addStretch(1)
             self.lines.addWidget(row)
             self.rows.append((row, number))
-
-    @staticmethod
-    def _written(code_lines: list[str], doc: Document) -> dict[int, QWidget]:
-        """Les écris(…) qui se suivent, alignés sur leur signe = : numéro de ligne -> formule.
-        Une ligne vide, un commentaire seul ou une autre instruction arrête l'alignement."""
-        from grapher.notation import write_parts
-
-        widgets: dict[int, QWidget] = {}
-        group: list[tuple[int, tuple]] = []
-        for number, line in enumerate([*code_lines, ""]):
-            parts = write_parts(line, doc.vectors, doc.odes.keys())
-            if parts is not None:
-                group.append((number, parts))
-            elif group:
-                aligned = aligned_widgets([p for _, p in group], CELL_MATH_SIZE)
-                widgets.update((n, w) for (n, _), w in zip(group, aligned) if w is not None)
-                group = []
-        return widgets
 
     def mousePressEvent(self, event) -> None:
         y = event.position().toPoint().y()
@@ -634,10 +656,21 @@ class Cell(QWidget):
                 and not self.editor.hasFocus())
         if show:
             self.rendered.set_code(self.code(), self.doc)
+        self.editor.set_formulas(self._editor_formulas())
         self.rendered.setVisible(show)
         self.editor.setVisible(not show)
         # Les résultats sont alors au bout de leur ligne : le panneau ferait doublon.
         self.results.setVisible(not show and bool(self.doc and self.doc.outputs))
+
+    def _editor_formulas(self) -> dict[int, tuple[MathFormula, str]]:
+        """Pendant qu'on écrit : les autres lignes en formules, sauf celles en erreur."""
+        if not (self.render_math and self.math and self.doc is not None):
+            return {}
+        lines = self.code().rstrip("\n").split("\n")
+        wrong = {number - 1 for number, _ in self.doc.errors}
+        return {number: (formula, _comment(lines[number]))
+                for number, formula in line_formulas(lines, self.doc).items()
+                if number not in wrong}
 
     def _on_left(self) -> None:
         if self._timer.isActive():

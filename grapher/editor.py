@@ -5,18 +5,26 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
     QPainter,
     QSyntaxHighlighter,
+    QTextBlock,
     QTextCharFormat,
     QTextCursor,
+    QTextDocument,
     QTextFormat,
 )
-from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QToolTip, QWidget
+from PySide6.QtWidgets import (
+    QPlainTextDocumentLayout,
+    QPlainTextEdit,
+    QTextEdit,
+    QToolTip,
+    QWidget,
+)
 
 from grapher.document import (
     DISPLAY,
@@ -35,6 +43,7 @@ from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLE
 from grapher.bases import BASE_FUNCTIONS
 from grapher.units import UNIT_FUNCTIONS, unit_spans
 from grapher.greek import SHORTCUTS
+from grapher.mathview import MathFormula
 from grapher.symboles import MOTS, RACCOURCIS
 
 _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w*'*)")
@@ -207,11 +216,40 @@ class LineNumberArea(QWidget):
         self.editor.paint_line_numbers(event)
 
 
+class _LineLayout(QPlainTextDocumentLayout):
+    """Des lignes de hauteurs différentes : une formule dessinée est plus haute que son code."""
+
+    def __init__(self, document: QTextDocument):
+        super().__init__(document)
+        self.height_of: Callable[[QTextBlock], float] = lambda block: 0.0
+
+    def blockBoundingRect(self, block: QTextBlock) -> QRectF:
+        rect = super().blockBoundingRect(block)
+        if height := self.height_of(block):
+            if not block.next().isValid():
+                height += self.document().documentMargin()
+            rect.setHeight(max(rect.height(), height))
+        return rect
+
+
 class Editor(QPlainTextEdit):
     INDENT = "    "
+    FORMULA_GAP = 6   # espace vertical autour d'une formule dessinée
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        document = QTextDocument(self)
+        layout = _LineLayout(document)
+        document.setDocumentLayout(layout)
+        self.setDocument(document)
+        # Formules dessinées à la place du code, sauf sur la ligne où l'on écrit :
+        # texte de la ligne -> [(numéro, formule, commentaire)].
+        self._formulas: dict[str, list[tuple[int, MathFormula, str]]] = {}
+        self._open = (0, 0)      # première et dernière lignes montrées en code
+        self._pressed = False    # bouton de la souris enfoncé : les lignes ne bougent pas
+        layout.height_of = self._formula_height
+        self.cursorPositionChanged.connect(self._follow_cursor)
+        self.selectionChanged.connect(self._follow_cursor)
         font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         font.setPointSize(11)
         self.setFont(font)
@@ -236,6 +274,81 @@ class Editor(QPlainTextEdit):
         # Les mêmes, en morceaux (texte, couleur ou None) : nombres colorés par format.
         self.annotation_parts: dict[int, list[tuple[str, str | None]]] = {}
 
+    # --- formules à la place du code -----------------------------------------
+
+    def set_formulas(self, formulas: dict[int, tuple[MathFormula, str]]) -> None:
+        """``formulas`` : numéro de ligne (à partir de 0) -> (formule, commentaire). Chacune
+        remplace le code de sa ligne, tant que le curseur n'y est pas et que son texte reste
+        le même (en cours de frappe, la ligne redevient du code)."""
+        self._formulas = {}
+        for number, (formula, comment) in formulas.items():
+            text = self.document().findBlockByNumber(number).text()
+            self._formulas.setdefault(text, []).append((number, formula, comment))
+        self._relayout()
+
+    def formula_at(self, block: QTextBlock) -> tuple[MathFormula, str] | None:
+        """La formule dessinée sur cette ligne, None si elle montre son code."""
+        number = block.blockNumber()
+        if not self._formulas or self._open[0] <= number <= self._open[1]:
+            return None
+        found = self._formulas.get(block.text())
+        if not found:
+            return None
+        # Une ligne ajoutée au-dessus décale les numéros : le texte suffit alors.
+        _, formula, comment = next((f for f in found if f[0] == number), found[0])
+        return formula, comment
+
+    def _formula_height(self, block: QTextBlock) -> float:
+        found = self.formula_at(block)
+        return found[0].sizeHint().height() + self.FORMULA_GAP if found else 0.0
+
+    def _follow_cursor(self) -> None:
+        """Le code des lignes sélectionnées (ou de celle du curseur) ; le reste en formules."""
+        if self._pressed:
+            return
+        cursor, document = self.textCursor(), self.document()
+        lines = (document.findBlock(cursor.selectionStart()).blockNumber(),
+                 document.findBlock(cursor.selectionEnd()).blockNumber())
+        if lines != self._open:
+            self._open = lines
+            if self._formulas:
+                self._relayout()
+
+    def _relayout(self) -> None:
+        self.document().documentLayout().requestUpdate()
+        self.viewport().update()
+        self._numbers.update()
+
+    def _paint_formulas(self, event) -> None:
+        painter = QPainter(self.viewport())
+        cursor = self.textCursor()
+        margin = self.document().documentMargin()
+        block = self.firstVisibleBlock()
+        while block.isValid():
+            box = self.blockBoundingGeometry(block).translated(self.contentOffset())
+            if box.top() > event.rect().bottom():
+                break
+            if found := self.formula_at(block):
+                formula, comment = found
+                size = formula.sizeHint()
+                height = size.height() + self.FORMULA_GAP
+                line = QRectF(0, box.top(), self.viewport().width(), height)
+                selected = (cursor.hasSelection()
+                            and cursor.selectionStart() < block.position() + block.length()
+                            and cursor.selectionEnd() > block.position())
+                painter.fillRect(line, QColor("#cfe3f7") if selected
+                                 else self.palette().base().color())
+                painter.save()
+                painter.translate(box.left() + margin, box.top() + self.FORMULA_GAP / 2)
+                formula.draw(painter, max(1.0, line.width() - 2 * margin), size.height())
+                painter.restore()
+                if comment:
+                    painter.setPen(QColor("#57606a"))
+                    line.setLeft(box.left() + margin + size.width() + 14)
+                    painter.drawText(line, Qt.AlignmentFlag.AlignVCenter, comment)
+            block = block.next()
+        painter.end()
+
     # --- résultats de affiche(…) ---------------------------------------------
 
     def set_annotations(self, outputs: list[tuple[int, str]],
@@ -248,6 +361,8 @@ class Editor(QPlainTextEdit):
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
+        if self._formulas:
+            self._paint_formulas(event)
         if not self.annotations:
             return
         painter = QPainter(self.viewport())
@@ -266,6 +381,15 @@ class Editor(QPlainTextEdit):
                 end = QTextCursor(block)
                 end.movePosition(QTextCursor.MoveOperation.EndOfBlock)
                 rect = self.cursorRect(end)
+                if found := self.formula_at(block):   # au bout de la formule, à mi-hauteur
+                    formula, comment = found
+                    right = self.contentOffset().x() + self.document().documentMargin() \
+                        + formula.sizeHint().width()
+                    if comment:
+                        right += 14 + self.fontMetrics().horizontalAdvance(comment)
+                    middle = top + (formula.sizeHint().height() + self.FORMULA_GAP) / 2
+                    rect = QRect(round(right), round(middle - rect.height() / 2),
+                                 1, rect.height())
                 # Le résultat ne cache jamais le code : s'il ne tient pas après la ligne,
                 # un « ⟶ … » le signale (texte complet dans le panneau Résultats).
                 left = rect.right() + 20
@@ -300,10 +424,22 @@ class Editor(QPlainTextEdit):
                 return match.group()
         return None
 
+    def mousePressEvent(self, event) -> None:
+        self._pressed = True   # les lignes ne bougent pas sous la souris
+        super().mousePressEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        self._pressed = False
+
     def mouseReleaseEvent(self, event) -> None:
+        # Sur une formule, la colonne du code caché ne veut rien dire : pas de mot.
+        clicked = self.cursorForPosition(event.position().toPoint())
+        word = None if self.formula_at(clicked.block()) else self.word_at(clicked)
+        self._pressed = False
+        self._follow_cursor()
         if (event.button() == Qt.MouseButton.LeftButton
                 and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
-            word = self.word_at(self.cursorForPosition(event.position().toPoint()))
             if self.open_word(word):
                 event.accept()
                 return
@@ -312,7 +448,8 @@ class Editor(QPlainTextEdit):
     def viewportEvent(self, event) -> bool:
         # Les infobulles du texte arrivent par la zone d'affichage (viewport).
         if event.type() == QEvent.Type.ToolTip:
-            word = self.word_at(self.cursorForPosition(event.pos()))
+            hovered = self.cursorForPosition(event.pos())
+            word = None if self.formula_at(hovered.block()) else self.word_at(hovered)
             tip = self.describe(word) if word else None
             if tip:
                 QToolTip.showText(event.globalPos(), tip, self.viewport())
@@ -361,7 +498,9 @@ class Editor(QPlainTextEdit):
                 painter.setPen(QColor("#c00000") if number + 1 in self._error_lines
                                else QColor("#202020") if number == current
                                else QColor("#9a9a9a"))
-                painter.drawText(0, top, width, height, Qt.AlignmentFlag.AlignRight,
+                line = round(self._formula_height(block)) or height
+                painter.drawText(0, top, width, line,
+                                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                                  str(number + 1))
             block = block.next()
             top = bottom

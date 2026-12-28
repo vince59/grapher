@@ -113,11 +113,14 @@ class MathFormula(QWidget):
         return QSize(self._size.width(), min(MAX_HEIGHT, self._size.height()))
 
     def paintEvent(self, event) -> None:
+        self.draw(QPainter(self), self.width(), self.height())
+
+    def draw(self, painter: QPainter, width: float, height: float) -> None:
+        """Dessine la formule à l'origine du ``painter``, dans la place donnée."""
         size = self._size
         if size.isEmpty():
             return
-        scale = min(1.0, self.width() / size.width(), self.height() / size.height())
-        painter = QPainter(self)
+        scale = min(1.0, width / size.width(), height / size.height())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if not self.shift and self.lead is None:
             self._renderer.render(painter, QRectF(0, 0, size.width() * scale,
