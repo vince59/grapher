@@ -88,6 +88,39 @@ def _falling_point(n, k):
                         lambda n, k: math.gamma(n + 1) / math.gamma(n - k + 1))
 
 
+class OddRoot(sp.Function):
+    """Racine n-ième, n impair : la racine réelle, aussi pour x < 0 (racine(-8, 3) = -2, alors
+    que (-8)^(1/3) est un nombre complexe)."""
+    nargs = 2
+
+    @classmethod
+    def eval(cls, x, n):
+        if x.is_number:
+            return -sp.root(-x, n) if x.is_negative else sp.root(x, n)
+        return None
+
+    def fdiff(self, argindex=1):
+        x, n = self.args   # comme x^(1/n) : (1/n) x^(1/n - 1)
+        return self / (n * x)
+
+    def _eval_is_real(self):
+        return self.args[0].is_real
+
+    def _eval_power(self, exponent):   # racine(x, 3)^3 = x
+        x, n = self.args
+        return x ** (exponent / n) if exponent.is_Integer and exponent % n == 0 else None
+
+    def _sympystr(self, printer):
+        return f"racine({printer.doprint(self.args[0])}, {self.args[1]})"
+
+
+def _odd_root_values(x, n):
+    x = np.asarray(x)
+    if np.iscomplexobj(x):
+        return np.where(x.imag == 0, _odd_root_values(x.real, n), x ** (1 / n))
+    return np.cbrt(x) if n == 3 else np.sign(x) * np.abs(x) ** (1 / n)
+
+
 def _vectorized(point, nargs: int):
     ufunc = np.frompyfunc(point, nargs, 1)
     return lambda *values: np.asarray(ufunc(*values), dtype=float)
@@ -100,6 +133,7 @@ _NUMERIC = {
     sp.FallingFactorial: implemented_function("arrangement", _vectorized(_falling_point, 2)),
     **{cls: implemented_function(name, _vectorized(point, nargs))
        for cls, name, point, nargs in logique.NUMERIC},   # et, ou, oux, non, << et >>
+    OddRoot: implemented_function("racine_impaire", _odd_root_values),
 }
 
 
@@ -197,12 +231,21 @@ def simplifie(expr):
 
 
 def racine(*args):
-    """racine(9) = 3 : la racine carrée, comme sqrt (à ne pas confondre avec racines)."""
-    if len(args) != 1:
-        hint = (" ; pour les valeurs où un polynôme s'annule, écrivez racines(p(x), x), avec un s"
-                if len(args) == 2 else "")
-        raise MatrixSyntaxError(f"racine : la racine carrée d'un seul nombre, ex. racine(9){hint}")
-    return sp.sqrt(args[0])
+    """racine(9) = 3 : la racine carrée, comme sqrt ; racine(8, 3) = 2 : la racine cubique,
+    racine(x, n) la racine n-ième (à ne pas confondre avec racines)."""
+    if len(args) == 1:
+        return sp.sqrt(args[0])
+    x, n = args if len(args) == 2 else (None, sp.nan)
+    n = sp.sympify(n)
+    if is_matrix(n) or not (n.is_number and n.is_real and n == int(n) and n >= 2):
+        raise MatrixSyntaxError(
+            "racine : écrivez racine(9), ou racine(8, 3) pour la racine cubique (le second nombre "
+            "est un entier à partir de 2) ; pour les valeurs où un polynôme s'annule, écrivez "
+            "racines(p(x), x), avec un s")
+    if is_matrix(x):
+        raise MatrixSyntaxError("racine : un nombre, pas une matrice")
+    n = sp.Integer(int(n))
+    return OddRoot(x, n) if n % 2 else sp.root(x, n)
 
 
 FUNCTIONS: dict[str, object] = {
@@ -382,7 +425,7 @@ _integrations: dict[tuple, Future] = {}
 # asinh…), que NumPy sait calculer. erf, Si, li… (« fonctions spéciales ») sont exclues.
 _ELEMENTARY = (sp.sin, sp.cos, sp.tan, sp.asin, sp.acos, sp.atan, sp.sinh, sp.cosh,
                sp.tanh, sp.asinh, sp.acosh, sp.atanh, sp.exp, sp.log, sp.Abs, sp.floor,
-               sp.ceiling, sp.sign, sp.Heaviside, sp.Piecewise, sp.Min, sp.Max)
+               sp.ceiling, sp.sign, sp.Heaviside, sp.Piecewise, sp.Min, sp.Max, OddRoot)
 
 
 def _integrate(name: str, expr: sp.Expr, *args) -> sp.Expr:
@@ -398,6 +441,30 @@ def _integrate(name: str, expr: sp.Expr, *args) -> sp.Expr:
             "trop compliquée ; le calcul continue en arrière-plan") from None
     except Exception:   # SymPy ne sait pas faire : comme une intégrale non calculée
         return sp.Integral(expr, *args)
+
+
+def _integrate_odd_root(expr: sp.Expr, var: sp.Symbol) -> sp.Expr | None:
+    """Primitive d'une formule qui contient u = racine(a x + b, n), n impair, que SymPy ne sait
+    pas faire : on la calcule en u, avec x = (u^n - b)/a. None si elle n'est pas de cette forme."""
+    roots = expr.atoms(OddRoot)
+    if len(roots) != 1:
+        return None
+    (root,) = roots
+    inside, n = root.args
+    a = sp.diff(inside, var)
+    if a == 0 or a.has(var):
+        return None
+    u = sp.Dummy("u", real=True)
+    x = (u ** n - inside.subs(var, 0)) / a
+    result = _integrate("primitive", sp.expand(expr.subs(root, u).subs(var, x) * n * u ** (n - 1) / a),
+                        u)
+    if not _is_elementary(result):
+        return None
+    # u^4 -> (a x + b) u : les puissances entières de la racine redeviennent des x.
+    result = sp.expand(result).replace(
+        lambda e: e.is_Pow and e.base == u and e.exp.is_Integer and e.exp >= n,
+        lambda e: inside ** (e.exp // n) * u ** (e.exp % n))
+    return result.subs(u, root)
 
 
 def _is_elementary(expr: sp.Expr) -> bool:
@@ -427,7 +494,7 @@ def primitive(expr, *spec):
     if expr.has(sp.Sum):
         result = _integrate_sums("primitive", expr, var)
     else:
-        result = _integrate("primitive", expr, var)
+        result = _integrate_odd_root(expr, var) or _integrate("primitive", expr, var)
     if not _is_elementary(result.replace(lambda e: isinstance(e, sp.Sum), lambda e: e.function)):
         raise ExpressionError(
             f"primitive : « {format_formula(expr)} » n'a pas de primitive qui s'écrive avec "

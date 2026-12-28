@@ -140,7 +140,8 @@ trace(sinus {couleur: bleu}, approche {couleur: rouge, style: tirets, intervalle
 ## Les pièges classiques
 
 **Prendre n'importe quelle formule pour un polynôme.** 1/x, √x, 2ˣ ou sin(x) n'en sont pas : pas
-de division par x, pas de puissance fractionnaire, pas de x en exposant.
+de division par x, pas de puissance fractionnaire (√x est x^(1/2), voir la fiche « Racine, valeur
+absolue et arrondis »), pas de x en exposant.
 
 **Croire que le degré de (x + 1)² est 1.** Il faut développer : x² + 2x + 1, degré 2.
 

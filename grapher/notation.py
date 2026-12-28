@@ -214,11 +214,10 @@ _FUNCTION_NAMES = {
     "log": "\\ln", "ln": "\\ln", "arg": "\\arg", "det": "\\det",
     "re": "\\operatorname{Re}", "im": "\\operatorname{Im}",
 }
-# Dans \text{…}, latex2mathml (utilisé par ziamath) recopie < et & tels quels dans du XML :
-# on les écrit en entités XML, sinon le rendu échoue.
-_TEXT_ESCAPES = {"\\": "\\backslash ", "{": "\\{", "}": "\\}", "_": "\\_", "%": "\\%",
-                 "$": "\\$", "#": "\\#", "^": "\\^{}", "~": "\\~{}",
-                 "<": "&lt;", ">": "&gt;", "&": "&amp;"}
+# Dans \text{…}, latex2mathml (utilisé par ziamath) recopie tout tel quel dans du XML, jusqu'à
+# la première accolade fermante : les caractères spéciaux s'écrivent donc en entités XML (les
+# échappements de LaTeX, comme \^{}, s'afficheraient).
+_TEXT_ESCAPES = {c: f"&#{ord(c)};" for c in "\\{}%$#"} | {"<": "&lt;", ">": "&gt;", "&": "&amp;"}
 
 
 def _text(value: str) -> str:
@@ -334,6 +333,8 @@ def _call(name: str, args: list) -> str:
     a = [latex(_strip(arg)) for arg in args]
     if name in ("sqrt", "racine") and n == 1:
         return f"\\sqrt{{{a[0]}}}"
+    if name == "racine" and n == 2:
+        return f"\\sqrt[{a[1]}]{{{a[0]}}}"
     if name == "abs" and n == 1:
         return f"\\left|{a[0]}\\right|"
     if name == "exp" and n == 1:

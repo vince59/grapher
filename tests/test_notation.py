@@ -126,3 +126,19 @@ def test_pas_de_resultat_quand_rien_n_est_calcule():
     line = "p(x) = somme(exp(i k x), k, 0, 3)"
     described = "p(x) = somme(exp(i k*x), k, 0, 3)"
     assert with_result(line_latex(line), line, described) == line_latex(line)
+
+
+def test_texte_entre_guillemets_affiche_tel_quel():
+    """« 9^(1/2) », « 50 % », « {a} »… : ces caractères s'affichaient avec des échappements en trop."""
+    from html import unescape
+    from xml.etree import ElementTree
+
+    from latex2mathml.converter import convert
+
+    from grapher.notation import _text
+
+    text = "9^(1/2) a_b ~ 50 % $ # {c} \\ < > &"
+    latex = _text(text)
+    root = ElementTree.fromstring(convert(latex))
+    shown = "".join(root.itertext()).replace("\xa0", " ")
+    assert unescape(shown) == text

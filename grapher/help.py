@@ -31,8 +31,8 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "exp": ("exponentielle eˣ", "exp(-x^2)"),
     "log": ("logarithme népérien (base e)", "log(x)"),
     "ln": ("logarithme népérien, comme log", "ln(x)"),
-    "racine": ("racine carrée (avec un s, racines donne les valeurs où un polynôme s'annule)",
-               "racine(x^2 + y^2)"),
+    "racine": ("racine carrée ; racine(x, 3) : racine cubique, racine(x, n) : racine n-ième "
+               "(avec un s, racines donne les valeurs où un polynôme s'annule)", "racine(x, 3)"),
     "sqrt": ("racine carrée, comme racine", "sqrt(x^2 + y^2)"),
     "abs": ("valeur absolue ; pour un complexe, son module (sa longueur)", "abs(x)"),
     "plancher": ("partie entière (arrondi vers le bas)", "plancher(x)"),
