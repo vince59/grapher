@@ -48,6 +48,8 @@ SYMBOLES: list[Symbole] = [
             "implique", "si la gauche est vraie, alors la droite aussi"),
     Symbole("⇔", ("équivaut à", "équivaut", "equivaut a", "equivaut"), "equivaut",
             "\\Leftrightarrow", "équivaut à", "vraies ensemble ou fausses ensemble"),
+    Symbole("±", ("plus ou moins",), "pm", "\\pm",
+            "plus ou moins", "une fois avec +, une fois avec - : deux valeurs d'un coup"),
     Symbole("ℕ", ("dans N",), "NN", "\\mathbb{N}",
             "N, les entiers naturels", "0, 1, 2, 3… : pour compter"),
     Symbole("ℤ", ("dans Z",), "ZZ", "\\mathbb{Z}",

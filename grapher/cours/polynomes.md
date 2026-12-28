@@ -3,7 +3,7 @@ titre: Les polynômes
 theme: Fonctions
 mots: racines, developpe, factorise, simplifie, lettres
 resume: des fonctions construites avec des briques 1, x, x², x³… ; le degré, la forme de la courbe, les racines, développer et factoriser
-voir: fonction, fonctions-usuelles, limites, hermite
+voir: fonction, fonctions-usuelles, second-degre, limites, hermite
 ordre: 2
 ---
 
@@ -69,6 +69,9 @@ une parabole au plus deux fois, un W au plus quatre fois.
 « Au plus », car il peut en avoir moins : x² + 1 vaut toujours au moins 1, sa parabole flotte
 au-dessus de l'axe et ne le touche jamais. Essayez `racines(x^2 + 1, x)` : Grapher l'explique.
 
+Pour trouver à la main les racines d'un polynôme de degré 2, on calcule son **discriminant** :
+c'est la fiche [Les équations du second degré](fiche:second-degre).
+
 ## Développer et factoriser
 
 Un même polynôme peut s'écrire de deux façons :
@@ -77,7 +80,7 @@ Un même polynôme peut s'écrire de deux façons :
 - **factorisé**, en produit : (x − 1)(x + 2).
 
 Développer, c'est distribuer chaque produit : (x − 1)(x + 2) = x·x + 2x − x − 2 = x² + x − 2.
-Factoriser, c'est le chemin inverse, souvent plus difficile.
+Factoriser, c'est le chemin inverse.
 
 La forme factorisée a un super-pouvoir : **elle montre les racines**. Un produit vaut 0 quand
 l'un de ses facteurs vaut 0 : (x − 1)(x + 2) s'annule pour x = 1 et pour x = −2. On les lit sans

@@ -205,3 +205,28 @@ def test_page_vivante(qapp, tmp_path):
     cell.open_in_editor(cell.code())
     assert window.text().startswith("f(x) = x^2")
     assert window.cell.doc.curves
+
+
+def test_liste_numerotee():
+    from grapher.cours import markdown_html
+
+    html = markdown_html("Avant :\n\n1. un\n   suite\n2. deux\n\n- puce\n")
+    assert "<ol><li>un suite</li><li>deux</li></ol>" in html
+    assert "<ul><li>puce</li></ul>" in html
+
+
+def test_ecris_montre_ses_formules_dans_une_fiche(qapp):
+    """Une fiche garde le code affiché : les formules de écris viennent dessous."""
+    from grapher.cahier import Cell, _WheelToPage
+    from PySide6.QtWidgets import QScrollArea
+
+    page = QScrollArea()
+    cell = Cell("'x = ±1\n\nécris(y = 2)\na = 3\n", None, _WheelToPage(page))
+    cell.evaluate()
+    assert not cell.written.isHidden() and not cell.editor.isHidden()
+    count = lambda: sum(cell.written.layout().itemAt(i).widget() is not None
+                        for i in range(cell.written.layout().count()))
+    assert count() == 2
+    cell.editor.setPlainText("a = 3")
+    cell.evaluate()
+    assert cell.written.isHidden() and count() == 0

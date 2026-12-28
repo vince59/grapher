@@ -3,7 +3,7 @@ titre: Les nombres complexes
 theme: Nombres complexes
 mots: i, re, im, arg, conj
 resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
-voir: cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
+voir: second-degre, cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
 ordre: 21
 ---
 
@@ -28,6 +28,9 @@ affiche("i² = ", i^2)
 affiche("(3 + 4i)(1 - 2i) = ", (3 + 4i) * (1 - 2i))
 affiche("sqrt(-4) = ", sqrt(-4), "   car (2i)² = 4 i² = -4")
 ```
+
+Avec i, une équation du second degré a toujours des solutions : voir la fiche
+[Les équations du second degré](fiche:second-degre).
 
 Au XVIᵉ siècle, des mathématiciens italiens les ont utilisés comme une astuce de calcul pour
 résoudre des équations, sans y croire vraiment : d'où le nom malheureux d'« imaginaires ».

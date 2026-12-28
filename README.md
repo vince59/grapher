@@ -138,7 +138,7 @@ trace(h {palette: plasma})
 - Limites : `limite(sin(x)/x, x, 0)` = 1, `limite((1 + 1/x)^x, x, infini)` = e,
   `limite(1/x, x, 0, droite)` = +infini (`gauche` : -infini) ; quand il n'y en a pas, un message
   dit pourquoi (valeurs différentes à gauche et à droite, oscillation).
-- Polynômes : `racines(x^3 - 7x + 6, x)` = [-3; 1; 2], `developpe((x + 1)^3)`,
+- Polynômes : `racines(x^3 - 7x + 6, x)` = [-3; 1; 2], `racines_complexes(x^2 + 1, x)` = [-i; i], `developpe((x + 1)^3)`,
   `factorise(x^2 - 1)` = (x - 1)(x + 1), `simplifie(sin(x)^2 + cos(x)^2)` = 1, et les
   polynômes d'Hermite `hermite(n, x)` et de Laguerre `laguerre(n, x)`, `laguerre(n, a, x)`.
 - Coordonnées polaires et sphériques : `r(θ) = 1 + cos(θ)` dessine une courbe polaire (2D),

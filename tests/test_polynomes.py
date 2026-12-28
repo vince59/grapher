@@ -11,6 +11,13 @@ from grapher.notation import line_latex
     ("racines(x^2 - 2, x)", "[-sqrt(2); sqrt(2)] ≈ [-1.41421; 1.41421]"),
     ("racines((x - 1)^2 (x + 2), x)", "[-2; 1]"),               # racine double : une fois
     ("racines(x^3 - x - 1, x)", "[1.324717957]"),
+    ("racines_complexes(x^2 + 1, x)", "[-i; i]"),
+    ("racines_complexes(x^2 - 4x + 5, x)", "[2 - i; 2 + i]"),
+    ("racines_complexes(x^2 - 3x + 2, x)", "[1; 2]"),
+    ("racines_complexes((x^2 + 1)^2 (x - 3), x)", "[-i; i; 3]"),   # chacune une fois
+    ("racines_complexes(x^2 + 2i x - 1, x)", "[-i]"),              # coefficients complexes
+    ("racines_complexes(x^3 - x - 1, x)", "[-0.6623589786 - 0.5622795121i; "
+                                          "-0.6623589786 + 0.5622795121i; 1.324717957]"),
     ("racines(hermite(4, t), t)", "[-1.650680124; -0.5246476233; 0.5246476233; 1.650680124]"),
     ("racine(9)", "3"),                    # sans s : la racine carrée, comme sqrt
     ("racine 9", "3"),
@@ -50,6 +57,10 @@ def test_recurrence_et_orthogonalite():
 
 @pytest.mark.parametrize("code, message", [
     ("racines(x^2 + 1, x)", "ne s'annule jamais"),
+    ("racines(x^2 + 1, x)", "racines_complexes(x^2 + 1, x)"),
+    ("racines_complexes(sin(x), x)", "racines_complexes : la formule doit être un polynôme"),
+    ("racines_complexes(3, x)", "ne dépend pas de x"),
+    ("racines_complexes(x^2)", "écrivez racines_complexes"),
     ("racines(sin(x), x)", "doit être un polynôme en x"),
     ("racines(5, x)", "ne dépend pas de x"),
     ("racines(x^2)", "écrivez racines"),

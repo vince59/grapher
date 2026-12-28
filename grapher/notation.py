@@ -411,7 +411,7 @@ def _call(name: str, args: list) -> str:
     return f"{head}{_parens(', '.join(a))}"
 
 
-_OPERATOR = {"+": "+", "-": "-", "<<": "\\ll", ">>": "\\gg"}
+_OPERATOR = {"+": "+", "-": "-", "±": "\\pm", "<<": "\\ll", ">>": "\\gg"}
 _COMPARE = {"<": "<", ">": ">", "<=": "\\leq", ">=": "\\geq", "==": "=", "!=": "\\neq"} \
     | {sign: LATEX[sign] for sign in "∈∉⊂⊄"}
 
@@ -489,7 +489,7 @@ def formula_latex(source: str) -> str:
 # Mêmes formules, plus ce qui ne se calcule pas : = et ses voisins, ensembles, logique.
 _WRITE_TOKEN = re.compile(r"""
     (?P<string>"[^"]*"|«[^»]*»)
-  | (?P<sym><=>|=>|∃!|[∈∉⊂⊄∪∩∖\\∅∀∃⇒⇔ℕℤ𝔻ℚℝℂ{}|])
+  | (?P<sym><=>|=>|∃!|[∈∉⊂⊄∪∩∖\\∅∀∃⇒⇔±ℕℤ𝔻ℚℝℂ{}|])
   | (?P<op>[≤≥≠∞]|(?<![=<>!])=(?![=>]))
 """, re.VERBOSE)
 _SAME = {"<=>": "⇔", "=>": "⇒", "\\": "∖", "≤": "<=", "≥": ">=", "≠": "!=", "=": "==",
@@ -551,9 +551,10 @@ def _like(node, other):
 class WriteParser(Parser):
     """Le contenu de écris(…). Nœuds en plus :
       ("lead", "⇔", n)  ("list", [n…], [séparateur…])  ("logic", op, a, b)  ("quant", "∀", n)
-      ("set", n ou None)  ("interval", "[", a, b, "[")  ("sets", "ℝ", "*+")  ("vide",)"""
+      ("set", n ou None)  ("interval", "[", a, b, "[")  ("sets", "ℝ", "*+")  ("vide",)
+      ("pm", n)"""
 
-    BINARY = _BINARY | {"∪": 10, "∩": 12, "∖": 10}
+    BINARY = _BINARY | {"∪": 10, "∩": 12, "∖": 10, "±": 30}
     COMPARISONS = _COMPARISONS | _RELATIONS
 
     def __init__(self, tokens: list[Token]):
@@ -571,6 +572,12 @@ class WriteParser(Parser):
         if self.peek() is not None:
             raise NotationError(f"en trop : {self.peek().text!r}")
         return node
+
+    def prefix(self):
+        if self._at("±"):   # b = ±1
+            self.take()
+            return ("pm", self.binary(_UNARY))
+        return super().prefix()
 
     def _with(self, reader, letters=False, after_set=False, in_bounds=False):
         saved = self.letters, self.after_set, self.in_bounds
@@ -717,6 +724,8 @@ class WriteParser(Parser):
 def _write_latex(node) -> str:
     """Les nœuds propres à écris(…)."""
     kind = node[0]
+    if kind == "pm":
+        return f"{{\\pm}}{latex(node[1])}"
     if kind == "vide":
         return LATEX["∅"]
     if kind == "sets":

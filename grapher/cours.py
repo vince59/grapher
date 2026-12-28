@@ -167,6 +167,7 @@ def markdown_parts(body: str) -> list[tuple]:
     html: list = []
     paragraph: list[str] = []
     items: list[str] = []
+    ordered = False   # la liste en cours est numérotée (1. 2. 3.)
     example = 0
 
     def flush() -> None:
@@ -174,7 +175,9 @@ def markdown_parts(body: str) -> list[tuple]:
             html.append(f"<p>{_inline(' '.join(paragraph))}</p>")
             paragraph.clear()
         if items:
-            html.append("<ul>" + "".join(f"<li>{_inline(i)}</li>" for i in items) + "</ul>")
+            tag = "ol" if ordered else "ul"
+            html.append(f"<{tag}>" + "".join(f"<li>{_inline(i)}</li>" for i in items)
+                        + f"</{tag}>")
             items.clear()
 
     lines = body.splitlines()
@@ -223,9 +226,15 @@ def markdown_parts(body: str) -> list[tuple]:
             level = len(heading.group(1))
             html.append(f"<h{level}>{_inline(heading.group(2))}</h{level}>")
         elif stripped.startswith("- "):
-            if paragraph:
+            if paragraph or ordered:
                 flush()
+            ordered = False
             items.append(stripped[2:])
+        elif not paragraph and (numbered := re.match(r"\d{1,2}\.\s+(.*)", stripped)):
+            if not ordered:
+                flush()
+            ordered = True
+            items.append(numbered.group(1))
         elif items and stripped and line.startswith("  "):   # suite d'un élément de liste
             items[-1] += " " + stripped
         elif not stripped:

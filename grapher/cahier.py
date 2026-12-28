@@ -552,6 +552,17 @@ class Cell(QWidget):
         self.hint.hide()
         layout.addWidget(self.hint)
 
+        # Fiche : le code reste affiché, les écris(…) sont donc montrés dessous.
+        self.written = QWidget()
+        self.written.setObjectName("written")
+        self.written.setStyleSheet("#written { background: white; border: none; }")
+        self.written.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        written = QVBoxLayout(self.written)
+        written.setContentsMargins(8, 4, 8, 4)
+        written.setSpacing(2)
+        self.written.hide()
+        layout.addWidget(self.written)
+
         self.results = ResultsPanel()
         layout.addWidget(self.results)
 
@@ -667,6 +678,30 @@ class Cell(QWidget):
         self.editor.setVisible(not show)
         # Les résultats sont alors au bout de leur ligne : le panneau ferait doublon.
         self.results.setVisible(not show and bool(self.doc and self.doc.outputs))
+        if self.context is None:
+            self._show_written()
+
+    def _show_written(self) -> None:
+        """Fiche : les formules des écris(…), sous le code ; une ligne vide sépare les groupes."""
+        layout = self.written.layout()
+        while layout.count():
+            if widget := layout.takeAt(0).widget():
+                widget.setParent(None)
+                widget.deleteLater()
+        formulas = {}
+        if self.math and self.doc is not None:
+            wrong = {number - 1 for number, _ in self.doc.errors}
+            formulas = {number: formula for number, formula
+                        in _written(self.code().rstrip("\n").split("\n"), self.doc).items()
+                        if number not in wrong}
+        previous = None
+        for number, formula in sorted(formulas.items()):
+            if previous is not None and number > previous + 1:
+                layout.addSpacing(8)
+            formula.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            layout.addWidget(formula)
+            previous = number
+        self.written.setVisible(bool(formulas))
 
     def _editor_formulas(self) -> dict[int, tuple[MathFormula, str]]:
         """Pendant qu'on écrit : les autres lignes en formules, sauf celles en erreur."""

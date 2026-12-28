@@ -524,7 +524,9 @@ une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
 grand (sans s, <code>racine(9)</code> est la racine carrée) ; <code>developpe</code> et <code>factorise</code> le récrivent (<code>simplifie</code>
 cherche la forme la plus courte, pour toute formule) (la forme obtenue
 s'affiche en bas de la fenêtre).</p>
+<p><code>racines_complexes(p(x), x)</code> donne toutes les solutions, réelles ou non.</p>
 {code_html('''affiche(racines(x^2 - 2, x))       # ⟶ [-sqrt(2); sqrt(2)]
+affiche(racines_complexes(x^2 + 1, x))   # ⟶ [-i; i]
 p(x) = developpe((x + 1)^3)        # ⟶ x^3 + 3x^2 + 3x + 1
 q(x) = factorise(x^2 - 1)          # ⟶ (x - 1)(x + 1)
 r(x) = simplifie(sin(x)^2 + cos(x)^2)   # ⟶ 1

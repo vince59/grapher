@@ -867,32 +867,38 @@ def echantillon(expr, *spec):
     return sp.ImmutableMatrix([number(z) for z in values])
 
 
+def _polynomial(name: str, expr, spec, usage: str) -> tuple[sp.Poly, sp.Expr, sp.Symbol]:
+    """Le polynôme de racines(p(x), x) et racines_complexes(p(x), x), ou l'erreur qui l'explique."""
+    if len(spec) != 1 or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
+        raise ExpressionError(f"{name} : écrivez {usage}")
+    var, expr = spec[0], _formula(expr)
+    if is_matrix(expr):
+        raise ExpressionError(f"{name} : la formule doit donner un nombre")
+    try:
+        poly = sp.Poly(sp.expand(expr), var)
+    except sp.PolynomialError:
+        poly = None
+    if missing := [letter for letter in letters_in(expr) if letter != var.name]:
+        raise ExpressionError(f"{name} : la formule contient {missing[0]}, une lettre sans "
+                              f"valeur ; donnez-lui en une, ex. {missing[0]} = 2")
+    if poly is None or poly.free_symbols - {var} or not poly.is_univariate and poly.degree() > 0:
+        raise ExpressionError(f"{name} : la formule doit être un polynôme en {var} (des "
+                              f"puissances entières de {var}, comme {var}^3 - 2{var} + 1)")
+    if poly.is_zero:
+        raise ExpressionError(f"{name} : le polynôme nul s'annule partout")
+    if poly.degree() == 0:
+        raise ExpressionError(f"{name} : {format_formula(expr)} ne dépend pas de {var} et ne "
+                              f"s'annule jamais")
+    return poly, expr, var
+
+
 def racines(expr, *spec):
     """racines(p(x), x) : les nombres réels où le polynôme p s'annule, du plus petit au plus
     grand, dans un vecteur (exacts quand c'est possible, sinon à 10 chiffres)."""
     usage = "racines(p(x), x), ex. racines(x^2 - 2, x)"
     if not spec:
         usage += " ; pour la racine carrée : racine(9), sans s"
-    if len(spec) != 1 or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
-        raise ExpressionError(f"racines : écrivez {usage}")
-    var, expr = spec[0], _formula(expr)
-    if is_matrix(expr):
-        raise ExpressionError("racines : la formule doit donner un nombre")
-    try:
-        poly = sp.Poly(sp.expand(expr), var)
-    except sp.PolynomialError:
-        poly = None
-    if missing := [name for name in letters_in(expr) if name != var.name]:
-        raise ExpressionError(f"racines : la formule contient {missing[0]}, une lettre sans "
-                              f"valeur ; donnez-lui en une, ex. {missing[0]} = 2")
-    if poly is None or poly.free_symbols - {var} or not poly.is_univariate and poly.degree() > 0:
-        raise ExpressionError(f"racines : la formule doit être un polynôme en {var} (des "
-                              f"puissances entières de {var}, comme {var}^3 - 2{var} + 1)")
-    if poly.is_zero:
-        raise ExpressionError("racines : le polynôme nul s'annule partout")
-    if poly.degree() == 0:
-        raise ExpressionError(f"racines : {format_formula(expr)} ne dépend pas de {var} et ne "
-                              f"s'annule jamais")
+    poly, expr, var = _polynomial("racines", expr, spec, usage)
     found = []
     for root in sp.real_roots(poly):
         if isinstance(root, sp.CRootOf):   # pas d'écriture exacte simple
@@ -901,14 +907,45 @@ def racines(expr, *spec):
             found.append(root)
     if not found:
         raise ExpressionError(f"racines : {format_formula(expr)} ne s'annule jamais pour un "
-                              f"nombre réel (la courbe ne coupe pas l'axe)")
+                              f"nombre réel (la courbe ne coupe pas l'axe) ; pour les solutions "
+                              f"complexes : racines_complexes({format_formula(expr)}, {var})")
     return sp.ImmutableMatrix(found)
+
+
+ROOT_READABLE = 60   # au-delà, l'écriture exacte d'une racine ne se lit plus : valeur approchée
+
+
+def racines_complexes(expr, *spec):
+    """racines_complexes(p(x), x) : toutes les solutions de p(x) = 0, réelles ou non, rangées par
+    partie réelle puis par partie imaginaire ; une racine double ne compte qu'une fois."""
+    poly, _, _ = _polynomial("racines_complexes", expr, spec,
+                             "racines_complexes(p(x), x), ex. racines_complexes(x^2 + 1, x)")
+    z = sp.Dummy("z")   # une inconnue complexe : x, lui, est supposé réel
+    unknown = sp.Poly(poly.as_expr().subs(poly.gen, z), z)
+    found = []
+    if not unknown.has(sp.Float):
+        exact = sp.roots(unknown)
+        if sum(exact.values()) == unknown.degree():
+            found = [sp.expand_complex(root) for root in exact]
+    if not found or any(len(str(root)) > ROOT_READABLE for root in found):
+        def number(value: float) -> sp.Expr:
+            return sp.Float(float(f"{value:.10g}")) if abs(value) > 1e-12 else sp.Integer(0)
+        found = []
+        square_free = sp.Poly(sp.quo(unknown, sp.gcd(unknown, unknown.diff(z))), z)
+        for root in square_free.nroots(n=20, maxsteps=200):
+            real, imag = (float(part) for part in root.as_real_imag())
+            found.append(number(real) + sp.I * number(imag))
+    def place(root) -> tuple[float, float]:
+        value = complex(sp.N(root))
+        return round(value.real, 9), round(value.imag, 9)
+    return sp.ImmutableMatrix(sorted(found, key=place))
 
 
 SPECIAL_FUNCTIONS: dict[str, object] = {"derive": derive, "primitive": primitive,
                                         "integrale": integrale, "somme": somme,
                                         "limite": limite, "echantillon": echantillon,
-                                        "racines": racines}
+                                        "racines": racines,
+                                        "racines_complexes": racines_complexes}
 
 # Mots compris seulement comme côté d'une limite : limite(1/x, x, 0, droite). Sans eux, SymPy
 # lirait « droite » comme d × r × o × i × t × e. Une fonction ou une variable de

@@ -34,6 +34,9 @@ def qapp():
     ("x = 2 implique x^2 = 4", "x = 2 => x^2 = 4", r"x = 2 \; \Rightarrow \; {x}^{2} = 4"),
     ("2x = 6 équivaut à x = 3", "2x = 6 <=> x = 3", r"2x = 6 \; \Leftrightarrow \; x = 3"),
     ("S = vide", "S = ∅", r"S = \varnothing"),
+    ("b = plus ou moins 1", "b = ±1", r"b = {\pm}1"),
+    ("z = (-b plus ou moins racine(Δ))/(2a)", "z = (-b ± racine(Δ))/(2a)",
+     r"z = \frac{{-}b \pm \sqrt{Δ}}{2a}"),
     ("x dans R privé de {0}", "x ∈ ℝ \\ {0}", r"x \in \mathbb{R} \; \setminus \; \{0\}"),
 ])
 def test_mots_et_symboles(words, signs, expected):
