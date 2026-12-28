@@ -95,6 +95,9 @@ trace(h {palette: plasma})
   et dans le panneau Résultats sous l'éditeur, en notation mathématique. Une formule est
   acceptée aussi : `affiche(developpe(f(x)))`, et `affiche(f)` / `affiche(f')` montrent la
   définition de la fonction.
+- `écris(2x + 1 = 7)` (ou `ecris`) montre une formule en notation mathématique **sans rien
+  calculer** : équation, inéquation (`<=`, `!=`…), étape d'un calcul ; les lettres n'ont pas
+  besoin d'être définies.
 - `format(d {décimales: 2, milliers: oui, couleur: rouge})` présente un nombre dans `affiche`
   (`1 234 567,89`, virgule décimale par défaut, propriété `virgule: "."` sinon). Une ligne
   `format {décimales: 2}` seule fixe le format de tous les `affiche` qui suivent ;

@@ -26,6 +26,7 @@ from grapher.document import (
     HEADER,
     TRACE,
     VARDEF,
+    WRITE,
     comment_start,
     normalize,
     resolve_color,
@@ -126,7 +127,7 @@ def classify_line(
         brace_properties("{" + fmt.group(2), fmt.start(2) - 1)
         return spans
 
-    if display := DISPLAY.match(text):
+    if display := DISPLAY.match(text) or WRITE.match(text):
         spans.append((display.start(1), len(display.group(1)), "keyword"))
         tokens(display.group(2), display.start(2))
         if "{" in display.group(2):   # format(a {décimales: 2})

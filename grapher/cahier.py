@@ -160,7 +160,7 @@ def fiche_as_cahier(body: str, codes: list[str]) -> str:
 
 # --- définitions partagées entre cellules -----------------------------------------------
 
-_DISPLAY = re.compile(r"\s*(trace|affiche|print|animation)\b")
+_DISPLAY = re.compile(r"\s*(trace|affiche|print|écris|ecris|animation)\b")
 
 
 def _without_displays(lines: list[str]) -> list[str]:

@@ -8,7 +8,7 @@ SymPy n'est pas utilisé : il réordonne et simplifie (4/pi somme(…) deviendra
 priorités du langage : comparaisons < décalages < + - < * / et multiplication implicite
 < moins unaire < puissance (à droite) < factorielle, appel, indice.
 
-``line_latex(ligne)`` rend une définition (f(x) = …, a = …) ou un affiche(…) ; None pour le
+``line_latex(ligne)`` rend une définition (f(x) = …, a = …), un affiche(…) ou un écris(…) ; None pour le
 reste (trace, propriétés, commentaires) ou une ligne en cours de frappe.
 """
 
@@ -469,6 +469,8 @@ def formula_latex(source: str) -> str:
 _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
 _VARDEF = re.compile(r"^\s*([^\W\d]\w*'*)\s*=(?!=)(.*)$")   # a = …, y'' = -y
 _DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
+_WRITE = re.compile(r"^\s*[ée]cris\s*\((.*)\)\s*$")
+_EQUAL = re.compile(r"\"[^\"]*\"|«[^»]*»|(?<![=<>!])=(?!=)")   # un = seul, hors des textes
 _COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
 
 
@@ -541,6 +543,8 @@ def line_latex(line: str, vectors=frozenset(), functions=frozenset()) -> str | N
     fonctions nommées comme une variable (y d'une équation différentielle)."""
     own = re.match(r"\s*([^\W\d]\w*)'", line)   # y'' = … : y est ici une fonction
     callable_names = frozenset(functions) | ({own.group(1)} if own else set())
+    if _WRITE.match(_without_comment(line)):   # écris(y'' + y = 0) : pareil, n'importe où
+        callable_names |= set(re.findall(r"([^\W\d]\w*)'", line))
     tokens = _VECTORS.set(frozenset(vectors)), _CALLABLE.set(callable_names)
     try:
         return _line_latex(line)
@@ -554,6 +558,11 @@ def _line_latex(line: str) -> str | None:
     if not text:
         return None
     try:
+        if write := _WRITE.match(text):   # écris(z^2 + 1 = 0) : « = » y est un signe écrit
+            content = _EQUAL.sub(lambda m: "==" if m.group() == "=" else m.group(),
+                                 write.group(1))
+            pieces = _display_pieces(content)
+            return " \\; ".join(pieces) if pieces else None
         if header := _HEADER.match(text):
             name, params, body = header.groups()
             params = ", ".join(_name(p.strip()) for p in params.split(",") if p.strip())

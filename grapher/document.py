@@ -28,7 +28,7 @@ import sympy as sp
 from PySide6.QtGui import QColor
 
 from grapher import ode
-from grapher.notation import output_latex
+from grapher.notation import line_latex, output_latex
 from grapher.greek import PYTHON_KEYWORDS, SHORTCUTS
 from grapher.matrix import MatrixSyntaxError, format_matrix, is_matrix
 from grapher.complexview import BOTH, VIEW_NAMES, VIEWS
@@ -65,7 +65,7 @@ from grapher.expression import (
     variant_message,
 )
 
-KEYWORDS = {"trace", "affiche", "print", "format", "animation"}
+KEYWORDS = {"trace", "affiche", "print", "écris", "ecris", "format", "animation"}
 VARIABLE_ROLES = {
     "x": "la variable des fonctions",
     "y": "la deuxième variable des surfaces",
@@ -76,7 +76,10 @@ RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNI
             | BASE_FUNCTIONS
             | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
-HEADER = re.compile(r"^\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")   # f(x) = …
+# écris(z^2 + 1 = 0) : la formule est montrée, jamais calculée.
+WRITE = re.compile(r"^\s*([ée]cris)\s*\((.*)\)\s*$")
+HEADER = re.compile(r"^(?!\s*[ée]cris\s*\(.*\)\s*$)"            # écris(f(x) = 2) n'en est pas une
+                    r"\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")   # f(x) = …
 VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")                   # a = …
 # Équation différentielle : y''(x) = -y(x) (ou y'' = -y) ; condition de départ : y'(0) = 1.
 ODE_LINE = re.compile(r"^\s*([^\W\d]\w*)('+)\s*(?:\(\s*x\s*\))?\s*=(?!=)(.*)$")
@@ -477,7 +480,7 @@ def _open_brackets(line: str) -> int:
 
 def _is_statement(line: str) -> bool:
     """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
-    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, FORMAT_LINE,
+    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, WRITE, FORMAT_LINE,
                                                     ANIMATION_LINE, ODE_LINE))
 
 
@@ -553,6 +556,18 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                         f'{display.group(1)} : indiquez quoi afficher, ex. affiche("a = ", a)',
                         (display.start(1), len(line)))
                 displays.append((number, display, number_format))
+                continue
+
+            if write := WRITE.match(line):
+                word = write.group(1)
+                if not write.group(2).strip():
+                    raise ExpressionError(
+                        f"{word} : indiquez quoi écrire, ex. {word}(2x + 1 = 7)",
+                        (write.start(1), len(line)))
+                if line_latex(line) is None:
+                    raise ExpressionError(
+                        f"{word} : formule illisible, vérifiez les parenthèses et les signes, "
+                        f"ex. {word}(2x + 1 = 7)", _content_span(write, 2))
                 continue
 
             if fmt_line := FORMAT_LINE.match(line):

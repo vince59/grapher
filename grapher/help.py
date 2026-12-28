@@ -398,7 +398,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 nuage
 (voir <a href="#angles">Polaires et sphériques</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>écris</code>, <code>ecris</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -637,6 +637,16 @@ sa définition.</li>
 <li>Comme <code>trace</code>, <code>affiche</code> peut être placé n'importe où et utiliser des
 noms définis plus bas.</li>
 </ul>
+
+<h3>Écrire une formule sans la calculer : écris</h3>
+<p><code>écris(…)</code> (ou <code>ecris</code>) montre une formule en notation mathématique et
+s'arrête là : rien n'est calculé, rien n'est résolu, et les lettres n'ont pas besoin d'être
+définies. C'est l'instruction pour noter l'énoncé d'un exercice ou une étape d'un calcul.</p>
+{code_html('''écris(2x + 1 = 7)                 # une équation
+écris(3x - 2 <= 10)               # une inéquation : <=, >=, <, > ou !=
+écris(y\'\' + y = 0)                # une équation différentielle
+écris("Soit ", u = 3v, " et ", v != 0)
+''')}
 
 <h3>Présenter les nombres : format</h3>
 <p><code>format(valeur {{…}})</code> arrondit et présente un nombre dans <code>affiche</code>.
