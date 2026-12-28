@@ -405,7 +405,7 @@ trace(f {couleur: rouge}, h)   # sans trace, rien n'est dessiné
 nuage
 (voir <a href="#angles">Polaires et sphériques</a>).</li>
 <li>Nom d'une fonction ou d'une variable : lettres, chiffres et _ (ex. <code>f</code>, <code>onde2</code>,
-<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>écris</code>, <code>ecris</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
+<code>vitesse_max</code>), sauf les noms réservés (<code>trace</code>, <code>affiche</code>, <code>print</code>, <code>écris</code>, <code>ecris</code>, <code>lettres</code>, <code>format</code>, <code>animation</code>, <code>convertir</code>, <code>tableau</code>, <code>en_base</code>, <code>depuis_base</code>, <code>derive</code>, <code>primitive</code>, <code>integrale</code>, <code>somme</code>, <code>det</code>,
 fonctions et constantes ci-dessous).</li>
 <li>Domaine affiché : en 2D, la zone visible (recalculée au zoom) ; en 3D, x et y entre -5 et 5.</li>
 <li>Points non définis (<code>log(-1)</code>, <code>1/0</code>…) : simplement non tracés.</li>
@@ -452,6 +452,25 @@ fonction : écrivez <code>a x</code> ou <code>a*(x + 1)</code>, pas <code>a(x + 
 <li>Dans le code, <b>vos fonctions</b> sont en gras bleu-vert et <b>vos variables</b> en
 violet sur fond violet pâle, de leur définition à chacune de leurs utilisations.</li>
 <li>Sa valeur s'affiche en bas de la fenêtre (curseur sur sa ligne) et au survol de son nom.</li>
+</ul>
+
+<h3>Calculer avec des lettres : lettres</h3>
+<p><code>lettres a, b</code> déclare des lettres <b>sans valeur</b> : chacune est un nombre réel
+quelconque, et le calcul la garde telle quelle, comme <code>x</code>.</p>
+{code_html('''lettres a, b, c
+affiche(developpe((a + b)^2))          # ⟶ a^2 + 2ab + b^2
+affiche(factorise(a^2 - b^2))          # ⟶ (a - b)(a + b)
+f(x) = a x^2 + b x + c
+affiche(f')                            # ⟶ f'(x) = 2ax + b
+affiche(integrale(x, x, 0, a))         # ⟶ a^2/2
+''')}
+<ul>
+<li>Sans cette ligne, une lettre inconnue reste une erreur : une faute de frappe ne passe pas
+inaperçue.</li>
+<li>Pour dessiner une fonction qui contient une lettre, donnez-lui une valeur :
+<code>a = 2</code>. Ce qui a été défini avec <code>a</code> prend cette valeur ; les
+<code>affiche</code> placés au-dessus gardent la lettre.</li>
+<li>Dans un cahier, les lettres servent aussi dans les cellules du dessous.</li>
 </ul>
 
 <h2 id="grec"><a name="grec"></a>Lettres grecques</h2>

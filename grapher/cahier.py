@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
 
 from grapher.document import HEADER, Document, comment_start, parse_document, strip_comment
 from grapher.editor import Editor
+from grapher.expression import letters_in
 from grapher.mathview import MathFormula, ResultsPanel, aligned_widgets, formula_widget
 
 PLOT_HEIGHT = 320
@@ -619,7 +620,8 @@ class Cell(QWidget):
 
         # Des fonctions définies ici, mais rien n'est tracé : un rappel.
         drawable = [f for f in doc.functions if f.line > self.offset
-                    and (not f.expression.is_matrix or f.expression.is_parametric)]
+                    and (not f.expression.is_matrix or f.expression.is_parametric)
+                    and not letters_in(f.expression.expr)]
         if doc.traced is None and drawable:
             names = ", ".join(f.name for f in drawable[:3])
             self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "

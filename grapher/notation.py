@@ -788,6 +788,7 @@ _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
 _VARDEF = re.compile(r"^\s*([^\W\d]\w*'*)\s*=(?!=)(.*)$")   # a = …, y'' = -y
 _DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
 _WRITE = re.compile(r"^\s*[ée]cris\s*\((.*)\)\s*$")
+_LETTERS = re.compile(r"^(lettres?)\s+(?![=(\s])([\w\s,;]*)$")
 _COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
 
 
@@ -884,6 +885,9 @@ def _line_latex(line: str) -> str | None:
     try:
         if write := _WRITE.match(text):   # écris(z^2 + 1 = 0) : « = » y est un signe écrit
             return write_latex(write.group(1))
+        if letters := _LETTERS.match(text):
+            names = re.findall(r"[^\W\d]\w*", letters.group(2))
+            return f"{_text(letters.group(1))} \\; {', '.join(_name(n) for n in names)}"
         if header := _HEADER.match(text):
             name, params, body = header.groups()
             params = ", ".join(_name(p.strip()) for p in params.split(",") if p.strip())
@@ -925,6 +929,9 @@ def _abridged_latex(text: str) -> str | None:
     return f"{head}}} {body} \\end{{{tail} \\; {_text(match.group(2))}"
 
 
+_STAR = re.compile(r"\*(?=[^\W\d])")
+
+
 def _value_latex(text: str) -> str | None:
     """« sqrt(2)/2 ≈ 0.707107 » -> \\frac{\\sqrt{2}}{2} \\approx 0{,}707107."""
     sides = []
@@ -938,7 +945,8 @@ def _value_latex(text: str) -> str | None:
         if side in ("+infini", "-infini"):
             sides.append(f"{side[0]}\\infty")
             continue
-        latex = line_latex(f"affiche({side})")
+        # 2a*b -> 2a b : au tableau, pas de × devant une lettre.
+        latex = line_latex(f"affiche({_STAR.sub(' ', side)})")
         if latex is None:
             return None
         sides.append(latex)

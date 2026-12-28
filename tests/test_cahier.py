@@ -215,3 +215,11 @@ def test_cellule_en_notation_mathematique_hors_ecriture(qapp, tmp_path):
     cell.evaluate()
     assert not cell.editor.isHidden() and cell.rendered.isHidden()
     window.toggle_math(True)
+
+
+def test_pas_de_rappel_de_trace_pour_une_fonction_a_lettres(qapp, tmp_path):
+    window = _window(tmp_path)
+    window._set_text("lettres a\nf(x) = a x\n", None)
+    assert window.cell.doc.errors == [] and window.cell.hint.isHidden()
+    window._set_text("f(x) = 2x\n", None)
+    assert not window.cell.hint.isHidden()

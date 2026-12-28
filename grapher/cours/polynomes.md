@@ -1,7 +1,7 @@
 ---
 titre: Les polynômes
 theme: Fonctions
-mots: racines, developpe, factorise, simplifie
+mots: racines, developpe, factorise, simplifie, lettres
 resume: des fonctions construites avec des briques 1, x, x², x³… ; le degré, la forme de la courbe, les racines, développer et factoriser
 voir: fonction, fonctions-usuelles, limites, hermite
 ordre: 2
@@ -90,6 +90,23 @@ affiche("racines de x³ - 7x + 6 :", racines(x^3 - 7x + 6, x))
 p(x) = x^3 - 7x + 6
 trace(p)
 ```
+
+### Avec des lettres : les identités remarquables
+
+**Une lettre est une boîte fermée : on calcule avec elle sans savoir quel nombre est dedans.** Ce
+qu'on trouve est alors vrai pour tous les nombres à la fois. La ligne `lettres a, b` déclare ces
+boîtes ; sans elle, Grapher signale une variable inconnue.
+
+```grapher
+lettres a, b
+affiche(developpe((a + b)^2))
+affiche(developpe((a - b)^2))
+affiche(developpe((a + b)(a - b)))
+```
+
+Le 2ab se voit sur un dessin : un carré de côté a + b contient un carré de côté a, un carré de
+côté b, et **deux** rectangles de côtés a et b. Écrire ensuite `a = 3` met un nombre dans la
+boîte.
 
 Pour une formule quelconque (pas seulement un polynôme), `simplifie` cherche la forme la plus
 courte :

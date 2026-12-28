@@ -32,6 +32,7 @@ from grapher.document import (
     FORMAT_LINE,
     PROPERTY,
     HEADER,
+    LETTERS,
     TRACE,
     VARDEF,
     WRITE,
@@ -147,6 +148,12 @@ def classify_line(
                 spans.append((display.start(2) + word.start(), len(word.group()), "keyword"))
         for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
             spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
+        return spans
+
+    if letters := LETTERS.match(text):   # lettres a, b
+        spans.append((letters.start(1), len(letters.group(1)), "keyword"))
+        for name in _WORD.finditer(letters.group(2)):
+            spans.append((letters.start(2) + name.start(), len(name.group()), "uservar"))
         return spans
 
     if trace := TRACE.match(text):

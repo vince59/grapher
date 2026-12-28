@@ -16,7 +16,7 @@ import re
 import unicodedata
 from functools import lru_cache
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -48,6 +48,29 @@ exact.install()   # pas de fractions exactes de milliers de chiffres
 logique.install()   # x << 2 : décalages des chiffres binaires
 
 X, Y, T = sp.symbols("x y t", real=True)   # T : le temps des animations
+
+
+class Letter(sp.Symbol):
+    """« lettres a, b » : une lettre sans valeur, un nombre réel quelconque. Le calcul la garde
+    telle quelle : (a + b)^2 = a^2 + 2ab + b^2."""
+
+    def __new__(cls, name: str):
+        return super().__new__(cls, name, real=True)
+
+    def __getnewargs_ex__(self):
+        return (self.name,), {}
+
+
+def letters_in(expr) -> list[str]:
+    """Les lettres sans valeur dont dépend une formule, dans l'ordre alphabétique."""
+    return sorted(s.name for s in getattr(expr, "free_symbols", ()) if isinstance(s, Letter))
+
+
+def _is_variable(symbol) -> bool:
+    """Ce par rapport à quoi on dérive ou on intègre : x, y, t ou une lettre."""
+    return symbol in (X, Y, T) or isinstance(symbol, Letter)
+
+
 
 _TRANSFORMS = standard_transformations + (
     implicit_multiplication_application,  # "2x", "sin x"
@@ -402,7 +425,7 @@ def derive(expr, *spec):
         raise ExpressionError(f"derive : indiquez la variable, ex. {usage}")
     args = []
     for item in spec:
-        if item in (X, Y, T):
+        if _is_variable(item):
             args.append(item)
         elif isinstance(item, (int, sp.Integer)) and int(item) >= 1 and args:
             args.append(int(item))
@@ -472,8 +495,13 @@ def _is_elementary(expr: sp.Expr) -> bool:
         isinstance(f, _ELEMENTARY) for f in expr.atoms(sp.Function))
 
 
-def _number(value, name: str, usage: str, infinite: bool = False) -> sp.Expr:
+def _number(value, name: str, usage: str, infinite: bool = False,
+            letters: bool = False) -> sp.Expr:
+    """``letters`` : une lettre sans valeur convient aussi (integrale(x, x, 0, a))."""
     value = sp.sympify(value)
+    if letters and not is_matrix(value) and value.free_symbols \
+            and len(letters_in(value)) == len(value.free_symbols):
+        return value
     if infinite and value in (sp.oo, -sp.oo):
         return value
     if is_matrix(value) or value.free_symbols or not value.is_finite:
@@ -482,11 +510,25 @@ def _number(value, name: str, usage: str, infinite: bool = False) -> sp.Expr:
     return value
 
 
+def _generic(expr: sp.Expr) -> sp.Expr:
+    """exp(a x) a pour primitive exp(a x)/a, sauf si a = 0 : pour une lettre quelconque, on
+    garde le cas général plutôt qu'une formule par morceaux."""
+    def general(piecewise):
+        for value, condition in piecewise.args:
+            if condition == sp.true or isinstance(condition, (sp.Ne, sp.And, sp.Or)) \
+                    and letters_in(condition) and not condition.free_symbols & {X, Y, T}:
+                return value
+        return piecewise
+    if not letters_in(expr):
+        return expr
+    return expr.replace(lambda e: isinstance(e, sp.Piecewise), general)
+
+
 def primitive(expr, *spec):
     """primitive(formule, x) : celle qui vaut 0 en 0 (si elle y est définie) ;
     primitive(formule, x, x0, y0) : celle qui vaut y0 en x = x0."""
     usage = "primitive(formule, x) ou primitive(formule, x, 0, 5) (celle qui vaut 5 en x = 0)"
-    if not spec or spec[0] not in (X, Y, T) or len(spec) not in (1, 3):
+    if not spec or not _is_variable(spec[0]) or len(spec) not in (1, 3):
         raise ExpressionError(f"primitive : écrivez {usage}")
     var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
@@ -495,6 +537,7 @@ def primitive(expr, *spec):
         result = _integrate_sums("primitive", expr, var)
     else:
         result = _integrate_odd_root(expr, var) or _integrate("primitive", expr, var)
+    result = _generic(result)
     if not _is_elementary(result.replace(lambda e: isinstance(e, sp.Sum), lambda e: e.function)):
         raise ExpressionError(
             f"primitive : « {format_formula(expr)} » n'a pas de primitive qui s'écrive avec "
@@ -516,20 +559,20 @@ def primitive(expr, *spec):
 def integrale(expr, *spec):
     """integrale(formule, x, a, b) : l'aire (comptée en négatif sous l'axe) entre a et b."""
     usage = "integrale(formule, x, a, b), ex. integrale(x^2, x, 0, 3)"
-    if len(spec) != 3 or spec[0] not in (X, Y, T):
+    if len(spec) != 3 or not _is_variable(spec[0]):
         raise ExpressionError(f"integrale : écrivez {usage}")
     var, expr = spec[0], _formula(expr)
     if is_matrix(expr):
         raise ExpressionError("integrale : la formule doit être un nombre, pas une matrice")
-    a, b = (_number(v, "integrale", usage, infinite=True) for v in spec[1:])
+    a, b = (_number(v, "integrale", usage, infinite=True, letters=True) for v in spec[1:])
     if expr.has(sp.Sum):   # valeur approchée directe (voir _integrate_numeric)
         if expr.free_symbols - {var}:
             raise ExpressionError("integrale : avec une somme, la formule ne doit dépendre que "
                                   f"de {var}")
         result = _integrate_numeric(expr, var, a, b)
-    elif expr.free_symbols - {var}:
+    elif expr.free_symbols - {var} or a.free_symbols or b.free_symbols:
         # integrale(f(x, y), x, 0, 1) : une fonction de y, exacte seulement
-        result = _integrate("integrale", expr, (var, a, b))
+        result = _generic(_integrate("integrale", expr, (var, a, b)))
         if result.has(sp.Integral):
             raise ExpressionError(f"integrale : impossible de calculer {usage}")
         return result
@@ -839,6 +882,9 @@ def racines(expr, *spec):
         poly = sp.Poly(sp.expand(expr), var)
     except sp.PolynomialError:
         poly = None
+    if missing := [name for name in letters_in(expr) if name != var.name]:
+        raise ExpressionError(f"racines : la formule contient {missing[0]}, une lettre sans "
+                              f"valeur ; donnez-lui en une, ex. {missing[0]} = 2")
     if poly is None or poly.free_symbols - {var} or not poly.is_univariate and poly.degree() > 0:
         raise ExpressionError(f"racines : la formule doit être un polynôme en {var} (des "
                               f"puissances entières de {var}, comme {var}^3 - 2{var} + 1)")
@@ -1009,6 +1055,15 @@ class Expression:
         """Courbe qui dépend du temps t : dessinée en 2D et animée."""
         return T in self.variables and not self.is_parametric and self.coords != "nuage"
 
+    def with_value(self, letter: Letter, value: sp.Expr) -> Expression:
+        """La même fonction, une fois que la lettre a reçu une valeur."""
+        expr = self.expr.subs(letter, value)
+        if letters_in(expr) or is_matrix(expr) and self.variables != (T,):
+            func = _not_drawable
+        else:
+            func = lambdify_numpy(self.variables, list(expr) if is_matrix(expr) else expr)
+        return replace(self, expr=expr, _func=func)
+
     def evaluate_xy(self, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Points (x, y) d'une courbe paramétrée pour les valeurs ``t`` (NaN si non définis)."""
         return _evaluate_pair(self._func, t)
@@ -1118,6 +1173,8 @@ def parse_constant(
     source = text.strip()
     lead = len(text) - len(text.lstrip())
     expr = parse(text, ("x", "y", "t"), functions, constants).expr
+    if expr.free_symbols and len(letters_in(expr)) == len(expr.free_symbols):
+        return expr   # Δ = b^2 - 4 a c : une formule sur des lettres sans valeur
     if expr.free_symbols:
         params = ("x, y" if Y in expr.free_symbols
                   else "x, t" if T in expr.free_symbols else "x")
@@ -1409,15 +1466,25 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
         allowed = set(symbols)
     allowed |= set((state or {}).values())
 
-    unknown = sorted(str(s) for s in expr.free_symbols - allowed)
+    unknown = sorted(str(s) for s in expr.free_symbols - allowed if not isinstance(s, Letter))
+    # SymPy lit un mot inconnu lettre par lettre (vitese = v i t e s e) : on cite le mot tapé.
+    if words := _misread_words(source, names, unknown):
+        unknown = words
     if unknown:
         # On souligne le premier nom inconnu trouvé tel quel dans la formule.
         spans = sorted(s for s in (name_span(original, n) for n in unknown) if s)
-        raise ExpressionError(f"variable inconnue : {', '.join(unknown)}",
+        advice = ""
+        if all(len(name) == 1 for name in unknown):
+            advice = (f" (pour un calcul avec des lettres sans valeur, écrivez au-dessus : "
+                      f"lettres {', '.join(unknown)})")
+        raise ExpressionError(f"variable inconnue : {', '.join(unknown)}{advice}",
                               spans[0] if spans else whole)
     if state:
         if is_matrix(expr):
             raise ExpressionError("l'équation doit donner un nombre, pas une matrice", whole)
+        return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
+
+    if letters_in(expr):   # se calcule, mais ne se dessine pas tant qu'une lettre est libre
         return Expression(text=text, expr=expr, variables=symbols, _func=_not_drawable)
 
     if is_matrix(expr) and symbols == (T,):
@@ -1461,6 +1528,20 @@ def _parse(source, original, text, variables, functions, constants, force_surfac
     except Exception as exc:
         raise ExpressionError(f"impossible de calculer : {original}", whole) from exc
     return expression
+
+
+def _misread_words(source: str, names: Mapping, unknown: list[str]) -> list[str]:
+    """Les mots inconnus que SymPy a découpés : ceux qui donnent une variable inconnue, ou qui
+    mêlent une lettre déclarée à autre chose que des lettres et x, y, t (« ab » reste a × b)."""
+    words = []
+    for word in re.findall(r"(?<!\w)[^\W\d_]{2,}(?!\w)", source):
+        if word in names or word in words:
+            continue
+        declared = [isinstance(names.get(char), Letter) for char in word]
+        free = [known or char in "xyt" for known, char in zip(declared, word)]
+        if any(char in unknown for char in word) or any(declared) and not all(free):
+            words.append(word)
+    return words
 
 
 def _not_drawable(*args):

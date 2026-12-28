@@ -83,6 +83,9 @@ trace(h {palette: plasma})
   graphique (sinon la plus longue des durées des courbes).
 - `nom = valeur` : une variable (un nombre, ex. `lgt = 2`, `a = 2 pi`), utilisable ensuite
   dans les fonctions et les autres variables.
+- `lettres a, b` déclare des lettres sans valeur, pour le calcul formel :
+  `affiche(developpe((a + b)^2))` donne a² + 2ab + b². Écrire ensuite `a = 2` leur donne une valeur
+  (nécessaire pour dessiner).
 - Lettres grecques autorisées dans les noms (`λ = 3`, `ω(x) = …`), `π` = `pi`.
   Saisie : `\lambda` puis espace → `λ`, ou **Insertion › Lettres grecques** (Ctrl+G).
 - `trace(h, f)` : les fonctions à dessiner, dans cet ordre. **Sans `trace`, rien n'est dessiné** ;

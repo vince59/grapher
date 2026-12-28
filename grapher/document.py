@@ -49,6 +49,8 @@ from grapher.expression import (
     Y,
     Expression,
     ExpressionError,
+    Letter,
+    letters_in,
     as_function,
     derivative,
     grid,
@@ -65,7 +67,8 @@ from grapher.expression import (
     variant_message,
 )
 
-KEYWORDS = {"trace", "affiche", "print", "écris", "ecris", "format", "animation"}
+KEYWORDS = {"trace", "affiche", "print", "écris", "ecris", "format", "animation",
+            "lettres"}
 VARIABLE_ROLES = {
     "x": "la variable des fonctions",
     "y": "la deuxième variable des surfaces",
@@ -76,6 +79,8 @@ RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNI
             | BASE_FUNCTIONS
             | VARIABLES.keys() | KEYWORDS | PYTHON_KEYWORDS)
 
+# lettres a, b : des lettres sans valeur, pour calculer avec.
+LETTERS = re.compile(r"^\s*(lettres?)\s+(?![=(\s])(.*)$")
 # écris(z^2 + 1 = 0) : la formule est montrée, jamais calculée.
 WRITE = re.compile(r"^\s*([ée]cris)\s*\((.*)\)\s*$")
 HEADER = re.compile(r"^(?!\s*[ée]cris\s*\(.*\)\s*$)"            # écris(f(x) = 2) n'en est pas une
@@ -276,7 +281,12 @@ class Document:
         Pour une variable : sa valeur, « a = 2pi ≈ 6.28319 ».
         """
         if token in self.constants:
-            return f"{token} = {format_value(self.constants[token])}"
+            value = self.constants[token]
+            if value == Letter(token):
+                return f"{token} : une lettre sans valeur"
+            if letters_in(value):
+                return f"{token} = {format_formula(value)}"
+            return f"{token} = {format_value(value)}"
         match = _TRACE_ARG.fullmatch(token)
         if not match or match.group(1) not in self.lambdas:
             return None
@@ -481,6 +491,7 @@ def _open_brackets(line: str) -> int:
 def _is_statement(line: str) -> bool:
     """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
     return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, WRITE, FORMAT_LINE,
+                                                    LETTERS,
                                                     ANIMATION_LINE, ODE_LINE))
 
 
@@ -530,6 +541,9 @@ def parse_document(text: str, redefine: bool = False) -> Document:
             starts.setdefault(condition.group(1), []).append((number, condition))
     start_lines = {number for found in starts.values() for number, _ in found}
     for number, line in lines:
+        if letters := LETTERS.match(line):
+            for name in _WORD.findall(letters.group(2)):
+                declared.setdefault(name, number)
         definition = HEADER.match(line) or VARDEF.match(line)
         if definition and definition.group(1) not in RESERVED:
             declared.setdefault(definition.group(1), number)
@@ -539,7 +553,8 @@ def parse_document(text: str, redefine: bool = False) -> Document:
     failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
     traces: list[TraceItem] = []           # chaque fonction citée par trace(...)
     # Chaque affiche(...), évalué à la fin, avec le format par défaut en vigueur à sa ligne.
-    displays: list[tuple[int, re.Match, NumberFormat | None]] = []
+    # Le dernier élément : les définitions qui dépendent alors de lettres sans valeur.
+    displays: list[tuple[int, re.Match, NumberFormat | None, tuple[dict, dict]]] = []
     number_format: NumberFormat | None = None   # fixé par une ligne « format {…} »
     animation: list[tuple[int, list]] = []  # lignes « animation {…} », évaluées à la fin
     last_function: str | None = None       # pour suggérer où placer une propriété
@@ -555,7 +570,8 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                     raise ExpressionError(
                         f'{display.group(1)} : indiquez quoi afficher, ex. affiche("a = ", a)',
                         (display.start(1), len(line)))
-                displays.append((number, display, number_format))
+                displays.append((number, display, number_format,
+                                 _with_letters(functions, constants)))
                 continue
 
             if write := WRITE.match(line):
@@ -568,6 +584,10 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                     raise ExpressionError(
                         f"{word} : formule illisible, vérifiez les parenthèses et les signes, "
                         f"ex. {word}(2x + 1 = 7)", _content_span(write, 2))
+                continue
+
+            if letters := LETTERS.match(line):
+                _declare_letters(letters, doc, functions, constants, failed, redefine)
                 continue
 
             if fmt_line := FORMAT_LINE.match(line):
@@ -651,8 +671,13 @@ def parse_document(text: str, redefine: bool = False) -> Document:
             for i, char in enumerate(new_name):
                 if message := variant_message(char):
                     raise ExpressionError(message, (name_cols[0] + i, name_cols[0] + i + 1))
+            # « a = 3 » après « lettres a » : la lettre reçoit une valeur.
+            letter = constants.get(new_name) if definition.re is VARDEF else None
+            letter = letter if isinstance(letter, Letter) and letter.name == new_name else None
             if new_name in functions or new_name in constants or new_name in failed:
-                if not redefine:
+                if letter is not None:
+                    pass
+                elif not redefine:
                     raise ExpressionError(f"« {new_name} » est déjà définie", name_cols)
                 _forget(new_name, doc, functions, constants, failed)
             name = new_name   # à partir d'ici, une erreur marque ce nom « en erreur »
@@ -661,7 +686,10 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                 source, offset = definition.group(2), definition.start(2)
                 try:
                     _check_names(source, name, number, functions, constants, failed, declared)
-                    constants[name] = parse_constant(source, name, functions, constants)
+                    value = parse_constant(source, name, functions, constants)
+                    if letter is not None:
+                        _give_value(letter, value, doc, functions, constants)
+                    constants[name] = value
                 except ExpressionError as exc:
                     raise exc.shifted(offset)
                 continue
@@ -722,8 +750,11 @@ def parse_document(text: str, redefine: bool = False) -> Document:
         doc.traced = _resolve_traces(traces, doc, failed)
     for number, props in animation:
         _set_animation(props, number, doc)
-    for number, display, number_format in displays:
-        evaluated = _evaluate_display(display, number, doc, failed, number_format)
+    for number, display, number_format, (own_functions, own_constants) in displays:
+        # Au-dessus de « a = 3 », affiche(…) garde la lettre a.
+        known = replace(doc, lambdas={**functions, **own_functions},
+                        constants={**constants, **own_constants})
+        evaluated = _evaluate_display(display, number, known, failed, number_format)
         if evaluated is not None:
             parts, latex = evaluated
             doc.outputs.append((number, "".join(text for text, _ in parts)))
@@ -731,6 +762,78 @@ def parse_document(text: str, redefine: bool = False) -> Document:
             doc.output_latex[number] = latex
     doc.errors.sort(key=lambda e: e[0])
     return doc
+
+
+_WORD = re.compile(r"[^\W\d]\w*")
+
+
+def _declare_letters(line: re.Match, doc: Document, functions, constants, failed,
+                     redefine: bool) -> None:
+    """« lettres a, b » : chaque nom devient une lettre sans valeur."""
+    for part in re.finditer(r"[^,;\s]+", line.group(2)):
+        name = part.group()
+        span = (line.start(2) + part.start(), line.start(2) + part.end())
+        if not _WORD.fullmatch(name):
+            raise ExpressionError(
+                f"lettres : « {name} » n'est pas un nom, écrivez par exemple lettres a, b", span)
+        if name in VARIABLES:
+            raise ExpressionError(f"lettres : « {name} » se calcule déjà sans valeur, inutile de "
+                                  "l'écrire ici", span)
+        if name in RESERVED:
+            raise ExpressionError(_reserved_message(name), span)
+        for i, char in enumerate(name):
+            if message := variant_message(char):
+                raise ExpressionError(message, (span[0] + i, span[0] + i + 1))
+        if constants.get(name) == Letter(name):
+            continue
+        if name in functions or name in constants or name in failed:
+            if not redefine:
+                raise ExpressionError(f"« {name} » est déjà définie", span)
+            _forget(name, doc, functions, constants, failed)
+        constants[name] = Letter(name)
+
+
+def _with_letters(functions, constants) -> tuple[dict, dict]:
+    """Les fonctions et les variables qui dépendent, à cet endroit, de lettres sans valeur."""
+    if not any(isinstance(value, Letter) for value in constants.values()):
+        return {}, {}
+    return tuple({name: value for name, value in known.items() if letters_in(value)}
+                 for known in (functions, constants))
+
+
+def _give_value(letter: Letter, value: sp.Expr, doc: Document, functions, constants) -> None:
+    """« a = 3 » : ce qui a été défini avec la lettre a prend cette valeur."""
+    def check(name: str, expr) -> None:
+        if expr.has(sp.zoo, sp.nan):
+            raise ExpressionError(f"avec {letter.name} = {format_formula(value)}, "
+                                  f"« {name} » n'a plus de valeur")
+
+    if is_matrix(value):
+        if any(letter in v.free_symbols for n, v in (*functions.items(), *constants.items())
+               if n != letter.name):
+            raise ExpressionError(f"« {letter.name} » sert déjà de nombre dans une formule : elle "
+                                  "ne peut pas devenir une matrice")
+        return
+    new_functions = {name: sp.Lambda(f.variables, f.expr.subs(letter, value))
+                     for name, f in functions.items() if letter in f.free_symbols}
+    new_constants = {name: v.subs(letter, value) for name, v in constants.items()
+                     if name != letter.name and letter in v.free_symbols}
+    for name, f in new_functions.items():
+        check(name, f.expr)
+    for name, v in new_constants.items():
+        check(name, v)
+    functions.update(new_functions)
+    constants.update(new_constants)
+    doc.functions = [replace(f, expression=f.expression.with_value(letter, value))
+                     if letter in f.expression.expr.free_symbols else f for f in doc.functions]
+
+
+def _without_value(name: str, letters: list[str]) -> str:
+    """Pourquoi une formule à lettres ne se dessine pas."""
+    what = (f"est une lettre" if letters == [name] else
+            f"contient {', '.join(letters)}, {'une lettre' if len(letters) == 1 else 'des lettres'}")
+    return (f"« {name} » {what} sans valeur : pour la dessiner, écrivez "
+            f"par exemple {letters[0]} = 2")
 
 
 def _set_animation(props, number: int, doc: Document) -> None:
@@ -890,7 +993,7 @@ def _evaluate_display(display: re.Match, number: int, doc: Document, failed,
             source, fmt = piece, number_format
             if local := _LOCAL_FORMAT.fullmatch(piece):
                 source, fmt = _local_format(local, base + start, number, doc, number_format)
-            expr = _display_value(source, doc, failed, formula=fmt is None)
+            expr = _display_value(source, doc, failed, formula=local is None)
             if expr.free_symbols:   # une formule : affiche(developpe(f(x)))
                 expr = _exact_odes(expr, doc)
                 pieces.append((format_formula(expr), None))
@@ -1096,6 +1199,10 @@ def _display_value(source: str, doc: Document, failed, formula: bool = False) ->
         if formula:
             return expr
         variables = sorted(str(s) for s in expr.free_symbols)
+        if letters_in(expr):
+            raise ExpressionError(f"format s'applique à un nombre : « {source.strip()} » contient "
+                                  f"{variables[0]}, qui n'a pas de valeur",
+                                  name_span(source, variables[0]))
         raise ExpressionError(
             f"« {source.strip()} » dépend de {', '.join(variables)} : affichez une valeur "
             f"précise, ex. f(2) plutôt que f(x)", name_span(source, variables[0])
@@ -1135,6 +1242,9 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             error = f"« {arg} » est déjà cité (ligne {seen[arg]})"
         elif name in failed:
             error = f"« {name} » est en erreur (ligne {failed[name]})"
+        elif free := letters_in(doc.constants.get(name) if name in doc.constants
+                                else doc.lambdas.get(name)):
+            error = _without_value(name, free)
         elif name in doc.constants and arg == name and _is_long_vector(doc.constants[name]):
             func, error = _sampled_function(name, doc.constants[name], item, number, doc)
         elif name in doc.constants:
@@ -1277,6 +1387,10 @@ def _ode_function(ode_line: re.Match, number: int, starts, doc: Document, functi
                      declared)
         equation = parse(rhs, ("x", "t"), functions, constants,
                          state={str(s): s for s in state})
+        if free := letters_in(equation.expr):
+            raise ExpressionError(
+                f"une équation différentielle se calcule pas à pas, avec des nombres : donnez "
+                f"d'abord une valeur à {free[0]}, ex. {free[0]} = 2")
     except ExpressionError as exc:
         if rhs != source:   # positions décalées par le remplacement : toute la formule
             exc.span = None
