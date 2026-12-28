@@ -497,7 +497,7 @@ def _logical_lines(lines: list[str], doc: Document) -> list[tuple[int, str]]:
     while i < len(lines):
         number, text = i + 1, lines[i]
         segments = [(number, 0, len(text))]
-        while (_open_brackets(text) > 0 and i + 1 < len(lines) and lines[i + 1].strip()
+        while (_open_brackets(text) > 0 and not WRITE.match(text) and i + 1 < len(lines) and lines[i + 1].strip()
                and not _is_statement(lines[i + 1])):
             i += 1
             segments.append((i + 1, len(text) + 1, len(lines[i])))

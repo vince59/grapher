@@ -16,6 +16,7 @@ from grapher.document import COLORS, LINE_STYLES, PALETTES, parse_document
 from grapher.editor import BACKGROUNDS, STYLES, classify_line
 from grapher.expression import FUNCTIONS
 from grapher.greek import GREEK
+from grapher.symboles import SYMBOLES
 
 # Description et exemple de chaque fonction prédéfinie.
 FUNCTION_HELP: dict[str, tuple[str, str]] = {
@@ -261,6 +262,7 @@ SHORTCUTS: list[tuple[str, str]] = [
     ("Ctrl+S / Ctrl+Maj+S", "enregistrer tout de suite / enregistrer sous"),
     ("F1", "cette aide"),
     ("Ctrl+G", "fenêtre des lettres grecques (cliquer pour insérer)"),
+    ("Ctrl+Maj+G", "fenêtre des symboles : ensembles et logique (cliquer pour insérer)"),
     ("\\lambda puis espace", "insère λ (\\Lambda : Λ) ; de même \\phi, \\omega, \\Delta…"),
     ("Molette", "zoom (2D et 3D)"),
     ("Glisser", "2D : déplacer la vue — 3D : tourner autour de la surface"),
@@ -341,6 +343,11 @@ def help_html() -> str:
         [[f'<span style="font-size:14pt">{g.lower}&nbsp;&nbsp;{g.upper}</span>', g.name,
           f"<code>\\{g.key}</code> <code>\\{g.key.capitalize()}</code>", escape(g.meaning)]
          for g in GREEK],
+    )
+    symbol_table = _table(
+        ["Symbole", "Mots", "Raccourci", "Se lit"],
+        [[f'<span style="font-size:14pt">{s.sign}</span>', f"<code>{s.phrases[0]}</code>",
+          f"<code>\\{s.key}</code>", escape(s.spoken)] for s in SYMBOLES],
     )
     examples = "".join(
         f'<h3>{escape(title)} <a href="copy:{i}">Copier</a></h3>{code_html(text)}'
@@ -647,6 +654,25 @@ définies. C'est l'instruction pour noter l'énoncé d'un exercice ou une étape
 écris(y\'\' + y = 0)                # une équation différentielle
 écris("Soit ", u = 3v, " et ", v != 0)
 ''')}
+
+<h3>Ensembles et logique dans écris</h3>
+<p>Dans <code>écris(…)</code>, des mots français deviennent des symboles : <code>x dans R</code>
+s'affiche x ∈ ℝ. Les symboles eux-mêmes sont acceptés aussi : par leur raccourci puis espace, ou
+par <b>Insertion › Symboles</b> (Ctrl+Maj+G).</p>
+{code_html('''écris(pour tout x dans R, x^2 >= 0)     # ∀ x ∈ ℝ, x² ≥ 0
+écris(il existe n dans N, n > 10)       # ∃ n ∈ ℕ, n > 10
+écris(x = 2 implique x^2 = 4)           # x = 2 ⇒ x² = 4
+écris(S = {1; 2} union [3; 5[)          # un ensemble et un intervalle
+écris({x dans R* tel que 1/x < 2})      # R* : sans 0 ; R+ : positifs ; R*+ : les deux
+écris(x < 0 ou x > 1)
+''')}
+<ul>
+<li><code>N Z D Q R C</code> désignent les ensembles de nombres seulement après
+<code>dans</code> ou <code>inclus dans</code>. Ailleurs, ce sont des lettres ordinaires.</li>
+<li><code>[0; 1]</code> est un intervalle après <code>dans</code> ou à côté de
+<code>union</code>, <code>inter</code>, <code>privé de</code> ; ailleurs, c'est un vecteur.</li>
+</ul>
+{symbol_table}
 
 <h3>Présenter les nombres : format</h3>
 <p><code>format(valeur {{…}})</code> arrondit et présente un nombre dans <code>affiche</code>.

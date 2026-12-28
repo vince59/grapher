@@ -35,6 +35,7 @@ from grapher.expression import CONSTANTS, FUNCTIONS, SPECIAL_FUNCTIONS, VARIABLE
 from grapher.bases import BASE_FUNCTIONS
 from grapher.units import UNIT_FUNCTIONS, unit_spans
 from grapher.greek import SHORTCUTS
+from grapher.symboles import MOTS, RACCOURCIS
 
 _TOKEN = re.compile(r"(?P<num>\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|(?P<id>[^\W\d]\w*'*)")
 _BRACE_PROPERTY = re.compile(   # dans trace : « {clé: valeur, légende: "texte, libre"} »
@@ -132,6 +133,9 @@ def classify_line(
         tokens(display.group(2), display.start(2))
         if "{" in display.group(2):   # format(a {décimales: 2})
             brace_properties(display.group(2), display.start(2))
+        if display.re is WRITE:   # écris(pour tout x dans R, …)
+            for word in MOTS.finditer(display.group(2)):
+                spans.append((display.start(2) + word.start(), len(word.group()), "keyword"))
         for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
             spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
         return spans
@@ -403,11 +407,12 @@ class Editor(QPlainTextEdit):
         cursor = self.textCursor()
         before = cursor.block().text()[: cursor.positionInBlock()]
         match = _GREEK_SHORTCUT.search(before)
-        if not match or match.group(1) not in SHORTCUTS:
+        letter = match and (SHORTCUTS | RACCOURCIS).get(match.group(1))   # \lambda, \dans
+        if not letter:
             return False
         cursor.movePosition(QTextCursor.MoveOperation.Left,
                             QTextCursor.MoveMode.KeepAnchor, len(match.group(0)))
-        cursor.insertText(SHORTCUTS[match.group(1)])
+        cursor.insertText(letter)
         self.setTextCursor(cursor)
         return True
 

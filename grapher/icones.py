@@ -20,6 +20,8 @@ DESSINS = {
     "texte": '<path d="M5 7V4h14v3M12 4v16M9 20h6"/>',
     "code": '<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/><path d="M14 4l-4 16" stroke="#2f7fc1"/>',
     "grec": '<path d="M19 5c-2 8-6 14-10 14-3 0-5-3-5-7s2-7 5-7c5 0 6 14 11 14"/>',
+    # Le signe ∈.
+    "symboles": '<path d="M18 5h-5a7 7 0 0 0 0 14h5"/><path d="M6 12h12" stroke="#2f7fc1"/>',
     "recentrer": _CADRE + '<circle cx="12" cy="12" r="2.5" stroke="#2f7fc1"/>',
     "agrandir": '<path d="M14 4h6v6M10 20H4v-6"/><path d="M20 4l-7 7M4 20l7-7" stroke="#2f7fc1"/>',
     "comprendre": '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2z"/>'

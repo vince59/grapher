@@ -19,6 +19,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 from grapher.greek import GREEK
+from grapher.symboles import LATEX, NOMBRES, PHRASES
 
 
 class NotationError(ValueError):
@@ -71,6 +72,9 @@ _UNARY = 50
 
 
 class Parser:
+    BINARY = _BINARY             # opérateur -> priorité
+    COMPARISONS = _COMPARISONS
+
     def __init__(self, tokens: list[Token]):
         self.tokens = tokens
         self.pos = 0
@@ -95,7 +99,7 @@ class Parser:
         """Comparaisons enchaînées (0 < x < 1), au niveau le plus bas."""
         first = self.binary(0)
         operands, ops = [first], []
-        while (token := self.peek()) is not None and token.text in _COMPARISONS:
+        while (token := self.peek()) is not None and token.text in self.COMPARISONS:
             self.take()
             ops.append(token.text)
             operands.append(self.binary(0))
@@ -111,8 +115,8 @@ class Parser:
             token = self.peek()
             if token is None:
                 return left
-            if token.kind == "op" and token.text in _BINARY:
-                bp = _BINARY[token.text]
+            if token.kind != "string" and token.text in self.BINARY:
+                bp = self.BINARY[token.text]
                 if bp <= min_bp:
                     return left
                 self.take()   # ^ : la droite se lit d'abord (2^3^2 = 2^(3^2))
@@ -310,7 +314,8 @@ def _strip(node):
 
 def _is_atom(node) -> bool:
     """Se lit sans parenthèses devant un exposant ou une factorielle."""
-    return node[0] in ("num", "name", "paren", "call", "matrix", "index", "fact") \
+    return node[0] in ("num", "name", "paren", "call", "matrix", "index", "fact",
+                       "sets", "set", "vide", "interval") \
         and not (node[0] == "num" and node[1].lower().startswith(("0x", "0b", "0o")))
 
 
@@ -406,7 +411,17 @@ def _call(name: str, args: list) -> str:
 
 
 _OPERATOR = {"+": "+", "-": "-", "<<": "\\ll", ">>": "\\gg"}
-_COMPARE = {"<": "<", ">": ">", "<=": "\\leq", ">=": "\\geq", "==": "=", "!=": "\\neq"}
+_COMPARE = {"<": "<", ">": ">", "<=": "\\leq", ">=": "\\geq", "==": "=", "!=": "\\neq"} \
+    | {sign: LATEX[sign] for sign in "∈∉⊂⊄"}
+
+
+_TIGHT = {LATEX[sign] for sign in "⊂⊄∪∩∖"}
+
+
+def _spaced(left: str, sign: str, right: str) -> str:
+    """« a = b » ; ziamath colle ⊂, ∪, ∩ et ∖ à leurs voisins : on les écarte."""
+    gap = " \\; " if sign in _TIGHT else " "
+    return f"{left}{gap}{sign}{gap}{right}"
 
 
 def latex(node) -> str:
@@ -439,9 +454,13 @@ def latex(node) -> str:
     if kind == "cmp":
         out = latex(node[1][0])
         for op, operand in zip(node[2], node[1][1:]):
-            out += f" {_COMPARE[op]} {latex(operand)}"
+            out = _spaced(out, _COMPARE[op], latex(operand))
         return out
+    if kind != "bin":
+        return _write_latex(node)
     op, left, right = node[1], node[2], node[3]
+    if op in _SET_OPERATORS:
+        return _spaced(latex(left), LATEX[op], latex(right))
     if op == "/":
         return f"\\frac{{{latex(_strip(left))}}}{{{latex(_strip(right))}}}"
     if op == "^":
@@ -465,12 +484,275 @@ def formula_latex(source: str) -> str:
     return latex(parse_formula(source))
 
 
+# ---------------------------------------------------------------------------- écris(…)
+# Mêmes formules, plus ce qui ne se calcule pas : = et ses voisins, ensembles, logique.
+_WRITE_TOKEN = re.compile(r"""
+    (?P<string>"[^"]*"|«[^»]*»)
+  | (?P<sym><=>|=>|∃!|[∈∉⊂⊄∪∩∖\\∅∀∃⇒⇔ℕℤ𝔻ℚℝℂ{}|])
+  | (?P<op>[≤≥≠∞]|(?<![=<>!])=(?![=>]))
+""", re.VERBOSE)
+_SAME = {"<=>": "⇔", "=>": "⇒", "\\": "∖", "≤": "<=", "≥": ">=", "≠": "!=", "=": "==",
+         "∞": "infini"}
+_SETS = set(NOMBRES.values())
+_SET_OPERATORS = {"∪", "∩", "∖"}
+_RELATIONS = {"∈", "∉", "⊂", "⊄"}
+_LOGIC = [("⇔",), ("⇒",), ("ou",), ("et",)]   # du moins au plus serré
+
+
+def _write_tokens(source: str) -> list[Token]:
+    raw, pos = [], 0
+    while pos < len(source):
+        match = _WRITE_TOKEN.match(source, pos) or _TOKEN.match(source, pos)
+        if not match:
+            raise NotationError(f"caractère inattendu : {source[pos]!r}")
+        if match.lastgroup != "space":
+            text = match.group()
+            kind = "name" if text == "∞" else match.lastgroup
+            raw.append(Token(kind, text if kind == "string" else _SAME.get(text, text)))
+        pos = match.end()
+    tokens, i = [], 0
+    while i < len(raw):
+        for words, sign in PHRASES:   # « pour tout » -> ∀
+            if tuple(t.text for t in raw[i:i + len(words)] if t.kind == "name") == words:
+                tokens.append(Token("sym", sign))
+                i += len(words)
+                break
+        else:
+            token = raw[i]
+            before = tokens[-1] if tokens else None
+            # « x = 2 ou x = 3 » : le mot entre deux énoncés ; ou(1, 0) reste la fonction.
+            if token.text in ("et", "ou") and before is not None and (
+                    before.kind in ("number", "name", "string")
+                    or before.text in {")", "]", "[", "}", "!", "∅"} | _SETS
+                    or before.text in ("*", "+", "-")   # x dans R* et x > 0
+                    and not (i + 1 < len(raw) and raw[i + 1].text == "(")):
+                token = Token("sym", token.text)
+            tokens.append(token)
+            i += 1
+    return tokens
+
+
+def _like(node, other):
+    """``node`` lu comme son voisin d'égalité : à côté d'un ensemble, [1; 2] est un intervalle ;
+    à côté de ℝ*, la lettre R est ℝ."""
+    if other[0] == "sets":
+        if node[0] == "name" and node[1] in NOMBRES:
+            return ("sets", NOMBRES[node[1]], "")
+        if node[0] == "bin" and node[1] in _SET_OPERATORS:
+            return ("bin", node[1], _like(node[2], other), _like(node[3], other))
+    is_set = other[0] in ("sets", "interval", "set", "vide") \
+        or other[0] == "bin" and other[1] in _SET_OPERATORS
+    if is_set and _is_column(node) and len(node[1]) == 2:
+        return ("interval", "[", node[1][0][0], node[1][1][0], "]")
+    return node
+
+
+class WriteParser(Parser):
+    """Le contenu de écris(…). Nœuds en plus :
+      ("list", [n…], [séparateur…])  ("logic", op, a, b)  ("quant", "∀", n)
+      ("set", n ou None)  ("interval", "[", a, b, "[")  ("sets", "ℝ", "*+")  ("vide",)"""
+
+    BINARY = _BINARY | {"∪": 10, "∩": 12, "∖": 10}
+    COMPARISONS = _COMPARISONS | _RELATIONS
+
+    def __init__(self, tokens: list[Token]):
+        super().__init__(tokens)
+        self.letters = False     # N, R… désignent les ensembles de nombres (après « dans »)
+        self.after_set = False   # [0; 1] est un intervalle, pas un vecteur
+        self.in_bounds = False   # dans ]a; b[, le crochet ferme l'intervalle
+
+    def parse(self):
+        node = self.items(None)
+        if self.peek() is not None:
+            raise NotationError(f"en trop : {self.peek().text!r}")
+        return node
+
+    def _with(self, reader, letters=False, after_set=False, in_bounds=False):
+        saved = self.letters, self.after_set, self.in_bounds
+        self.letters, self.after_set, self.in_bounds = letters, after_set, in_bounds
+        try:
+            return reader()
+        finally:
+            self.letters, self.after_set, self.in_bounds = saved
+
+    def _at(self, *texts: str) -> bool:
+        token = self.peek()
+        return token is not None and token.kind != "string" and token.text in texts
+
+    def items(self, closing: str | None):
+        """Énoncés à la suite : séparés par « , », ou enchaînés (… tel que …, … il existe …)."""
+        nodes, separators = [self.logic(0)], []
+        while self.peek() is not None and not (closing and self._at(closing)):
+            if self._at(",", ";", "|"):
+                separators.append(self.take().text)
+            elif self._at("∀", "∃", "∃!"):
+                separators.append("")
+            else:
+                raise NotationError(f"en trop : {self.peek().text!r}")
+            nodes.append(self.logic(0))
+        return ("list", nodes, separators) if separators else nodes[0]
+
+    def logic(self, level: int):
+        if level == len(_LOGIC):
+            if self._at("∀", "∃", "∃!"):
+                return ("quant", self.take().text, self.logic(level))
+            return self.relation()
+        node = self.logic(level + 1)
+        while self._at(*_LOGIC[level]) and self.peek().kind == "sym":
+            node = ("logic", self.take().text, node, self.logic(level + 1))
+        return node
+
+    def expression(self):   # entre parenthèses, arguments d'une fonction
+        return self._with(lambda: self.logic(0))
+
+    def relation(self):
+        operands, ops = [self.binary(0)], []
+        while self._at(*self.COMPARISONS):
+            op = self.take().text
+            ops.append(op)
+            within = op in _RELATIONS
+            operands.append(self._with(lambda: self.binary(0), letters=within,
+                                       after_set=within))
+        for i in range(len(ops) - 1, -1, -1):   # N inclus dans Z : ℕ ⊂ ℤ
+            left = operands[i]
+            if ops[i] in ("⊂", "⊄") and operands[i + 1][0] == "sets" \
+                    and left[0] == "name" and left[1] in NOMBRES:
+                operands[i] = ("sets", NOMBRES[left[1]], "")
+        for i, op in enumerate(ops):   # R* = R privé de {0} ; [0; 2] inter [1; 5] = [1; 2]
+            if op in ("==", "!="):
+                left, right = operands[i:i + 2]
+                operands[i:i + 2] = _like(left, right), _like(right, left)
+        return ("cmp", operands, ops) if ops else operands[0]
+
+    def _starts_term(self, token) -> bool:
+        if self.in_bounds and token is not None and token.text == "[":
+            return False
+        return super()._starts_term(token)
+
+    def postfix(self, node):
+        if self.in_bounds and self._at("["):
+            return node
+        if node[0] in ("sets", "interval", "set", "vide"):
+            return node
+        return super().postfix(node)
+
+    def primary(self):
+        token = self.peek()
+        if token is None or token.kind == "string":
+            return super().primary()
+        if token.text == "∅":
+            self.take()
+            return ("vide",)
+        if token.text == "{":
+            self.take()
+            inside = None if self._at("}") else self._with(lambda: self.items("}"))
+            self.take("}")
+            return ("set", inside)
+        if token.text == "(":   # (x, y) dans R^2 ; x dans (N union Z)
+            self.take()
+            inner = self.binary(0) if self.letters else self._with(lambda: self.items(")"))
+            self.take(")")
+            return ("paren", inner)
+        following = self.tokens[self.pos + 1] if self.pos + 1 < len(self.tokens) else None
+        if token.text in _SETS or self.letters and token.text in NOMBRES \
+                and not (following is not None and following.text == "("):
+            self.take()
+            return ("sets", NOMBRES.get(token.text, token.text), self._marks())
+        if token.text in NOMBRES:   # R* = … : la marque suffit
+            self.take()
+            if marks := self._marks():
+                return ("sets", NOMBRES[token.text], marks)
+            self.pos -= 1
+        if token.text == "]":
+            return self.interval()
+        if token.text == "[":
+            return self.bracket()
+        return super().primary()
+
+    def _marks(self) -> str:
+        """« *+ » de R*+ ; dans R + 1, le + n'en est pas un."""
+        end = self.pos
+        while end < len(self.tokens) and self.tokens[end].text in ("*", "+", "-"):
+            end += 1
+        after = self.tokens[end] if end < len(self.tokens) else None
+        if after is not None and (after.kind in ("number", "name", "string")
+                                  or after.text in {"(", "[", "{", "∅"} | _SETS):
+            return ""
+        marks = "".join(t.text for t in self.tokens[self.pos:end])
+        self.pos = end
+        return marks
+
+    def interval(self):
+        opening = self.take().text
+        low = self._with(lambda: self.binary(0), in_bounds=True)
+        if not self._at(";", ","):
+            raise NotationError("attendu « ; »")
+        self.take()
+        high = self._with(lambda: self.binary(0), in_bounds=True)
+        if not self._at("[", "]"):
+            raise NotationError("attendu « [ » ou « ] »")
+        return ("interval", opening, low, high, self.take().text)
+
+    def bracket(self):
+        """« [ » ouvre un intervalle après « dans », à côté d'une union, ou s'il finit par
+        « [ » ; sinon un vecteur ou une matrice."""
+        start = self.pos
+        united = start > 0 and self.tokens[start - 1].text in _SET_OPERATORS
+        try:
+            interval = self.interval()
+            if self.after_set or united or interval[4] == "[" or self._at(*_SET_OPERATORS):
+                return interval
+        except NotationError:
+            pass
+        self.pos = start
+        self.take("[")
+        return self._with(self.matrix)
+
+
+def _write_latex(node) -> str:
+    """Les nœuds propres à écris(…)."""
+    kind = node[0]
+    if kind == "vide":
+        return LATEX["∅"]
+    if kind == "sets":
+        low = "".join(c for c in node[2] if c in "+-")
+        return LATEX[node[1]] + (f"_{{{low}}}" if low else "") + ("^{*}" if "*" in node[2] else "")
+    if kind == "quant":
+        return f"{LATEX[node[1]]} {latex(node[2])}"
+    if kind == "logic":
+        sign = LATEX.get(node[1]) or _text(node[1])
+        return f"{latex(node[2])} \\; {sign} \\; {latex(node[3])}"
+    if kind == "interval":
+        _, opening, low, high, closing = node
+        return f"\\left{opening}{latex(low)} \\,;\\, {latex(high)}\\right{closing}"
+    if kind == "set":
+        if node[1] is None:
+            return "\\{ \\}"
+        inside = node[1]
+        if inside[0] != "list":
+            return f"\\{{{latex(inside)}\\}}"
+        return f"\\{{{_list_latex(inside, chr(92) + 'mid')}\\}}"
+    return _list_latex(node, _text("tel que"))
+
+
+def _list_latex(node, such_that: str) -> str:
+    out = latex(node[1][0])
+    for i, separator in enumerate(node[2]):
+        after = node[1][i + 1]
+        beside_text = node[1][i][0] == "str" or after[0] == "str"
+        sign = {",": "" if beside_text else ",", ";": " \\,; \\,", "|": f" \\; {such_that}"}.get(separator, "")
+        out += f"{sign} {latex(after)}" if separator == ";" else f"{sign} \\; {latex(after)}"
+    return out
+
+
+def write_latex(source: str) -> str:
+    return latex(WriteParser(_write_tokens(source)).parse())
+
 # ---------------------------------------------------------------------------- lignes
 _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
 _VARDEF = re.compile(r"^\s*([^\W\d]\w*'*)\s*=(?!=)(.*)$")   # a = …, y'' = -y
 _DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
 _WRITE = re.compile(r"^\s*[ée]cris\s*\((.*)\)\s*$")
-_EQUAL = re.compile(r"\"[^\"]*\"|«[^»]*»|(?<![=<>!])=(?!=)")   # un = seul, hors des textes
 _COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
 
 
@@ -559,10 +841,7 @@ def _line_latex(line: str) -> str | None:
         return None
     try:
         if write := _WRITE.match(text):   # écris(z^2 + 1 = 0) : « = » y est un signe écrit
-            content = _EQUAL.sub(lambda m: "==" if m.group() == "=" else m.group(),
-                                 write.group(1))
-            pieces = _display_pieces(content)
-            return " \\; ".join(pieces) if pieces else None
+            return write_latex(write.group(1))
         if header := _HEADER.match(text):
             name, params, body = header.groups()
             params = ", ".join(_name(p.strip()) for p in params.split(",") if p.strip())

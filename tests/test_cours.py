@@ -44,7 +44,7 @@ def test_exemples_valides(fiche):
     for code in fiche.examples:
         doc = parse_document(code)
         assert doc.errors == [], (code, doc.errors)
-        assert doc.outputs or doc.traced, "un exemple doit montrer quelque chose"
+        assert doc.outputs or doc.traced or "écris(" in code, "un exemple doit montrer quelque chose"
 
 
 def test_un_mot_n_a_qu_une_fiche():

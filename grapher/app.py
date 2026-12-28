@@ -47,7 +47,7 @@ from grapher.cahier import Notebook, document_blocks, document_text
 from grapher.icones import icone
 from grapher.mathview import MathBanner
 from grapher.notation import line_latex, with_result
-from grapher.greek_window import GreekWindow
+from grapher.greek_window import GreekWindow, SymbolWindow
 from grapher.help import HelpWindow
 
 FILE_FILTER = ("Documents Grapher (*.graph *.cahier);;Texte (*.txt);;Tous les fichiers (*)")
@@ -113,6 +113,7 @@ class MainWindow(QMainWindow):
         self.path: Path | None = None   # None : document sans nom (brouillon)
         self.modified = False
         self._greek: GreekWindow | None = None
+        self._symbols: SymbolWindow | None = None
         self._math_enabled = self.settings.value("math_view", True, type=bool)
 
         # Le document : un cahier.
@@ -254,6 +255,8 @@ class MainWindow(QMainWindow):
             lambda: self.notebook.insert_after_current("code"))
         insert_menu.addSeparator()
         greek = insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
+        symbols = insert_menu.addAction("&Symboles (ensembles, logique)…",
+                                        QKeySequence("Ctrl+Shift+G"), self.show_symbols)
 
         view_menu = self.menuBar().addMenu("A&ffichage")
         fit = view_menu.addAction("&Recentrer le dessin de la cellule", QKeySequence("Ctrl+0"),
@@ -286,6 +289,7 @@ class MainWindow(QMainWindow):
             ("texte", "Ajouter un texte sous la cellule", text),
             ("code", "Ajouter une cellule de code sous la cellule", code),
             ("grec", "Lettres grecques", greek),
+            ("symboles", "Symboles : ensembles et logique", symbols),
             None,
             ("recentrer", "Recentrer le dessin de la cellule", fit),
             ("agrandir", "Agrandir le dessin de la cellule", enlarge),
@@ -330,8 +334,16 @@ class MainWindow(QMainWindow):
         self._greek.raise_()
         self._greek.activateWindow()
 
+    def show_symbols(self) -> None:
+        if self._symbols is None:
+            self._symbols = SymbolWindow(self.insert_text, self)
+        self._symbols.show()
+        self._symbols.raise_()
+        self._symbols.activateWindow()
+
     def insert_text(self, text: str) -> None:
-        """Insère au curseur de la cellule en cours (depuis la fenêtre des lettres grecques)."""
+        """Insère au curseur de la cellule en cours (depuis les fenêtres Lettres grecques et
+        Symboles)."""
         if self.editor is not None:
             if self.editor.isHidden():   # la cellule montrait ses formules : on y écrit
                 self.cell.start_editing(self.editor.textCursor().blockNumber())
