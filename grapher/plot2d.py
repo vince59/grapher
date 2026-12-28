@@ -70,6 +70,36 @@ def nearest_point(
     return None if best is None else best[1:]
 
 
+def readable_heights(y: np.ndarray, width: float) -> tuple[float, float] | None:
+    """Les hauteurs (bas, haut) à montrer pour lire une courbe sans bornes, tracée sur
+    une largeur ``width`` ; None si elle n'est définie nulle part.
+
+    En général, tout ce qu'elle atteint (sans les pics des asymptotes). Mais x⁴ - 5x² + 4
+    monte à 9504 en x = 10 : ses creux et sa bosse, entre -2,25 et 4, seraient écrasés
+    sur l'axe. On cadre alors sur eux, et la courbe sort par le haut."""
+    values = y[np.isfinite(y)]
+    if not values.size:
+        return None
+    bottom, low, middle, high, top = (float(v) for v in np.percentile(values, [1, 25, 50, 75, 99]))
+    full = top - bottom
+    # Creux et bosses : là où la courbe change de sens (les écarts d'arrondi ne comptent pas).
+    with np.errstate(invalid="ignore"):
+        steps = np.diff(y)
+        # Les paliers sont sautés : un sommet peut tomber entre deux points de même hauteur.
+        moving = np.flatnonzero(~(np.abs(steps) <= 1e-12 * np.abs(values).max()))
+        turns = y[moving[1:]][steps[moving[:-1]] * steps[moving[1:]] < 0]
+    if turns.size:
+        lowest, highest = float(turns.min()), float(turns.max())
+        relief = highest - lowest
+        if 1e-6 * full < relief < 0.1 * full:
+            return lowest - 0.4 * relief, highest + 0.4 * relief
+    elif full > width and high - low < 0.05 * full:
+        # Sans relief, mais presque partout collée à l'axe (e^x) : autant d'unités en
+        # hauteur qu'en largeur, autour de la valeur la plus courante.
+        return max(bottom, middle - width / 2), min(top, middle + width / 2)
+    return bottom, top
+
+
 DOTS_MAX = 60   # au-delà, les points d'un vecteur tracé se fondent dans la courbe
 
 class Plot2D(pg.PlotWidget):
@@ -138,7 +168,8 @@ class Plot2D(pg.PlotWidget):
         """Cadre la vue sur les courbes tracées. En largeur : les intervalles, aires et
         courbes paramétrées s'il y en a (une courbe y = f(x) sans bornes n'a pas de fin),
         sinon la largeur actuelle ; en hauteur : tout ce que les courbes atteignent sur
-        cette largeur (sans les pics des asymptotes, comme 1/x près de 0)."""
+        cette largeur (sans les pics des asymptotes, comme 1/x près de 0), ou, sans bornes,
+        de quoi lire leur relief (voir ``readable_heights``)."""
         if not self._curves:
             self.getViewBox().setRange(xRange=(-10, 10), yRange=(-5, 5), padding=0)
             return
@@ -170,14 +201,18 @@ class Plot2D(pg.PlotWidget):
             x = np.linspace(low_x, high_x, SAMPLES)
             with np.errstate(all="ignore"):
                 y = np.asarray(func.expression.evaluate(x, t=self.time), dtype=float)
-            curve_ys.append(np.broadcast_to(y, x.shape))
+            y = np.array(np.broadcast_to(y, x.shape))
+            if ends:
+                curve_ys.append(y)
+            elif heights := readable_heights(y, right - left):
+                ys.append(np.array(heights))
         bottom = top = None
         if curve_ys:
             values = np.concatenate(curve_ys)
             values = values[np.isfinite(values)]
             if values.size:
                 bottom, top = (float(v) for v in np.percentile(values, [1, 99]))
-        for yp in ys:   # courbes paramétrées : en entier
+        for yp in ys:   # courbes paramétrées, en entier, et hauteurs des courbes sans bornes
             yp = yp[np.isfinite(yp)]
             if yp.size:
                 bottom = float(yp.min()) if bottom is None else min(bottom, float(yp.min()))
@@ -186,7 +221,12 @@ class Plot2D(pg.PlotWidget):
             bottom, top = -5.0, 5.0
         if top - bottom < 1e-9:
             bottom, top = bottom - 1, top + 1
-        self.getViewBox().setRange(xRange=(left, right), yRange=(bottom, top), padding=0.05)
+        if ends:   # sinon la largeur ne change pas, même en recentrant plusieurs fois
+            margin = 0.05 * (right - left)
+            left, right = left - margin, right + margin
+        margin = 0.05 * (top - bottom)
+        self.getViewBox().setRange(xRange=(left, right), yRange=(bottom - margin, top + margin),
+                                   padding=0)
 
     def set_functions(self, functions: list[FunctionDef]) -> None:
         for _, item in self._curves:

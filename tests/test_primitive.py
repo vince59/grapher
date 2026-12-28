@@ -203,6 +203,15 @@ def test_recentrer(qapp, tmp_path):
     (xmin, xmax), (ymin, ymax) = view.viewRange()
     assert xmin == pytest.approx(-10, abs=1.5) and xmax == pytest.approx(10, abs=1.5)
     assert 700 < ymin < 760 and 1330 < ymax < 1400   # 1000 × 1,03^±10 : 744 à 1344
+    # Recentrer deux fois ne change plus rien, et le relief d'un polynôme reste lisible.
+    window._set_text("p(x) = x^4 - 5x^2 + 4\ntrace(p)\n", None)
+    view = window.plot2d.getViewBox()
+    view.setRange(xRange=(-10, 10), yRange=(-5, 5), padding=0)
+    window.fit_view()
+    once = view.viewRange()
+    window.fit_view()
+    assert np.allclose(view.viewRange(), once) and np.allclose(once[0], (-10, 10))
+    assert -8 < once[1][0] < -2.25 and 4 < once[1][1] < 10
     # Avec un intervalle : la vue revient dessus, même après un déplacement.
     window._set_text("f(x) = 1000 * 1.03^x\ntrace(f {intervalle: 0 à 30})\n", None)
     view = window.plot2d.getViewBox()
