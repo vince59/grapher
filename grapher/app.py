@@ -5,7 +5,8 @@ Fichiers :
 - le fichier en cours est enregistré automatiquement (1 s après la dernière frappe) ;
 - un document sans nom est gardé dans un brouillon, retrouvé au prochain lancement ;
 - au démarrage, le dernier fichier ouvert est rechargé ;
-- Fichier > Récents garde l'historique des fichiers ouverts.
+- Fichier > Récents garde l'historique des fichiers ouverts ;
+- la gomme (« Effacer le cahier ») met le fichier (ou le brouillon) à la corbeille.
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
-from PySide6.QtGui import QKeySequence
+from PySide6.QtCore import QFile, QSettings, QSize, QStandardPaths, Qt, QTimer
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -26,6 +27,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSplitter,
     QTabWidget,
+    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -42,6 +44,7 @@ from grapher.document import (
 )
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
 from grapher.cahier import Notebook, document_blocks, document_text
+from grapher.icones import icone
 from grapher.mathview import MathBanner
 from grapher.notation import line_latex, with_result
 from grapher.greek_window import GreekWindow
@@ -137,6 +140,8 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(left)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        self.toolbar = QToolBar()   # remplie avec les menus
+        layout.addWidget(self.toolbar)
         layout.addWidget(self.notebook, stretch=1)
         layout.addWidget(self.math)
         layout.addWidget(self.formula)
@@ -229,44 +234,79 @@ class MainWindow(QMainWindow):
 
     def _build_menu(self) -> None:
         menu = self.menuBar().addMenu("&Fichier")
-        menu.addAction("&Nouveau", QKeySequence.StandardKey.New, self.new_file)
-        menu.addAction("&Ouvrir…", QKeySequence.StandardKey.Open, self.open_file)
+        new = menu.addAction("&Nouveau", QKeySequence.StandardKey.New, self.new_file)
+        open_ = menu.addAction("&Ouvrir…", QKeySequence.StandardKey.Open, self.open_file)
         self.recent_menu = menu.addMenu("&Récents")
         self.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         menu.addSeparator()
-        menu.addAction("&Enregistrer", QKeySequence.StandardKey.Save, self.save)
+        save = menu.addAction("&Enregistrer", QKeySequence.StandardKey.Save, self.save)
         menu.addAction("Enregistrer &sous…", QKeySequence.StandardKey.SaveAs, self.save_as)
+        menu.addSeparator()
+        erase = menu.addAction("E&ffacer le cahier…", self.delete_notebook)
         menu.addSeparator()
         menu.addAction("&Quitter", QKeySequence.StandardKey.Quit, self.close)
 
         insert_menu = self.menuBar().addMenu("&Insertion")
-        insert_menu.addAction("&Texte sous la cellule", QKeySequence("Ctrl+Shift+T"),
-                              lambda: self.notebook.insert_after_current("texte"))
-        insert_menu.addAction("&Cellule de code sous la cellule", QKeySequence("Ctrl+Shift+C"),
-                              lambda: self.notebook.insert_after_current("code"))
+        text = insert_menu.addAction("&Texte sous la cellule", QKeySequence("Ctrl+Shift+T"),
+                                     lambda: self.notebook.insert_after_current("texte"))
+        code = insert_menu.addAction(
+            "&Cellule de code sous la cellule", QKeySequence("Ctrl+Shift+C"),
+            lambda: self.notebook.insert_after_current("code"))
         insert_menu.addSeparator()
-        insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
+        greek = insert_menu.addAction("Lettres &grecques…", QKeySequence("Ctrl+G"), self.show_greek)
 
         view_menu = self.menuBar().addMenu("A&ffichage")
-        view_menu.addAction("&Recentrer le dessin de la cellule", QKeySequence("Ctrl+0"),
-                            self.fit_view)
-        view_menu.addAction("&Agrandir le dessin de la cellule", QKeySequence("Ctrl+E"),
-                            self.enlarge)
+        fit = view_menu.addAction("&Recentrer le dessin de la cellule", QKeySequence("Ctrl+0"),
+                                  self.fit_view)
+        enlarge = view_menu.addAction("&Agrandir le dessin de la cellule",
+                                      QKeySequence("Ctrl+E"), self.enlarge)
         math_action = view_menu.addAction("&Notation mathématique",
                                           QKeySequence("Ctrl+M"), self.toggle_math)
         math_action.setCheckable(True)
         math_action.setChecked(self._math_enabled)
 
         cours_menu = self.menuBar().addMenu("&Comprendre")
-        cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"), self.show_cours)
+        cours = cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"),
+                                     self.show_cours)
         cours_menu.addSeparator()
         for fiche in ordered_fiches():
             cours_menu.addAction(f"{fiche.theme} › {fiche.title}",
                                  lambda f=fiche.id: self.show_cours(f))
 
         help_menu = self.menuBar().addMenu("&Aide")
-        help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
-                            QKeySequence.StandardKey.HelpContents, self.contextual_help)
+        help_ = help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
+                                    QKeySequence.StandardKey.HelpContents, self.contextual_help)
+
+        self._build_toolbar([
+            ("nouveau", "Nouveau cahier", new),
+            ("ouvrir", "Ouvrir un cahier", open_),
+            ("enregistrer", "Enregistrer le cahier", save),
+            ("gomme", "Effacer tout le cahier (il est mis à la corbeille)", erase),
+            None,
+            ("texte", "Ajouter un texte sous la cellule", text),
+            ("code", "Ajouter une cellule de code sous la cellule", code),
+            ("grec", "Lettres grecques", greek),
+            None,
+            ("recentrer", "Recentrer le dessin de la cellule", fit),
+            ("agrandir", "Agrandir le dessin de la cellule", enlarge),
+            None,
+            ("comprendre", "Comprendre : toutes les fiches", cours),
+            ("aide", "Aide du langage, ou fiche du mot sous le curseur", help_),
+        ])
+
+    def _build_toolbar(self, items: list[tuple[str, str, QAction] | None]) -> None:
+        """La barre d'icônes au-dessus du cahier : (icône, infobulle, action du menu) ou un trait."""
+        self.toolbar.setIconSize(QSize(22, 22))
+        self.tools: dict[str, QAction] = {}
+        for item in items:
+            if item is None:
+                self.toolbar.addSeparator()
+                continue
+            name, tip, action = item
+            tool = self.toolbar.addAction(icone(name), tip, action.trigger)
+            keys = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+            tool.setToolTip(f"{tip} ({keys})" if keys else tip)
+            self.tools[name] = tool
 
     def fit_view(self) -> None:
         """Ctrl+0 : le dessin de la cellule en cours recadré (en 3D : la caméra du départ)."""
@@ -526,6 +566,36 @@ class MainWindow(QMainWindow):
             self.draft_path.unlink(missing_ok=True)
             return True
         return False
+
+    def _confirm_delete(self) -> bool:
+        what = f"le cahier « {self.path.name} »" if self.path else "ce brouillon"
+        box = QMessageBox(
+            QMessageBox.Icon.Warning, "Effacer le cahier",
+            f"Effacer {what} en entier ?\nIl sera mis à la corbeille.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, self,
+        )
+        box.button(QMessageBox.StandardButton.Yes).setText("Effacer")
+        box.button(QMessageBox.StandardButton.Cancel).setText("Annuler")
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        return box.exec() == QMessageBox.StandardButton.Yes
+
+    def delete_notebook(self) -> None:
+        """Met le cahier en cours à la corbeille, puis repart d'un document vide."""
+        if not self._confirm_delete():
+            return
+        self.autosave()   # la corbeille reçoit la dernière version
+        path = self.path
+        target = path or self.draft_path
+        if target.exists() and not QFile(str(target)).moveToTrash():
+            QMessageBox.critical(self, "Effacer le cahier",
+                                 f"Impossible de mettre à la corbeille :\n{target}")
+            return
+        if path is not None:
+            self._remove_recent(path)
+        self._set_blocks([("code", "")], path=None)
+        self.settings.setValue("last_file", "")
+        self.statusBar().showMessage(
+            f"{path.name if path else 'Brouillon'} mis à la corbeille", 10000)
 
     def closeEvent(self, event) -> None:
         # Rien à demander : le fichier (ou le brouillon) est enregistré,

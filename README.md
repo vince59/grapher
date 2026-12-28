@@ -59,7 +59,9 @@ Fichiers (menu **Fichier**, fichiers `.graph` : du Markdown, les cellules dans d
 - un document sans nom est gardé dans un **brouillon** (`%APPDATA%\Grapher\Grapher\brouillon.graph`)
   et retrouvé au lancement suivant ; **Enregistrer sous** lui donne un nom ;
 - au démarrage, le **dernier fichier ouvert** est rechargé ;
-- **Fichier > Récents** : les 10 derniers fichiers ouverts.
+- **Fichier > Récents** : les 10 derniers fichiers ouverts ;
+- la **gomme** de la barre d'icônes (ou **Fichier > Effacer le cahier**) : met tout le document à
+  la corbeille, après confirmation.
 
 ```
 # définitions : les mathématiques

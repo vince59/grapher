@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QFileDialog
 
+from grapher import app
 from grapher.app import EXAMPLE, MAX_RECENT, MainWindow
 
 
@@ -144,3 +145,75 @@ def test_enregistrer_sous_nomme_le_brouillon(make_window, tmp_path, monkeypatch)
     assert target.read_text(encoding="utf-8") == "h(x) = x^3\n"
     assert not (tmp_path / "appdata" / "brouillon.graph").exists()
     assert window.recent_files()[0] == str(target)
+
+
+@pytest.fixture
+def trash(monkeypatch):
+    """Une fausse corbeille : {fichier: contenu}, sans toucher à celle de Windows."""
+    contents = {}
+
+    class FakeFile:
+        def __init__(self, name):
+            self.path = Path(name)
+
+        def moveToTrash(self):
+            contents[self.path] = self.path.read_text(encoding="utf-8")
+            self.path.unlink()
+            return True
+
+    monkeypatch.setattr(app, "QFile", FakeFile)
+    return contents
+
+
+def test_supprimer_le_cahier(make_window, tmp_path, monkeypatch, trash):
+    file = tmp_path / "a.graph"
+    file.write_text("f(x) = x\n", encoding="utf-8")
+    window = make_window()
+    window.restore_session(file)
+    _type(window, "f(x) = 2x\n")
+
+    monkeypatch.setattr(window, "_confirm_delete", lambda: False)
+    window.tools["gomme"].trigger()
+    assert file.exists() and window.path == file
+
+    monkeypatch.setattr(window, "_confirm_delete", lambda: True)
+    window.tools["gomme"].trigger()
+    assert trash == {file: "f(x) = 2x\n"}   # la dernière version, même pas encore enregistrée
+    assert window.path is None and not window.text().strip()
+    assert window.recent_files() == []
+    window.close()
+    assert not file.exists()   # la fermeture ne le recrée pas
+
+
+def test_supprimer_le_brouillon(make_window, monkeypatch, trash):
+    window = make_window()
+    window.restore_session()
+    _type(window, "g(x) = x\n")
+    monkeypatch.setattr(window, "_confirm_delete", lambda: True)
+    window.delete_notebook()
+    assert trash == {window.draft_path: "g(x) = x\n"}
+    assert not window.text().strip()
+
+
+def test_suppression_impossible(make_window, tmp_path, monkeypatch, trash):
+    file = tmp_path / "a.graph"
+    file.write_text("f(x) = x\n", encoding="utf-8")
+    window = make_window()
+    window.restore_session(file)
+    monkeypatch.setattr(window, "_confirm_delete", lambda: True)
+    monkeypatch.setattr(app.QFile, "moveToTrash", lambda self: False)   # fichier verrouillé
+    errors = []
+    monkeypatch.setattr(app.QMessageBox, "critical", lambda *a: errors.append(a))
+    window.delete_notebook()
+    assert errors and file.exists() and window.path == file and window.text() == "f(x) = x\n"
+
+
+def test_barre_d_icones(make_window):
+    window = make_window()
+    window.restore_session()
+    for tool in window.tools.values():
+        assert not tool.icon().isNull() and tool.toolTip()
+    assert "Ctrl+K" in window.tools["comprendre"].toolTip()
+    before = len(window.notebook.blocks)
+    window.tools["code"].trigger()
+    assert len(window.notebook.blocks) == before + 1

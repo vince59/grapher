@@ -109,6 +109,7 @@ def test_modifier_une_cellule_recalcule_celles_du_dessous(qapp, tmp_path):
 
 def test_ajouter_un_exemple_et_agrandir(qapp, tmp_path):
     window = _window(tmp_path)
+    window._set_text("", None)   # document vide : rien à proposer d'enregistrer
     window.new_file()
     window.open_example("f(x, t) = sin(x - t)\ntrace(f)\nanimation(f {durée: 2})")
     cell = window.notebook.cells()[0]   # la cellule vide est remplie

@@ -936,6 +936,8 @@ suivi d'un espace en fin de ligne. <code>#ff0000</code> (sans espace) reste une 
 <b>Fichier › Enregistrer sous</b> lui donne un nom.</li>
 <li>Au démarrage, le dernier fichier ouvert est rechargé ;
 <b>Fichier › Récents</b> liste les 10 derniers.</li>
+<li>La <b>gomme</b> de la barre d'icônes (ou <b>Fichier › Effacer le cahier</b>) met tout le document
+à la corbeille, après confirmation.</li>
 </ul>
 
 <h2 id="cahiers"><a name="cahiers"></a>Le document : texte et cellules</h2>
