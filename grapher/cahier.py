@@ -163,6 +163,7 @@ def fiche_as_cahier(body: str, codes: list[str]) -> str:
 # --- définitions partagées entre cellules -----------------------------------------------
 
 _DISPLAY = re.compile(r"\s*(trace|affiche|print|écris|ecris|animation)\b")
+_APOSTROPHE = re.compile(r"\s*['’]")   # 'x = 2 : écris, sur une seule ligne
 
 
 def _without_displays(lines: list[str]) -> list[str]:
@@ -171,6 +172,9 @@ def _without_displays(lines: list[str]) -> list[str]:
     kept, depth, skipping = [], 0, False
     for line in lines:
         code = strip_comment(line)
+        if not skipping and _APOSTROPHE.match(code):
+            kept.append("")
+            continue
         if not skipping and _DISPLAY.match(code):
             skipping, depth = True, 0
         if skipping:

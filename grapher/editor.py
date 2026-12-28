@@ -140,14 +140,16 @@ def classify_line(
 
     if display := DISPLAY.match(text) or WRITE.match(text):
         spans.append((display.start(1), len(display.group(1)), "keyword"))
-        tokens(display.group(2), display.start(2))
-        if "{" in display.group(2):   # format(a {décimales: 2})
-            brace_properties(display.group(2), display.start(2))
+        group = "content" if display.re is WRITE else 2
+        content, start = display.group(group), display.start(group)
+        tokens(content, start)
+        if "{" in content:   # format(a {décimales: 2})
+            brace_properties(content, start)
         if display.re is WRITE:   # écris(pour tout x dans R, …)
-            for word in MOTS.finditer(display.group(2)):
-                spans.append((display.start(2) + word.start(), len(word.group()), "keyword"))
-        for quoted in _QUOTED.finditer(display.group(2)):   # les textes, d'une seule couleur
-            spans.append((display.start(2) + quoted.start(), len(quoted.group()), "string"))
+            for word in MOTS.finditer(content):
+                spans.append((start + word.start(), len(word.group()), "keyword"))
+        for quoted in _QUOTED.finditer(content):   # les textes, d'une seule couleur
+            spans.append((start + quoted.start(), len(quoted.group()), "string"))
         return spans
 
     if letters := LETTERS.match(text):   # lettres a, b

@@ -775,7 +775,7 @@ def write_parts(line: str, vectors=frozenset(),
         return None
     with _names(line, vectors, functions):
         try:
-            node = WriteParser(_write_tokens(write.group(1))).parse()
+            node = WriteParser(_write_tokens(write.group("content"))).parse()
             lead = None
             if node[0] == "lead":
                 lead, node = LATEX[node[1]], node[2]
@@ -787,7 +787,9 @@ def write_parts(line: str, vectors=frozenset(),
 _HEADER = re.compile(r"^\s*([^\W\d]\w*'*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")
 _VARDEF = re.compile(r"^\s*([^\W\d]\w*'*)\s*=(?!=)(.*)$")   # a = …, y'' = -y
 _DISPLAY = re.compile(r"^\s*(?:affiche|print)\s*\((.*)\)\s*$")
-_WRITE = re.compile(r"^\s*[ée]cris\s*\((.*)\)\s*$")
+# écris(…), ou une ligne qui commence par une apostrophe.
+_WRITE = re.compile(r"^\s*(?:(?P<call>[ée]cris)|['’])\s*(?(call)\()(?P<content>.*?)"
+                    r"(?(call)\))\s*$")
 _LETTERS = re.compile(r"^(lettres?)\s+(?![=(\s])([\w\s,;]*)$")
 _COMMENT = re.compile(r"\s#(?=\s|$)|^\s*#")
 
@@ -884,7 +886,7 @@ def _line_latex(line: str) -> str | None:
         return None
     try:
         if write := _WRITE.match(text):   # écris(z^2 + 1 = 0) : « = » y est un signe écrit
-            return write_latex(write.group(1))
+            return write_latex(write.group("content"))
         if letters := _LETTERS.match(text):
             names = re.findall(r"[^\W\d]\w*", letters.group(2))
             return f"{_text(letters.group(1))} \\; {', '.join(_name(n) for n in names)}"

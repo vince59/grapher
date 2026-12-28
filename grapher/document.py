@@ -81,8 +81,9 @@ RESERVED = (FUNCTIONS.keys() | SPECIAL_FUNCTIONS.keys() | CONSTANTS.keys() | UNI
 
 # lettres a, b : des lettres sans valeur, pour calculer avec.
 LETTERS = re.compile(r"^\s*(lettres?)\s+(?![=(\s])(.*)$")
-# écris(z^2 + 1 = 0) : la formule est montrée, jamais calculée.
-WRITE = re.compile(r"^\s*([ée]cris)\s*\((.*)\)\s*$")
+# écris(z^2 + 1 = 0), ou son raccourci 'z^2 + 1 = 0 : la formule est montrée, jamais calculée.
+WRITE = re.compile(r"^\s*(?P<word>(?P<call>[ée]cris)|['’])\s*(?(call)\()(?P<content>.*?)"
+                   r"(?(call)\))\s*$")
 HEADER = re.compile(r"^(?!\s*[ée]cris\s*\(.*\)\s*$)"            # écris(f(x) = 2) n'en est pas une
                     r"\s*([^\W\d]\w*)\s*\(([^)]*)\)\s*=(?!=)(.*)$")   # f(x) = …
 VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")                   # a = …
@@ -465,7 +466,7 @@ def strip_comment(raw: str) -> str:
     return (raw if cut is None else raw[:cut]).rstrip()
 
 
-def _content_span(match: re.Match, group: int) -> tuple[int, int]:
+def _content_span(match: re.Match, group: int | str) -> tuple[int, int]:
     """Colonnes du groupe ``group`` sans ses espaces de début et de fin."""
     text = match.group(group)
     start = match.start(group) + len(text) - len(text.lstrip())
@@ -575,15 +576,15 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                 continue
 
             if write := WRITE.match(line):
-                word = write.group(1)
-                if not write.group(2).strip():
-                    raise ExpressionError(
-                        f"{word} : indiquez quoi écrire, ex. {word}(2x + 1 = 7)",
-                        (write.start(1), len(line)))
+                word = write.group("call") or "écris"
+                example = f"{word}(2x + 1 = 7)" if write.group("call") else "'2x + 1 = 7"
+                if not write.group("content").strip():
+                    raise ExpressionError(f"{word} : indiquez quoi écrire, ex. {example}",
+                                          (write.start("word"), len(line)))
                 if line_latex(line) is None:
                     raise ExpressionError(
                         f"{word} : formule illisible, vérifiez les parenthèses et les signes, "
-                        f"ex. {word}(2x + 1 = 7)", _content_span(write, 2))
+                        f"ex. {example}", _content_span(write, "content"))
                 continue
 
             if letters := LETTERS.match(line):

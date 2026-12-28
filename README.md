@@ -98,7 +98,8 @@ trace(h {palette: plasma})
   et dans le panneau Résultats sous l'éditeur, en notation mathématique. Une formule est
   acceptée aussi : `affiche(developpe(f(x)))`, et `affiche(f)` / `affiche(f')` montrent la
   définition de la fonction.
-- `écris(2x + 1 = 7)` (ou `ecris`) montre une formule en notation mathématique **sans rien
+- `écris(2x + 1 = 7)` (ou `ecris`, ou une ligne qui commence par une apostrophe :
+  `'2x + 1 = 7`) montre une formule en notation mathématique **sans rien
   calculer** : équation, inéquation (`<=`, `!=`…), étape d'un calcul ; les lettres n'ont pas
   besoin d'être définies. Ensembles et logique s'y écrivent en français :
   `écris(pour tout x dans R, x^2 >= 0)` montre ∀ x ∈ ℝ, x² ≥ 0 (`union`, `inter`, `inclus dans`,

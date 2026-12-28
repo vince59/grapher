@@ -668,6 +668,10 @@ noms définis plus bas.</li>
 <p><code>écris(…)</code> (ou <code>ecris</code>) montre une formule en notation mathématique et
 s'arrête là : rien n'est calculé, rien n'est résolu, et les lettres n'ont pas besoin d'être
 définies. C'est l'instruction pour noter l'énoncé d'un exercice ou une étape d'un calcul.</p>
+<p><b>Plus court :</b> une ligne qui commence par une apostrophe fait la même chose.</p>
+{code_html("""'2x + 1 = 7                       # comme écris(2x + 1 = 7)
+'pour tout x dans R, x^2 >= 0
+""")}
 <p>Des lignes <code>écris</code> qui se suivent sont <b>alignées sur leur signe =</b> (ou
 &lt;, ≤…), comme dans un cahier ; une ligne vide arrête l'alignement. Une ligne peut commencer
 par <code>équivaut</code> ou <code>implique</code> : le ⇔ ou le ⇒ se place à gauche.</p>
