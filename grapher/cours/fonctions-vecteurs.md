@@ -136,7 +136,7 @@ propres** : une bosse, deux bosses, trois bosses… Nous pouvons maintenant les 
 La forme d'une corde attachée aux deux bouts est une fonction nulle aux bords. Sa raideur la
 ramène d'autant plus fort qu'elle est courbée : la force est donnée par la dérivée seconde. Un
 mode propre est une forme que cette force ne déforme pas : un **vecteur propre de la matrice
-−D**. Il suffit de demander à Grapher :
+−D**. Demandons les premiers modes à Grapher :
 
 ```grapher
 D = derivee_seconde(50, 0, pi)

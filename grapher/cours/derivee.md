@@ -26,7 +26,7 @@ Dans une voiture, deux compteurs racontent le même trajet :
   c'est la dérivée.
 
 Une voiture qui démarre parcourt `d(x) = x^2` mètres en x secondes. Sa vitesse est la dérivée,
-`d'(x) = 2x` : au bout de 3 secondes, elle roule à 6 m/s. Dans Grapher, il suffit d'écrire
+`d'(x) = 2x` : au bout de 3 secondes, elle roule à 6 m/s. Dans Grapher, on écrit
 `d'` : la dérivée est calculée pour vous.
 
 ```grapher

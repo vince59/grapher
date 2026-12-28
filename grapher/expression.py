@@ -196,13 +196,22 @@ def simplifie(expr):
     return sp.simplify(expr)
 
 
+def racine(*args):
+    """racine(9) = 3 : la racine carrée, comme sqrt (à ne pas confondre avec racines)."""
+    if len(args) != 1:
+        hint = (" ; pour les valeurs où un polynôme s'annule, écrivez racines(p(x), x), avec un s"
+                if len(args) == 2 else "")
+        raise MatrixSyntaxError(f"racine : la racine carrée d'un seul nombre, ex. racine(9){hint}")
+    return sp.sqrt(args[0])
+
+
 FUNCTIONS: dict[str, object] = {
     "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
     "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
     "sinh": sp.sinh, "cosh": sp.cosh, "tanh": sp.tanh,
     "exp": sp.exp, "log": sp.log, "ln": sp.log,
-    "sqrt": sp.sqrt, "abs": sp.Abs,
-    "floor": sp.floor, "ceil": sp.ceiling,
+    "racine": racine, "sqrt": sp.sqrt, "abs": sp.Abs,
+    "plancher": sp.floor, "plafond": sp.ceiling, "floor": sp.floor, "ceil": sp.ceiling,
     # Nombres complexes : partie réelle, imaginaire, argument (l'angle), conjugué.
     "re": sp.re, "im": sp.im, "arg": sp.arg, "conj": sp.conjugate,
     # Dénombrement : factorielle(5) = 5!, combinaison(49, 5), arrangement(10, 3).
@@ -752,6 +761,8 @@ def racines(expr, *spec):
     """racines(p(x), x) : les nombres réels où le polynôme p s'annule, du plus petit au plus
     grand, dans un vecteur (exacts quand c'est possible, sinon à 10 chiffres)."""
     usage = "racines(p(x), x), ex. racines(x^2 - 2, x)"
+    if not spec:
+        usage += " ; pour la racine carrée : racine(9), sans s"
     if len(spec) != 1 or not isinstance(spec[0], sp.Symbol) or str(spec[0]) in _WORDS:
         raise ExpressionError(f"racines : écrivez {usage}")
     var, expr = spec[0], _formula(expr)

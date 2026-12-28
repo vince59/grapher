@@ -1,4 +1,4 @@
-"""Polynômes : racines, developpe, factorise, hermite."""
+"""Polynômes (racines, developpe, factorise, hermite), racine carrée et arrondis."""
 import pytest
 
 from grapher.document import parse_document
@@ -11,6 +11,13 @@ from grapher.notation import line_latex
     ("racines((x - 1)^2 (x + 2), x)", "[-2; 1]"),               # racine double : une fois
     ("racines(x^3 - x - 1, x)", "[1.324717957]"),
     ("racines(hermite(4, t), t)", "[-1.650680124; -0.5246476233; 0.5246476233; 1.650680124]"),
+    ("racine(9)", "3"),                    # sans s : la racine carrée, comme sqrt
+    ("racine 9", "3"),
+    ("racine(-4)", "2i"),
+    ("racine(8) - sqrt(8)", "0"),
+    ("plancher(3.7)", "3"),
+    ("plancher(-3.2)", "-4"),
+    ("plafond(3.2)", "4"),
     ("hermite(3, 2)", "40"),
     ("hermite(0, 7)", "1"),
 ])
@@ -40,6 +47,9 @@ def test_recurrence_et_orthogonalite():
     ("racines(sin(x), x)", "doit être un polynôme en x"),
     ("racines(5, x)", "ne dépend pas de x"),
     ("racines(x^2)", "écrivez racines"),
+    ("racines(9)", "racine(9), sans s"),
+    ("racine(x^2 - 9, x)", "écrivez racines(p(x), x), avec un s"),
+    ("racine()", "racine carrée d'un seul nombre"),
     ("hermite(1.5, x)", "nombre entier de 0 à 60"),
     ("hermite(-1, x)", "nombre entier de 0 à 60"),
 ])
@@ -49,4 +59,7 @@ def test_erreurs(code, message):
 
 
 def test_notation():
+    assert line_latex("f(x) = racine(x + 1)") == r"f(x) = \sqrt{x + 1}"
+    for french, english in (("plancher", "floor"), ("plafond", "ceil")):
+        assert line_latex(f"f(x) = {french}(x)") == line_latex(f"f(x) = {english}(x)")
     assert line_latex("h(x) = hermite(3, x)") == r"h(x) = H_{3}\left(x\right)"

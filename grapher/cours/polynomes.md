@@ -19,8 +19,7 @@ Par exemple :
 
 p(x) = 2x³ − 5x + 1
 
-utilise deux briques x³, moins cinq briques x, et une brique 1. Ce sont les fonctions les plus
-simples à calculer : une calculatrice, et même un enfant avec un crayon, savent le faire.
+utilise deux briques x³, moins cinq briques x, et une brique 1.
 
 ## Le vocabulaire
 
@@ -147,3 +146,6 @@ de division par x, pas de puissance fractionnaire, pas de x en exposant.
 
 **Compter deux fois une racine double.** (x − 1)² touche l'axe en 1 sans le traverser : c'est
 une seule racine, dite double. `racines` ne la donne qu'une fois.
+
+**Confondre `racines` et `racine`.** `racines(x^2 - 9, x)` donne les nombres où le polynôme vaut 0 :
+−3 et 3. `racine(9)`, sans « s », est la racine carrée de 9 : 3.

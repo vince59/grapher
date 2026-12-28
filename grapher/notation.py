@@ -66,7 +66,7 @@ _COMPARISONS = {"<", ">", "<=", ">=", "==", "!="}
 _BINARY = {"<<": 20, ">>": 20, "+": 30, "-": 30, "*": 40, "/": 40, "^": 60}
 _IMPLICIT = 40
 _APPLIED = {"sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "exp",
-            "log", "ln", "sqrt", "abs"}   # s'écrivent aussi sans parenthèses : sin x
+            "log", "ln", "sqrt", "racine", "abs"}   # s'écrivent aussi sans parenthèses : sin x
 _UNARY = 50
 
 
@@ -332,15 +332,15 @@ def _sum_body(node) -> str:
 def _call(name: str, args: list) -> str:
     n = len(args)
     a = [latex(_strip(arg)) for arg in args]
-    if name == "sqrt" and n == 1:
+    if name in ("sqrt", "racine") and n == 1:
         return f"\\sqrt{{{a[0]}}}"
     if name == "abs" and n == 1:
         return f"\\left|{a[0]}\\right|"
     if name == "exp" and n == 1:
         return f"e^{{{a[0]}}}"
-    if name == "floor" and n == 1:
+    if name in ("floor", "plancher") and n == 1:
         return f"\\left\\lfloor {a[0]} \\right\\rfloor"
-    if name == "ceil" and n == 1:
+    if name in ("ceil", "plafond") and n == 1:
         return f"\\left\\lceil {a[0]} \\right\\rceil"
     if name == "factorielle" and n == 1:
         return f"{_wrap(_strip(args[0]))}!"

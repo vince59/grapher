@@ -45,18 +45,28 @@ Le chauffeur ajoute 10 % de pourboire au prix. On branche une deuxième machine 
 de la première : on calcule le prix, puis le prix avec pourboire. C'est une **composition** :
 `total(x) = 1.1 prix(x)`.
 
-### Une recette qui ne donne pas une fonction
-
-« Quel jour sommes-nous si la température est de 15 °C ? » n'a pas de réponse unique :
-beaucoup de jours font 15 °C. Une fonction exige **un seul** résultat par entrée. En
-revanche, « quelle température faisait-il tel jour ? » est bien une fonction du jour.
-
 ```grapher
 prix(x) = 4 + 1.5 x
 total(x) = 1.1 prix(x)        # le prix, puis le pourboire
 affiche("10 km avec pourboire : ", format(total(10) {décimales: 2}), " €")
 trace(prix {couleur: orange}, total {couleur: vert, légende: "avec 10 % de pourboire"})
 ```
+
+### Quand ce n'est pas une fonction
+
+**Une machine qui hésite entre deux réponses n'est pas une fonction.** Prenons la température
+de trois jours :
+
+- lundi : 15 °C
+- mardi : 18 °C
+- mercredi : 15 °C
+
+**On donne le jour, on demande la température** : lundi donne 15, mardi donne 18, mercredi
+donne 15. Chaque jour a une seule réponse : c'est une fonction. Deux jours peuvent très bien
+donner le même résultat.
+
+**On donne la température, on demande le jour** : pour 15, faut-il répondre lundi ou mercredi ?
+Il y a deux réponses possibles : ce n'est pas une fonction.
 
 ## À essayer
 

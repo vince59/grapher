@@ -31,10 +31,14 @@ FUNCTION_HELP: dict[str, tuple[str, str]] = {
     "exp": ("exponentielle eˣ", "exp(-x^2)"),
     "log": ("logarithme népérien (base e)", "log(x)"),
     "ln": ("logarithme népérien, comme log", "ln(x)"),
-    "sqrt": ("racine carrée", "sqrt(x^2 + y^2)"),
+    "racine": ("racine carrée (avec un s, racines donne les valeurs où un polynôme s'annule)",
+               "racine(x^2 + y^2)"),
+    "sqrt": ("racine carrée, comme racine", "sqrt(x^2 + y^2)"),
     "abs": ("valeur absolue ; pour un complexe, son module (sa longueur)", "abs(x)"),
-    "floor": ("partie entière (arrondi vers le bas)", "floor(x)"),
-    "ceil": ("arrondi vers le haut", "ceil(x)"),
+    "plancher": ("partie entière (arrondi vers le bas)", "plancher(x)"),
+    "plafond": ("arrondi vers le haut", "plafond(x)"),
+    "floor": ("partie entière, comme plancher", "floor(x)"),
+    "ceil": ("arrondi vers le haut, comme plafond", "ceil(x)"),
     "re": ("partie réelle d'un complexe : re(3 + 4i) = 3", "re(3 + 4i) x"),
     "im": ("partie imaginaire d'un complexe : im(3 + 4i) = 4", "im(3 + 4i) x"),
     "arg": ("argument d'un complexe : son angle en radians, entre -π et π", "arg(1 + i) x"),
@@ -491,7 +495,7 @@ une formule qui oscille, comme <code>sin(x)</code> vers l'infini).</li>
 <h2 id="polynomes"><a name="polynomes"></a>Polynômes</h2>
 <p>Un polynôme est une somme de puissances entières de x, comme <code>x^3 - 2x + 1</code>.
 <code>racines(p(x), x)</code> donne les nombres réels où il s'annule, du plus petit au plus
-grand ; <code>developpe</code> et <code>factorise</code> le récrivent (<code>simplifie</code>
+grand (sans s, <code>racine(9)</code> est la racine carrée) ; <code>developpe</code> et <code>factorise</code> le récrivent (<code>simplifie</code>
 cherche la forme la plus courte, pour toute formule) (la forme obtenue
 s'affiche en bas de la fenêtre).</p>
 {code_html('''affiche(racines(x^2 - 2, x))       # ⟶ [-sqrt(2); sqrt(2)]
@@ -525,7 +529,7 @@ formule, faire des dérivées partielles ou d'ordre supérieur :</p>
 <li><code>f'</code> n'existe que pour vos fonctions d'une variable : pour une surface,
 écrivez <code>derive(s(x, y), x)</code> ; pour une fonction prédéfinie, <code>derive(sin(x), x)</code>.</li>
 <li>Points sans dérivée : <code>abs'</code> vaut -1 ou 1 (0 en 0), la dérivée de
-<code>floor</code> ou <code>ceil</code> vaut 0 (les sauts ne sont pas tracés).</li>
+<code>plancher</code> ou <code>plafond</code> vaut 0 (les sauts ne sont pas tracés).</li>
 <li><b>Voir la formule obtenue :</b> en bas de la fenêtre, une ligne affiche la formule
 développée de la fonction où se trouve le curseur (sur une ligne <code>trace</code>,
 celles des fonctions citées). Survoler un nom, par exemple <code>f'</code>, affiche
