@@ -3,7 +3,7 @@ titre: Exponentielle et logarithme
 theme: Analyse
 mots: exp, log, ln, e
 resume: une croissance où l'on multiplie au lieu d'ajouter ; le logarithme répond à « combien de temps pour… »
-voir: limites, fonction, derivee, hyperbolique, factorielle
+voir: limites, fonction, derivee, hyperbolique, sinus-exponentielle, factorielle
 ordre: 13
 ---
 
@@ -130,6 +130,8 @@ affiche("la dérivée de exp est exp : g'(1) - g(1) = ", g'(1) - g(1))
   ralentit sans jamais atteindre 0.
 - e ≈ 2,718 est la limite de (1 + 1/n)^n ; `exp(x)` = `e^x` est sa propre dérivée.
 - `ln` (ou `log`) inverse `exp` et répond à « combien de temps pour… ».
+- Avec un i dans l'exposant, l'exponentielle ne grandit plus, elle tourne : voir
+  [Le sinus et l'exponentielle](fiche:sinus-exponentielle).
 
 ## Le piège classique
 

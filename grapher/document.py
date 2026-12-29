@@ -190,7 +190,8 @@ def format_scalar(value: sp.Expr, fmt: NumberFormat) -> str:
     """Un nombre réel ou complexe au format demandé : « 3,00 + 4,00i »."""
     if parts := complex_parts(value):
         return complex_text(*parts, lambda part: format_number(float(sp.N(part)), fmt))
-    return format_number(float(sp.N(value)), fmt)
+    # exp(i) + exp(-i) est réel, mais son calcul approché garde une partie imaginaire infime.
+    return format_number(float(sp.re(sp.N(value))), fmt)
 
 
 def format_number(value: float, fmt: NumberFormat) -> str:

@@ -3,7 +3,7 @@ titre: Les fonctions hyperboliques
 theme: Analyse
 mots: sinh, cosh, tanh
 resume: des cousines de l'exponentielle : la forme d'un câble suspendu (cosh), une vitesse qui plafonne (tanh)
-voir: exponentielle, trigonometrie, derivee, complexes
+voir: exponentielle, trigonometrie, derivee, complexes, sinus-exponentielle
 ordre: 18
 ---
 
@@ -94,21 +94,10 @@ angles** :
 
 `cos(i x) = cosh(x)` et `sin(i x) = i sinh(x)`
 
-D'où vient le second ? Le sinus s'écrit avec des exponentielles (formule d'Euler) :
-
-`sin(z) = (exp(i z) - exp(-i z)) / (2i)`
-
-On remplace z par i x. Comme i × i = -1, on a i z = -x et -i z = x :
-
-`sin(i x) = (exp(-x) - exp(x)) / (2i)`
-
-Diviser par i, c'est multiplier par -i (car 1/i = -i), ce qui retourne la soustraction :
-
-`sin(i x) = i (exp(x) - exp(-x)) / 2 = i sinh(x)`
-
-Le même calcul donne `cos(i x) = (exp(-x) + exp(x)) / 2 = cosh(x)`. C'est pour cela que
-cos² + sin² = 1 devient cosh² − sinh² = 1 : en remplaçant sin par i sinh, le carré fait
-apparaître i² = -1, et le **+ devient un −**.
+D'où cela vient-il ? cos et sin s'écrivent eux aussi avec deux exponentielles, mais avec un i dans
+l'exposant. Mettre i x à la place de x donne i × i = -1 : les i de l'exposant disparaissent, et il
+reste cosh et sinh. Le calcul, ligne par ligne, est dans la fiche
+[Le sinus et l'exponentielle](fiche:sinus-exponentielle).
 
 Grapher fait ces simplifications tout seul : écrivez `f(x) = sin(i x) * i`, il affiche
 `f(x) = -sinh(x)` (i sinh(x) × i = i² sinh(x) = -sinh(x)).

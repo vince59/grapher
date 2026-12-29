@@ -3,7 +3,7 @@ titre: Sinus, cosinus et tangente
 theme: Trigonométrie
 mots: sin, cos, tan, asin, acos, atan
 resume: les coordonnées d'un point qui tourne sur un cercle : tout ce qui tourne ou oscille
-voir: cercle-trigonometrique, radian, fonction, derivee, hyperbolique, produit-matriciel
+voir: cercle-trigonometrique, radian, fonction, derivee, hyperbolique, sinus-exponentielle, produit-matriciel
 ordre: 7
 ---
 
@@ -85,6 +85,8 @@ affiche("cos² + sin² pour x = 1 : ", format(cos(1)^2 + sin(1)^2 {décimales: 6
 - Elles se répètent à chaque tour : **période** 2π (un tour complet).
 - `A sin(…)` : A règle l'**amplitude** ; ce qui est dans la parenthèse règle la **période**.
 - tan = sin ÷ cos = la **pente**. `asin`, `acos`, `atan` retrouvent l'angle.
+- Avec les nombres complexes, le sinus s'écrit avec des exponentielles : voir
+  [Le sinus et l'exponentielle](fiche:sinus-exponentielle).
 
 ## Le piège classique
 

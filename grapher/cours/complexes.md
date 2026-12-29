@@ -3,7 +3,7 @@ titre: Les nombres complexes
 theme: Nombres complexes
 mots: i, re, im, arg, conj
 resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
-voir: second-degre, cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
+voir: sinus-exponentielle, second-degre, cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
 ordre: 21
 ---
 
@@ -142,13 +142,12 @@ De la formule d'Euler, on tire le sinus et le cosinus avec des exponentielles :
 
 `cos(z) = (exp(i z) + exp(-i z)) / 2` et `sin(z) = (exp(i z) - exp(-i z)) / (2i)`
 
-Que se passe-t-il si on prend un angle imaginaire, z = i x ? Comme i × i = -1, on a i z = -x :
+La fiche [Le sinus et l'exponentielle](fiche:sinus-exponentielle) montre d'où viennent ces deux
+formules, et ce qu'elles donnent quand l'angle est imaginaire, z = i x :
 
-`cos(i x) = (exp(-x) + exp(x)) / 2 = cosh(x)`
+`cos(i x) = cosh(x)` et `sin(i x) = i sinh(x)`
 
-`sin(i x) = (exp(-x) - exp(x)) / (2i) = i (exp(x) - exp(-x)) / 2 = i sinh(x)`
-
-(diviser par i, c'est multiplier par -i, car 1/i = -i). Sur l'axe imaginaire, **le cosinus devient
+Sur l'axe imaginaire, **le cosinus devient
 le cosinus hyperbolique, et le sinus devient i fois le sinus hyperbolique** : les fonctions qui
 oscillent (cos, sin) et celles qui grandissent sans fin (cosh, sinh) sont la même famille.
 

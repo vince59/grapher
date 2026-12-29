@@ -54,6 +54,7 @@ def test_calculs(expression, expected):
 
 def test_format():
     assert show("format(exp(i π/4) {décimales: 2})") == "0,71 + 0,71i"
+    assert show("format(exp(i) + exp(-i) {décimales: 2})") == "1,08"   # réel, une fois calculé
     assert show("format(1234.5 - 2i {milliers: oui, décimales: 1})") == "1 234,5 - 2,0i"
 
 
