@@ -47,6 +47,7 @@ from grapher.assistant_panel import AssistantPanel
 from grapher.cahier import Notebook, document_blocks, document_text
 from grapher.icones import icone
 from grapher.mathview import MathBanner
+from grapher.memoire import WindowThreadCollector
 from grapher.notation import line_latex, with_result
 from grapher.greek_window import GreekWindow, SymbolWindow
 from grapher.help import HelpWindow
@@ -747,6 +748,7 @@ def install_french(app: QApplication) -> None:
 def main() -> None:
     app = QApplication(sys.argv)
     install_french(app)
+    app._collector = WindowThreadCollector(app)   # avant tout calcul dans un autre fil
     app.setOrganizationName("Grapher")
     app.setApplicationName("Grapher")
     window = MainWindow()
