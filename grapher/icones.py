@@ -26,6 +26,9 @@ DESSINS = {
     "agrandir": '<path d="M14 4h6v6M10 20H4v-6"/><path d="M20 4l-7 7M4 20l7-7" stroke="#2f7fc1"/>',
     "comprendre": '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2z"/>'
                   '<path d="M12 6v14"/>',
+    # Une bulle de dialogue et une étincelle.
+    "assistant": '<path d="M4 5h16v11h-9l-4 4v-4H4z"/>'
+                 '<path d="M12 7.500l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" stroke="#2f7fc1"/>',
     "aide": '<circle cx="12" cy="12" r="9"/>'
             '<path d="M9 9.5c0-4 6-4 6-.5 0 2.500-3 2.500-3 5M12 17v.3" stroke="#2f7fc1"/>',
 }

@@ -261,6 +261,7 @@ SHORTCUTS: list[tuple[str, str]] = [
     ("Ctrl+N / Ctrl+O", "nouveau document / ouvrir un fichier"),
     ("Ctrl+S / Ctrl+Maj+S", "enregistrer tout de suite / enregistrer sous"),
     ("F1", "cette aide"),
+    ("Ctrl+J / Ctrl+Maj+J", "demander à Claude / faire vérifier la cellule en cours"),
     ("Ctrl+G", "fenêtre des lettres grecques (cliquer pour insérer)"),
     ("Ctrl+Maj+G", "fenêtre des symboles : ensembles et logique (cliquer pour insérer)"),
     ("\\lambda puis espace", "insère λ (\\Lambda : Λ) ; de même \\phi, \\omega, \\Delta…"),
@@ -380,7 +381,8 @@ def help_html() -> str:
 <a href="#trace">trace</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
-<a href="#fichiers">Fichiers</a> · <a href="#cahiers">Cahiers</a> · <a href="#raccourcis">Raccourcis</a></p>
+<a href="#fichiers">Fichiers</a> · <a href="#cahiers">Cahiers</a> · <a href="#assistant">Assistant</a> ·
+<a href="#raccourcis">Raccourcis</a></p>
 
 <h2 id="syntaxe"><a name="syntaxe"></a>Syntaxe</h2>
 <p>Un programme <b>définit</b> des variables et des fonctions, puis <b>choisit</b> celles
@@ -1044,6 +1046,25 @@ en cours.</li>
 <li>Dans une fiche, <b>Ajouter à mon cahier</b> met l'exemple dans une cellule à la fin du
 document ; <b>Copier dans un nouveau cahier</b> fait de la fiche entière un nouveau document,
 pour l'annoter et la garder.</li>
+</ul>
+
+<h2 id="assistant"><a name="assistant"></a>L'assistant</h2>
+<p><b>Assistant › Demander à Claude</b> (Ctrl+J) ouvre un onglet à droite : on y pose une question
+de mathématiques, de physique, ou sur Grapher. Claude reçoit la question, le cahier en cours avec
+ses résultats, et cette aide ; il écrit sa réponse dans un <b>cahier à part</b>, sans jamais
+modifier le vôtre.</p>
+<ul>
+<li><b>Expert</b> : la réponse la plus aboutie, sans explication sauf si on la demande.</li>
+<li><b>Professeur</b> : explique, et peut faire un cours entier.</li>
+<li><b>Assistant pédagogique</b> : aide à résoudre un exercice, sans donner la réponse.</li>
+<li><b>Vérifier ma cellule</b> (Ctrl+Maj+J) fait vérifier le calcul de la cellule en cours ; ce
+qui est écrit dans la question (« je cherche la hauteur maximale ») est joint.</li>
+<li><b>Copier dans un nouveau cahier</b> fait de la réponse un document à soi. Les conversations
+sont gardées dans <b>Assistant › Réponses précédentes</b>.</li>
+<li>Claude peut noter des idées pour améliorer les fiches ou Grapher : <b>Assistant › Suggestions
+d'amélioration</b>.</li>
+<li>Il faut une clé API d'Anthropic (<b>Assistant › Clé API</b>) ; les questions sont facturées au
+compte de cette clé.</li>
 </ul>
 
 <h2 id="raccourcis"><a name="raccourcis"></a>Raccourcis et souris</h2>

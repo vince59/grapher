@@ -53,6 +53,18 @@ Markdown dans `grapher/cours/`.
 En haut de chaque fiche, **Copier dans un nouveau cahier** en fait un document à soi, pour
 l'annoter.
 
+Le menu **Assistant** (Ctrl+J) pose une question à Claude, de mathématiques, de physique ou sur
+Grapher. Il reçoit la question, le cahier en cours et l'aide du langage, et écrit sa réponse dans
+un cahier à part, bloc par bloc, en voyant les résultats et les erreurs de ses cellules. Trois
+modes : **Expert** (la réponse aboutie), **Professeur** (explique, fait un cours), **Assistant
+pédagogique** (aide sans donner la réponse). **Vérifier ma cellule** (Ctrl+Maj+J) fait contrôler un
+calcul. Les réponses sont gardées dans `%APPDATA%\Grapher\Grapher\reponses`, les idées
+d'amélioration de Grapher dans `suggestions.md`, à côté. Il faut une clé API d'Anthropic :
+**Assistant › Clé API** (gardée dans le gestionnaire d'identifiants de Windows), ou la variable
+`ANTHROPIC_API_KEY`, ou `ant auth login`
+([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). La question et
+le cahier sont envoyés à l'API d'Anthropic, et facturés au compte de la clé.
+
 Fichiers (menu **Fichier**, fichiers `.graph` : du Markdown, les cellules dans des blocs
 ` ```grapher ` ; un document d'une seule cellule sans texte reste du code seul, comme avant) :
 - **enregistrement automatique** du fichier en cours, une seconde après la dernière frappe ;
@@ -204,3 +216,5 @@ pas à pas (Runge-Kutta) et s'utilise comme une fonction (`y(2)`, `trace(y, y')`
 - `grapher/editor.py` : éditeur avec coloration syntaxique
 - `grapher/plot2d.py` / `plot3d.py` : vues 2D (PyQtGraph) et 3D (OpenGL)
 - `grapher/app.py` : fenêtre, menu Fichier
+- `grapher/assistant.py` : consigne, outils et conversation avec Claude (sans interface)
+- `grapher/assistant_panel.py` : l'onglet Assistant

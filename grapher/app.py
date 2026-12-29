@@ -1,5 +1,5 @@
 """Fenêtre principale : le document est un cahier (du texte et des cellules de code, chacune
-avec son dessin) ; à droite, à la demande, les fiches Comprendre et l'aide.
+avec son dessin) ; à droite, à la demande, les fiches Comprendre, l'aide et l'assistant.
 
 Fichiers :
 - le fichier en cours est enregistré automatiquement (1 s après la dernière frappe) ;
@@ -43,6 +43,7 @@ from grapher.document import (
     strip_comment,
 )
 from grapher.cours import CoursWindow, fiche_for_word, ordered_fiches
+from grapher.assistant_panel import AssistantPanel
 from grapher.cahier import Notebook, document_blocks, document_text
 from grapher.icones import icone
 from grapher.mathview import MathBanner
@@ -147,13 +148,19 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.math)
         layout.addWidget(self.formula)
 
-        # À droite, à la demande : les fiches et l'aide du langage.
+        # À droite, à la demande : les fiches, l'aide du langage et l'assistant.
         self._cours = CoursWindow(self.open_example, window=False)
         self._cours.copy_to_notebook = self.copy_to_notebook
         self._help = HelpWindow(window=False)
         self.side = QTabWidget()
         self.side.addTab(self._cours, "Comprendre")
         self.side.addTab(self._help, "Aide")
+        self.assistant = AssistantPanel(self.notebook, self._on_link, self.copy_to_notebook,
+                                        self.settings, self.draft_path.parent)
+        self.assistant.notebook.describe = self.describe_in
+        self.assistant.notebook.open_word = self.open_fiche_for
+        self.assistant.notebook.math = self._math_enabled
+        self.side.addTab(self.assistant, "Assistant")
         close = QToolButton()
         close.setText("✕")
         close.setToolTip("Fermer le panneau")
@@ -276,6 +283,18 @@ class MainWindow(QMainWindow):
             cours_menu.addAction(f"{fiche.theme} › {fiche.title}",
                                  lambda f=fiche.id: self.show_cours(f))
 
+        assistant_menu = self.menuBar().addMenu("A&ssistant")
+        ask = assistant_menu.addAction("&Demander à Claude…", QKeySequence("Ctrl+J"),
+                                       self.show_assistant)
+        assistant_menu.addAction("&Vérifier le calcul de la cellule", QKeySequence("Ctrl+Shift+J"),
+                                 self.check_cell)
+        assistant_menu.addSeparator()
+        self.answers_menu = assistant_menu.addMenu("&Réponses précédentes")
+        self.answers_menu.aboutToShow.connect(self._fill_answers_menu)
+        assistant_menu.addAction("&Suggestions d'amélioration…", self.assistant.show_suggestions)
+        assistant_menu.addSeparator()
+        assistant_menu.addAction("&Clé API…", self.assistant.edit_key)
+
         help_menu = self.menuBar().addMenu("&Aide")
         help_ = help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
                                     QKeySequence.StandardKey.HelpContents, self.contextual_help)
@@ -295,6 +314,7 @@ class MainWindow(QMainWindow):
             ("agrandir", "Agrandir le dessin de la cellule", enlarge),
             None,
             ("comprendre", "Comprendre : toutes les fiches", cours),
+            ("assistant", "Demander à Claude", ask),
             ("aide", "Aide du langage, ou fiche du mot sous le curseur", help_),
         ])
 
@@ -385,6 +405,32 @@ class MainWindow(QMainWindow):
     def show_help(self) -> None:
         self.side.show()
         self.side.setCurrentWidget(self._help)
+
+    def show_assistant(self) -> None:
+        self.side.show()
+        self.side.setCurrentWidget(self.assistant)
+        self.assistant.prompt.setFocus()
+
+    def check_cell(self) -> None:
+        self.show_assistant()
+        self.assistant.check_cell()
+
+    def _fill_answers_menu(self) -> None:
+        """Les réponses gardées ; en choisir une l'ouvre dans un nouveau cahier."""
+        self.answers_menu.clear()
+        files = self.assistant.previous_answers()
+        if not files:
+            self.answers_menu.addAction("(aucune)").setEnabled(False)
+        for path in files:
+            self.answers_menu.addAction(path.stem, lambda p=path: self._open_answer(p))
+
+    def _open_answer(self, path: Path) -> None:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            QMessageBox.critical(self, "Ouvrir", f"Impossible de lire {path} :\n{exc}")
+            return
+        self.copy_to_notebook(text)
 
     def _on_link(self, url) -> None:
         """Un lien dans un texte du document : une fiche (fiche:id) s'ouvre dans Comprendre."""
@@ -618,6 +664,7 @@ class MainWindow(QMainWindow):
         for cell in self.notebook.cells():
             for view in list(cell.big_views):
                 view.close()
+        self.assistant.close()
         event.accept()
 
     # --- la ligne du curseur ------------------------------------------------
@@ -627,6 +674,7 @@ class MainWindow(QMainWindow):
         self._math_enabled = enabled
         self.settings.setValue("math_view", enabled)
         self.notebook.set_math(enabled)
+        self.assistant.notebook.set_math(enabled)
         self._update_line()
 
     def redraw(self) -> None:

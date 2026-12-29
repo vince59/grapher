@@ -1340,6 +1340,40 @@ class Notebook(QWidget):
             cells[0].evaluate()
         self._pending.start()
 
+    def sync(self, blocks: list[tuple[str, str]]) -> None:
+        """Le contenu devient ``blocks``, en ne touchant qu'aux blocs qui changent (les autres
+        gardent leur dessin, leur animation) ; la page suit ce qui vient d'être écrit."""
+        old = self.blocks_value()
+        start = 0
+        while start < min(len(old), len(blocks)) and old[start] == blocks[start]:
+            start += 1
+        end = 0   # blocs identiques à la fin
+        while end < min(len(old), len(blocks)) - start and old[-1 - end] == blocks[-1 - end]:
+            end += 1
+        if start == len(old) == len(blocks):
+            return
+        for block in self.blocks[start:len(old) - end]:
+            self._detach(block)
+        for index in range(start, len(blocks) - end):
+            self.insert(index, *blocks[index], mark=False)
+        self._number_cells()
+        self._invalidate_from(sum(kind == "code" for kind, _ in blocks[:start]))
+        if start < len(blocks) - end:
+            written = self.blocks[start]
+            QTimer.singleShot(0, self, lambda: self.scroll.ensureWidgetVisible(written)
+                              if written in self.blocks else None)
+        self.changed.emit()
+
+    def _detach(self, block: Block) -> None:
+        self.blocks.remove(block)
+        self.blocks_layout.removeWidget(block)
+        if block.content is self.current:
+            self.current = None
+        for view in list(getattr(block.content, "big_views", [])):
+            view.close()
+        block.setParent(None)
+        block.deleteLater()
+
     def _make(self, kind: str, content: str) -> Block:
         if kind == "texte":
             widget = TextBlock(content, self.on_link, self.wheel)
@@ -1422,14 +1456,7 @@ class Notebook(QWidget):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         index = self.blocks.index(block)
-        self.blocks.remove(block)
-        self.blocks_layout.removeWidget(block)
-        if block.content is self.current:
-            self.current = None
-        for view in getattr(block.content, "big_views", []):
-            view.close()
-        block.setParent(None)
-        block.deleteLater()
+        self._detach(block)
         self._number_cells()
         self._invalidate_from(index)
         self.changed.emit()
