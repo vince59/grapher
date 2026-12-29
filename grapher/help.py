@@ -1061,6 +1061,9 @@ modifier le vôtre.</p>
 qui est écrit dans la question (« je cherche la hauteur maximale ») est joint.</li>
 <li><b>Copier dans un nouveau cahier</b> fait de la réponse un document à soi. Les conversations
 sont gardées dans <b>Assistant › Réponses précédentes</b>.</li>
+<li><b>Recherche internet</b> : cochée, Claude cherche sur internet quand il le juge nécessaire
+(donnée récente, valeur mesurée, source) et donne ses sources en liens (Ctrl+clic pour les ouvrir).
+Décochée, il n'y a pas accès. Les recherches sont facturées en plus.</li>
 <li>Claude peut noter des idées pour améliorer les fiches ou Grapher : <b>Assistant › Suggestions
 d'amélioration</b>.</li>
 <li>Il faut une clé API d'Anthropic (<b>Assistant › Clé API</b>) ; les questions sont facturées au

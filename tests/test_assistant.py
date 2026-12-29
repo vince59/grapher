@@ -131,7 +131,7 @@ def test_reponse_sans_outil_devient_le_cahier(tmp_path):
                            ("code", "affiche(2 + 2)\n")]
     user, system, reply = answer.messages
     assert (user["role"], system["role"], reply["role"]) == ("user", "system", "assistant")
-    assert "Expert" in system["content"]
+    assert "Expert" in system["content"][-1]["text"]
 
 
 def test_les_outils_ecrivent_dans_le_cahier(tmp_path):
@@ -166,6 +166,68 @@ def test_l_historique_ne_fait_que_s_allonger(tmp_path):
     for before, after in zip(client.requests, client.requests[1:]):
         assert after["messages"][:len(before["messages"])] == before["messages"]
         assert (after["system"], after["tools"]) == (before["system"], before["tools"])
+
+
+def web_changes(request):
+    return [b["type"] for m in request["messages"] if m["role"] == "system"
+            for b in m["content"] if b["type"] != "text"]
+
+
+def test_la_recherche_s_ajoute_et_se_retire_sans_changer_les_outils(tmp_path):
+    client = FakeClient(*(message(text("Oui.")) for _ in range(5)))
+    history = []
+    for web in (False, True, True, False, True):
+        history = converse(tmp_path, client, Question("?", "expert", "", web=web),
+                           history=history).run().messages
+    assert [web_changes(r) for r in client.requests] == [
+        [], ["tool_addition"], ["tool_addition"], ["tool_addition", "tool_removal"],
+        ["tool_addition", "tool_removal", "tool_addition"]]
+    assert all(r["tools"] == assistant.TOOLS for r in client.requests)
+    assert "web_search" not in [t["name"] for t in assistant.TOOLS]
+
+
+def cited(content, url="https://exemple.fr/g_(physique)", title="La [gravité]"):
+    return NS(type="text", text=content, citations=[NS(url=url, title=title)] * 2)
+
+
+def search(number=1, done=True):
+    call = NS(type="server_tool_use", id=f"s{number}", name="web_search", input={"query": "g"})
+    result = NS(type="web_search_tool_result", tool_use_id=f"s{number}", content=[])
+    return [call, result] if done else [call]
+
+
+def test_recherche_en_pause_puis_sources(tmp_path):
+    client = FakeClient(message(*search(), text("Début, "), stop="pause_turn"),
+                        message(cited("g vaut 9,81.")))
+    talk = converse(tmp_path, client)
+    answer = talk.run()
+    assert talk.blocks[1:] == [
+        ("texte", "Début, g vaut 9,81."),
+        ("texte", "**Sources :** [La gravité](https://exemple.fr/g_%28physique%29)")]
+    # La pause se reprend en renvoyant le tour tel quel, sans rien ajouter.
+    assert client.requests[1]["messages"][-1]["role"] == "assistant"
+    assert [m["role"] for m in answer.messages] == ["user", "system", "assistant", "assistant"]
+
+
+def test_source_deja_dans_le_cahier(tmp_path):
+    client = FakeClient(
+        message(tool("ajouter_bloc", genre="texte", contenu="[NIST](https://nist.gov) : 9,81")),
+        message(cited("Voilà.", url="https://nist.gov")))
+    talk = converse(tmp_path, client)
+    assert talk.run().message == "Voilà." and len(talk.blocks) == 2
+
+
+def test_recherche_melee_a_un_outil_ou_coupee(tmp_path):
+    # Recherche et outil ensemble : seuls les résultats d'outils sont renvoyés, l'API cherche après.
+    client = FakeClient(message(*search(done=False), tool("essayer", cellules=["affiche(1)"])),
+                        message(search()[1], text("Un.")))
+    converse(tmp_path, client).run()
+    mixed, results = client.requests[1]["messages"][-2:]
+    assert [b.type for b in mixed["content"]] == ["server_tool_use", "tool_use"]
+    assert [b["type"] for b in results["content"]] == ["tool_result"]
+    # Réponse coupée pendant une recherche : l'appel sans résultat n'est pas gardé.
+    client = FakeClient(message(text("Un."), *search(done=False), stop="max_tokens"))
+    assert [b.type for b in converse(tmp_path, client).run().messages[-1]["content"]] == ["text"]
 
 
 def test_creer_un_cahier(tmp_path):
@@ -232,6 +294,8 @@ def test_relais_d_un_autre_modele(tmp_path):
     after = [NS(type="fallback"), NS(type="thinking"), text("b")]
     kept = assistant._content_to_send_back(before + after)
     assert [b.type for b in kept] == ["text", "fallback", "thinking", "text"]
+    kept = assistant._content_to_send_back([*search(1), *search(2, done=False), *after])
+    assert [b.type for b in kept[:3]] == ["server_tool_use", "web_search_tool_result", "fallback"]
 
 
 def test_refus_arret_et_cle_absente(tmp_path):
@@ -315,6 +379,30 @@ def test_poser_une_question(window, qapp):
     panel.new_conversation()
     assert panel.history == [] and not panel.has_answers()
     assert panel.previous_answers() == [saved]
+
+
+def test_case_recherche_internet(window, qapp):
+    panel = window.assistant
+    assert panel.web.isChecked()
+    client = FakeClient(message(text("Un.")), message(text("Deux.")))
+    panel.make_client = lambda: client
+    for checked in (True, False):
+        panel.web.setChecked(checked)
+        panel.prompt.setPlainText("?")
+        panel.ask()
+        wait(qapp, lambda: panel.request is None)
+    assert web_changes(client.requests[1]) == ["tool_addition", "tool_removal"]
+    assert window.settings.value("assistant_web", type=bool) is False
+
+
+def test_seuls_les_liens_web_s_ouvrent(window, monkeypatch):
+    from PySide6.QtCore import QUrl
+
+    opened = []
+    monkeypatch.setattr("grapher.app.QDesktopServices.openUrl", opened.append)
+    for link in ("https://nist.gov", "file:///C:/Windows/notepad.exe", "ms-settings:about"):
+        window._on_link(QUrl(link))
+    assert opened == [QUrl("https://nist.gov")]
 
 
 def test_verifier_ma_cellule(window, qapp):

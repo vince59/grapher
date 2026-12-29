@@ -58,7 +58,8 @@ Grapher. Il reçoit la question, le cahier en cours et l'aide du langage, et éc
 un cahier à part, bloc par bloc, en voyant les résultats et les erreurs de ses cellules. Trois
 modes : **Expert** (la réponse aboutie), **Professeur** (explique, fait un cours), **Assistant
 pédagogique** (aide sans donner la réponse). **Vérifier ma cellule** (Ctrl+Maj+J) fait contrôler un
-calcul. Les réponses sont gardées dans `%APPDATA%\Grapher\Grapher\reponses`, les idées
+calcul. La case **Recherche internet** lui permet de chercher sur le web quand c'est nécessaire,
+avec ses sources en liens. Les réponses sont gardées dans `%APPDATA%\Grapher\Grapher\reponses`, les idées
 d'amélioration de Grapher dans `suggestions.md`, à côté. Il faut une clé API d'Anthropic :
 **Assistant › Clé API** (gardée dans le gestionnaire d'identifiants de Windows), ou la variable
 `ANTHROPIC_API_KEY`, ou `ant auth login`

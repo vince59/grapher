@@ -13,8 +13,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QHBoxLayout,
@@ -44,7 +45,8 @@ Votre propre cahier n'est jamais modifié.
 
 Claude voit votre cahier : demandez-lui « pourquoi ma cellule 2 est-elle en erreur ? », ou de
 vérifier un calcul que vous avez fait (bouton **Vérifier ma cellule**).
-Il peut aussi proposer des améliorations des fiches et de Grapher.
+Il peut chercher sur internet si la case est cochée, et proposer des améliorations des fiches et
+de Grapher.
 
 *Votre question et le contenu de votre cahier sont envoyés à l'API d'Anthropic, et facturés au
 compte de votre clé API.*
@@ -141,6 +143,16 @@ class AssistantPanel(QWidget):
         self.mode_hint = QLabel()
         self.mode_hint.setWordWrap(True)
         self.mode_hint.setStyleSheet("color: #57606a;")
+        self.web = QCheckBox("Recherche internet")
+        self.web.setToolTip("Coché : Claude peut chercher sur internet quand il le juge nécessaire "
+                            f"({assistant.MAX_SEARCHES} recherches au plus à la fois,\nfacturées en "
+                            "plus sur votre clé API). Décoché : il n'a pas accès à internet.\n"
+                            "Le changement vaut à partir de la question suivante.")
+        self.web.setChecked(settings.value("assistant_web", True, type=bool))
+        self.web.toggled.connect(lambda on: self.settings.setValue("assistant_web", on))
+        options = QHBoxLayout()
+        options.addWidget(self.mode_hint, stretch=1)
+        options.addWidget(self.web, alignment=Qt.AlignmentFlag.AlignTop)
 
         self.welcome = QTextBrowser()
         self.welcome.setMarkdown(WELCOME)
@@ -153,7 +165,9 @@ class AssistantPanel(QWidget):
         self.status = QLabel()
         self.status.setTextFormat(Qt.TextFormat.MarkdownText)
         self.status.setWordWrap(True)
-        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                            | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.status.linkActivated.connect(lambda link: on_link(QUrl(link)))
         self.status.hide()
         self.prompt = _Prompt()
         self.prompt.setPlaceholderText("Votre question… (Ctrl+Entrée pour l'envoyer)")
@@ -177,7 +191,7 @@ class AssistantPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addLayout(top)
-        layout.addWidget(self.mode_hint)
+        layout.addLayout(options)
         layout.addWidget(self.pages, stretch=1)
         layout.addWidget(self.status)
         layout.addLayout(bottom)
@@ -259,7 +273,8 @@ class AssistantPanel(QWidget):
         answers = self.notebook.blocks_value() if self.has_answers() else []
         question = Question(text, self.mode_id(), self._context(),
                             [cell.code() for cell in self.user_notebook.cells()],
-                            answers, bool(answers) and answers == self._known)
+                            answers, bool(answers) and answers == self._known,
+                            self.web.isChecked())
         self.request = _Request(self.make_client, self.history, question,
                                 self.suggestions_path, self)
         self.request.status.connect(lambda step: self._show_status(f"Claude : {step}"))

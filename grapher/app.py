@@ -18,7 +18,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QFile, QSettings, QSize, QStandardPaths, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -433,8 +433,11 @@ class MainWindow(QMainWindow):
         self.copy_to_notebook(text)
 
     def _on_link(self, url) -> None:
-        """Un lien dans un texte du document : une fiche (fiche:id) s'ouvre dans Comprendre."""
+        """Un lien dans un texte du document : une fiche (fiche:id) s'ouvre dans Comprendre, une
+        page web dans le navigateur (rien d'autre : ni fichier, ni programme)."""
         scheme, _, target = url.toString().partition(":")
+        if scheme in ("http", "https"):
+            QDesktopServices.openUrl(url)
         if scheme == "fiche":
             from grapher.cours import load_fiches
 
