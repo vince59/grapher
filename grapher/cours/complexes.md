@@ -75,6 +75,44 @@ Plus généralement, **multiplier deux complexes, c'est multiplier leurs longueu
 leurs angles**. Multiplier par `1 + i` (longueur sqrt(2), angle 45°) agrandit de 1,41 et tourne
 d'un huitième de tour.
 
+## De i à π : le chemin et l'arrivée
+
+**π/2 dit de combien on tourne, i dit où l'on arrive.** Multiplier par i fait un quart de tour, et
+un quart de tour, en radians, c'est π/2 : il y a donc un lien entre i et π. C'est l'exponentielle
+qui le fait.
+
+Faites partir un point de 1, avec une seule règle : **sa vitesse vaut toujours i fois sa position**.
+
+- Multiplier par i fait un quart de tour : la vitesse est donc perpendiculaire à la flèche. Le
+  point ne s'éloigne pas du centre et ne s'en rapproche pas, il tourne sur le cercle de rayon 1.
+- La flèche a pour longueur 1, donc la vitesse aussi : au bout d'un temps t, le point a parcouru
+  un arc de longueur t. Sur ce cercle, c'est l'angle en radians (fiche « Le radian »).
+
+Or la fonction qui part de 1 et dont la dérivée vaut i fois elle-même, c'est `exp(i t)`. Au temps
+t, elle est donc arrivée à l'angle t :
+
+| Temps t | Trajet | Arrivée exp(i t) |
+|---|---|---|
+| π/2 | un quart de tour | i |
+| π | un demi-tour | -1 |
+| 3π/2 | trois quarts de tour | -i |
+| 2π | un tour complet | 1 |
+
+La première ligne est le lien cherché : **exp(i π/2) = i**. La deuxième redit que i² = -1 : deux
+quarts de tour font un demi-tour. L'exponentielle change les additions en multiplications : on
+ajoute les angles (π/2 + π/2 = π), on multiplie les complexes (i × i = -1).
+
+On peut suivre la règle pas à pas : on coupe le temps π/2 en n petits pas, et chaque pas multiplie
+la position par `1 + i π/(2n)`. Pour 10 pas, π/2 ≈ 1,5707963 donne `1 + 0.15707963 i`. Plus les
+pas sont petits, plus on arrive près de i :
+
+```grapher
+affiche("10 pas : ", format((1 + 0.15707963 i)^10 {décimales: 4}))
+affiche("100 pas : ", format((1 + 0.015707963 i)^100 {décimales: 4}))
+affiche("1000 pas : ", format((1 + 0.0015707963 i)^1000 {décimales: 4}))
+affiche("exp(i π/2) = ", exp(i π / 2))
+```
+
 ## Le cercle et la formule d'Euler
 
 `exp(i t)` est le point du cercle trigonométrique à l'angle t : **exp(i t) = cos(t) + i sin(t)**.
@@ -187,7 +225,8 @@ flèches qui tournent, grâce aux complexes.
 - `abs(z)` est sa longueur (module), `arg(z)` son angle (argument), `conj(z)` son reflet.
 - Multiplier par i : un quart de tour. Multiplier deux complexes : longueurs multipliées, angles
   ajoutés.
-- `exp(i t) = cos(t) + i sin(t)`, le point du cercle à l'angle t ; `exp(i π) = -1`.
+- `exp(i t) = cos(t) + i sin(t)`, le point du cercle à l'angle t ; `exp(i π/2) = i` (un quart de
+  tour), `exp(i π) = -1` (un demi-tour).
 - `trace(z)` dessine un complexe en flèche ; `z(t) = …` dessine une courbe.
 - Une fonction de x à valeurs complexes se trace par ses parties réelle et imaginaire ; la
   propriété `vue` montre plutôt le module, la densité |ψ|², l'argument ou la phase en couleur.
