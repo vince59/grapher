@@ -689,6 +689,16 @@ par <code>équivaut</code> ou <code>implique</code> : le ⇔ ou le ⇒ se place 
 écris("Soit ", u = 3v, " et ", v != 0)
 ''')}
 
+<h3>Indices et vecteurs dans écris</h3>
+<p>Le tiret bas <code>_</code> place la suite du nom en indice : <code>z_K</code> s'affiche
+z<sub>K</sub>. Il s'emploie partout, y compris dans une définition (<code>z_K = 1 + i</code>).
+Dans <code>écris</code>, <code>vecteur(…)</code> (ou <code>vec(…)</code>) met une flèche
+au-dessus d'un nom.</p>
+{code_html('''écris(z_K = 1 + i ; z_L = 1 - i ; z_M = -i sqrt(3))
+écris("repère ", (O, vecteur(e_1), vecteur(e_2)))
+écris(vecteur(AB) = vecteur(OB) - vecteur(OA))
+''')}
+
 <h3>Ensembles et logique dans écris</h3>
 <p>Dans <code>écris(…)</code>, des mots français deviennent des symboles : <code>x dans R</code>
 s'affiche x ∈ ℝ. Les symboles eux-mêmes sont acceptés aussi : par leur raccourci puis espace, ou
@@ -962,8 +972,8 @@ trace(terre {mobile: oui, fin: 12}, mars {mobile: oui, fin: 22.6})
 
 <h2 id="trace"><a name="trace"></a>Choisir ce qui est dessiné : trace</h2>
 <p><b>Seules les fonctions citées dans <code>trace(…)</code> sont dessinées</b>, et la
-légende suit l'ordre de la liste. Sans <code>trace</code>, rien n'est dessiné (un rappel
-s'affiche sous la cellule). Les fonctions non citées servent seulement à en définir d'autres.
+légende suit l'ordre de la liste. Sans <code>trace</code>, rien n'est dessiné.
+Les fonctions non citées servent seulement à en définir d'autres.
 Le rendu de chaque fonction se règle entre accolades, juste après son nom.</p>
 {code_html('''f(x) = sin(x)
 g(x) = cos(x)

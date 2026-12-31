@@ -56,7 +56,6 @@ from PySide6.QtWidgets import (
 
 from grapher.document import HEADER, Document, comment_start, parse_document, strip_comment
 from grapher.editor import Editor
-from grapher.expression import letters_in
 from grapher.mathview import MathFormula, ResultsPanel, aligned_widgets, formula_widget
 
 PLOT_HEIGHT = 320
@@ -545,13 +544,6 @@ class Cell(QWidget):
         self.errors.hide()
         layout.addWidget(self.errors)
 
-        self.hint = QLabel()   # rien n'est dessiné : un rappel de trace(…)
-        self.hint.setStyleSheet("color: #8a5a00; background: #fff6e0; padding: 3px 6px;"
-                                "border: none;")
-        self.hint.setWordWrap(True)
-        self.hint.hide()
-        layout.addWidget(self.hint)
-
         # Fiche : le code reste affiché, les écris(…) sont donc montrés dessous.
         self.written = QWidget()
         self.written.setObjectName("written")
@@ -632,16 +624,6 @@ class Cell(QWidget):
         self.errors.setVisible(bool(doc.errors))
         rows = [(n, text, doc.output_latex.get(n)) for n, text in doc.outputs]
         self.results.show_results(results_text(doc), rows, self.math)
-
-        # Des fonctions définies ici, mais rien n'est tracé : un rappel.
-        drawable = [f for f in doc.functions if f.line > self.offset
-                    and (not f.expression.is_matrix or f.expression.is_parametric)
-                    and not letters_in(f.expression.expr)]
-        if doc.traced is None and drawable:
-            names = ", ".join(f.name for f in drawable[:3])
-            self.hint.setText(f"Rien n'est dessiné : citez les fonctions à afficher, "
-                              f"par exemple  trace({names})")
-        self.hint.setVisible(doc.traced is None and bool(drawable))
 
         curves, surfaces = doc.curves, doc.surfaces
         if curves:

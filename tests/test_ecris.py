@@ -152,3 +152,28 @@ def test_apostrophe_alignement_et_couleur(qapp):
     assert first.shift == 0 < second.shift
     spans = classify_line("'x dans R")
     assert (0, 1, "keyword") in spans and (3, 4, "keyword") in spans
+
+
+# --- indices et vecteurs -------------------------------------------------------------------
+
+@pytest.mark.parametrize("content, expected", [
+    ("z_K = 1 + i ; z_M = -i sqrt(3)",
+     r"z_{K} = 1 + i \,; \, z_{M} = {-}i \, \sqrt{3}"),
+    ("(O, vecteur(e_1), vec(e_2))",
+     r"(O, \; \overrightarrow{e_{1}}, \; \overrightarrow{e_{2}})"),
+    ("vecteur(u) = 2 vecteur(AB)", r"\vec{u} = 2\overrightarrow{\mathrm{AB}}"),
+    ("vecteur = 2", r"\mathrm{vecteur} = 2"),          # sans parenthèses, un nom ordinaire
+])
+def test_indices_et_vecteurs(content, expected):
+    line = f"'{content}"
+    assert line_latex(line) == expected
+    assert render_svg(expected, 20) is not None
+    assert parse_document(line).errors == []
+
+
+def test_vecteur_deja_defini_une_seule_fleche():
+    assert line_latex("'vecteur(u)", {"u"}) == r"\vec{u}"
+
+
+def test_vecteur_incomplet():
+    assert line_latex("'vecteur()") is None and line_latex("'vecteur(AB") is None

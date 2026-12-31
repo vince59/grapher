@@ -289,7 +289,7 @@ def _is_vector(node) -> bool:
         return node[1] in _VECTORS.get()
     if kind == "paren" or kind in ("neg", "pos"):
         return _is_vector(node[1])
-    if _is_column(node):
+    if kind == "arrow" or _is_column(node):
         return True
     if kind == "bin" and node[1] in ("+", "-"):
         return _is_vector(node[2]) or _is_vector(node[3])
@@ -316,7 +316,7 @@ def _strip(node):
 def _is_atom(node) -> bool:
     """Se lit sans parenthèses devant un exposant ou une factorielle."""
     return node[0] in ("num", "name", "paren", "call", "matrix", "index", "fact",
-                       "sets", "set", "vide", "interval") \
+                       "sets", "set", "vide", "interval", "arrow") \
         and not (node[0] == "num" and node[1].lower().startswith(("0x", "0b", "0o")))
 
 
@@ -497,6 +497,7 @@ _SAME = {"<=>": "⇔", "=>": "⇒", "\\": "∖", "≤": "<=", "≥": ">=", "≠"
 _SETS = set(NOMBRES.values())
 _SET_OPERATORS = {"∪", "∩", "∖"}
 _RELATIONS = {"∈", "∉", "⊂", "⊄"}
+_ARROW_WORDS = {"vecteur", "vec"}   # vecteur(AB) : AB sous une flèche
 _LOGIC = [("⇔",), ("⇒",), ("ou",), ("et",)]   # du moins au plus serré
 
 
@@ -552,7 +553,7 @@ class WriteParser(Parser):
     """Le contenu de écris(…). Nœuds en plus :
       ("lead", "⇔", n)  ("list", [n…], [séparateur…])  ("logic", op, a, b)  ("quant", "∀", n)
       ("set", n ou None)  ("interval", "[", a, b, "[")  ("sets", "ℝ", "*+")  ("vide",)
-      ("pm", n)"""
+      ("pm", n)  ("arrow", n) : vecteur(AB)"""
 
     BINARY = _BINARY | {"∪": 10, "∩": 12, "∖": 10, "±": 30}
     COMPARISONS = _COMPARISONS | _RELATIONS
@@ -666,6 +667,12 @@ class WriteParser(Parser):
             self.take(")")
             return ("paren", inner)
         following = self.tokens[self.pos + 1] if self.pos + 1 < len(self.tokens) else None
+        if token.text in _ARROW_WORDS and following is not None and following.text == "(":
+            self.take()
+            self.take("(")
+            inside = self.expression()
+            self.take(")")
+            return ("arrow", inside)
         if token.text in _SETS or self.letters and token.text in NOMBRES \
                 and not (following is not None and following.text == "("):
             self.take()
@@ -726,6 +733,10 @@ def _write_latex(node) -> str:
     kind = node[0]
     if kind == "pm":
         return f"{{\\pm}}{latex(node[1])}"
+    if kind == "arrow":
+        inside = _strip(node[1])
+        return _arrow(inside[1]) if inside[0] == "name" \
+            else f"\\overrightarrow{{{latex(inside)}}}"
     if kind == "vide":
         return LATEX["∅"]
     if kind == "sets":
