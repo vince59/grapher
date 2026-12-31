@@ -3,7 +3,7 @@ titre: Les nombres complexes
 theme: Nombres complexes
 mots: i, re, im, arg, conj
 resume: des nombres qui sont des points du plan ; multiplier par i, c'est tourner d'un quart de tour
-voir: sinus-exponentielle, second-degre, cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
+voir: plan-complexe, sinus-exponentielle, second-degre, cercle-trigonometrique, courbes-parametrees, exponentielle, hyperbolique, matrice
 ordre: 21
 ---
 
@@ -39,7 +39,8 @@ résoudre des équations, sans y croire vraiment : d'où le nom malheureux d'« 
 
 Dans `z = a + bi`, **a** est la partie réelle (`re(z)`) et **b** la partie imaginaire (`im(z)`).
 On place z au point (a, b) : l'axe horizontal porte les nombres ordinaires (les réels), l'axe
-vertical les multiples de i. C'est le **plan complexe**.
+vertical les multiples de i. C'est le **plan complexe**, et z s'appelle l'**affixe** du point : voir
+la fiche [L'affixe et le plan complexe](fiche:plan-complexe).
 
 Deux nombres décrivent aussi la flèche de l'origine jusqu'au point :
 
@@ -226,7 +227,7 @@ flèches qui tournent, grâce aux complexes.
   ajoutés.
 - `exp(i t) = cos(t) + i sin(t)`, le point du cercle à l'angle t ; `exp(i π/2) = i` (un quart de
   tour), `exp(i π) = -1` (un demi-tour).
-- `trace(z)` dessine un complexe en flèche ; `z(t) = …` dessine une courbe.
+- `place(z)` marque le point, `trace(z)` dessine la flèche ; `z(t) = …` dessine une courbe.
 - Une fonction de x à valeurs complexes se trace par ses parties réelle et imaginaire ; la
   propriété `vue` montre plutôt le module, la densité |ψ|², l'argument ou la phase en couleur.
 

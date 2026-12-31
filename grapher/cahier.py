@@ -37,6 +37,7 @@ from PySide6.QtGui import (
     QTextListFormat,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -161,7 +162,8 @@ def fiche_as_cahier(body: str, codes: list[str]) -> str:
 
 # --- définitions partagées entre cellules -----------------------------------------------
 
-_DISPLAY = re.compile(r"\s*(trace|affiche|print|écris|ecris|animation)\b")
+_DISPLAY = re.compile(r"\s*(?:(?:trace|affiche|print|écris|ecris|animation)\b"
+                      r"|(?:place|segment)\s*\((?![\w\s,]*\)\s*=(?!=)))")   # pas place(x) = …
 _APOSTROPHE = re.compile(r"\s*['’]")   # 'x = 2 : écris, sur une seule ligne
 
 
@@ -781,20 +783,92 @@ class LivePage(QScrollArea):
             row.addWidget(copy)
             layout.addLayout(row)
         self.cells: list[Cell] = []
+        self.widgets: list[TextPart | Cell] = []   # un par morceau, dans l'ordre
+        self._target = None      # le passage à garder à l'écran (voir go_to)
+        self._places: list = []
+        self._moving = False
         for part in parts:
             if part[0] == "html":
                 layout.addWidget(TextPart(STYLE + part[1], on_link))
+                self.widgets.append(layout.itemAt(layout.count() - 1).widget())
             else:
                 cell = Cell(part[1], open_in_editor, wheel, open_label="Ajouter à mon cahier")
                 cell.editor.setToolTip("")
                 self.cells.append(cell)
+                self.widgets.append(cell)
                 layout.addWidget(cell)
         layout.addStretch(1)
         self.setWidget(page)
+        self.verticalScrollBar().rangeChanged.connect(lambda *_: self._follow_target())
+        self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
         self._pending = QTimer(self, singleShot=True, interval=0)
         self._pending.timeout.connect(self._evaluate_visible)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self._pending.start())
+
+    # --- un passage trouvé par la recherche (recherche.Place) -----------------------
+
+    def _editor(self, part: int) -> QTextEdit | QPlainTextEdit:
+        widget = self.widgets[part]
+        return widget.editor if isinstance(widget, Cell) else widget
+
+    def _cursor(self, place) -> QTextCursor:
+        document = self._editor(place.part).document()
+        cursor = QTextCursor(document)
+        start = document.findBlockByNumber(place.block).position()
+        cursor.setPosition(start + place.start)
+        cursor.setPosition(start + place.end, QTextCursor.MoveMode.KeepAnchor)
+        return cursor
+
+    def highlight(self, places: list, current=None) -> None:
+        """Surligne les mots trouvés dans le texte, celui où l'on est plus fort."""
+        self._places = places
+        by_part: dict[int, list] = {}
+        for place in places:
+            if not isinstance(self.widgets[place.part], Cell):
+                selection = QTextEdit.ExtraSelection()
+                selection.cursor = self._cursor(place)
+                selection.format.setBackground(QColor("#ffb74d" if place == current
+                                                      else "#ffe58a"))
+                by_part.setdefault(place.part, []).append(selection)
+        for part, selections in by_part.items():
+            self.widgets[part].setExtraSelections(selections)
+
+    def go_to(self, place) -> None:
+        """Amène ce passage à l'écran. Les exemples au-dessus se calculent ensuite et grandissent :
+        la page suit le passage, jusqu'à ce qu'on la fasse défiler ou qu'on y clique."""
+        self.highlight(self._places, place)
+        for cell in self.cells:   # dans un exemple, le mot est sélectionné
+            cursor = cell.editor.textCursor()
+            if cursor.hasSelection():
+                cursor.clearSelection()
+                cell.editor.setTextCursor(cursor)
+        if isinstance(self.widgets[place.part], Cell):
+            self._editor(place.part).setTextCursor(self._cursor(place))
+        focused = QApplication.focusWidget()
+        if focused is not None and self.isAncestorOf(focused):
+            focused.clearFocus()
+        self._target = place
+        self._follow_target()
+        QTimer.singleShot(0, self, self._follow_target)
+
+    def _follow_target(self) -> None:
+        if self._target is None:
+            return
+        focused = QApplication.focusWidget()
+        if focused is not None and self.widget().isAncestorOf(focused):
+            self._target = None   # on lit ou on écrit ailleurs dans la page
+            return
+        editor = self._editor(self._target.part)
+        rect = editor.cursorRect(self._cursor(self._target))
+        y = editor.viewport().mapTo(self.widget(), rect.topLeft()).y()
+        self._moving = True
+        self.verticalScrollBar().setValue(y - self.viewport().height() // 3)
+        self._moving = False
+
+    def _on_scrolled(self, *_) -> None:
+        if not self._moving:
+            self._target = None
 
     def showEvent(self, event) -> None:
         super().showEvent(event)

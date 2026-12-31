@@ -50,6 +50,9 @@ cellule du document ; la molette fait défiler la fiche, Ctrl+molette zoome dans
 **Ctrl+clic** ou **F1** sur un mot (`det`…) ouvre sa fiche. Les fiches sont des fichiers
 Markdown dans `grapher/cours/`.
 
+**Comprendre › Chercher dans les fiches** (Ctrl+Maj+K) montre les extraits qui parlent d'une notion ;
+un clic ouvre la fiche à cet endroit, les mots surlignés.
+
 En haut de chaque fiche, **Copier dans un nouveau cahier** en fait un document à soi, pour
 l'annoter.
 
@@ -107,6 +110,9 @@ trace(h {palette: plasma})
 - Le rendu se règle dans `trace`, entre accolades après le nom :
   `trace(f {couleur: rouge, épaisseur: 2.5}, f' {style: tirets})`.
   `légende: "texte"` ajoute une explication après le nom dans la légende (2D et 3D).
+- `place(z_K {nom: "K"}, A)` marque des points (un complexe `a + bi` ou des coordonnées `[x; y]`),
+  leur nom à côté ; propriétés `nom`, `marque` (`rond`, `croix`), `couleur`, `légende`.
+  `segment(A, B {style: tirets})` relie deux points.
 - `affiche("a = ", a, " m")` (ou `print`) calcule et montre des valeurs : au bout de la ligne
   et dans le panneau Résultats sous l'éditeur, en notation mathématique. Une formule est
   acceptée aussi : `affiche(developpe(f(x)))`, et `affiche(f)` / `affiche(f')` montrent la

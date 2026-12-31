@@ -31,12 +31,16 @@ from html import escape
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
     QSplitter,
     QStackedWidget,
     QTextBrowser,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -368,7 +372,26 @@ class CoursWindow(QWidget):
         splitter.setSizes([280, 700])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(splitter)
+        self.search_field = QLineEdit()
+        self.search_field.setPlaceholderText("Chercher dans les fiches : discriminant, vecteur… (Ctrl+F)")
+        self.search_field.setClearButtonEnabled(True)
+        self._search_timer = QTimer(self, singleShot=True, interval=250)
+        self._search_timer.timeout.connect(self._search)
+        self.search_field.textEdited.connect(lambda *_: self._search_timer.start())
+        self.search_field.textChanged.connect(   # la croix du champ
+            lambda text: None if text else self._search_timer.start())
+        self.search_field.returnPressed.connect(self._search)
+        self._expanded: frozenset[str] = frozenset()   # fiches dont tous les passages sont montrés
+        # Une fiche ouverte depuis la recherche : ses passages, et celui où l'on est.
+        self._places: list = []
+        self._at = 0
+        self.found_bar = self._build_found_bar()
+        layout.setSpacing(4)
+        layout.addWidget(self.search_field)
+        layout.addWidget(self.found_bar)
+        layout.addWidget(splitter, 1)
+        find = QShortcut(QKeySequence("Ctrl+F"), self, self.focus_search)
+        find.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         if window:
             QShortcut(QKeySequence("Esc"), self, self.close)
 
@@ -397,7 +420,78 @@ class CoursWindow(QWidget):
         elif item.text(0) == "Accueil":
             self.show_index()
 
+    # --- recherche ----------------------------------------------------------------
+
+    def _build_found_bar(self) -> QWidget:
+        """« ← Résultats   2 / 7  ▲ ▼ », au-dessus d'une fiche ouverte depuis la recherche."""
+        bar = QWidget()
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(6, 0, 6, 0)
+        self.found_label = QLabel()
+        for text, tip, action in (
+                ("← Résultats", "Revenir aux résultats de la recherche", self._search),
+                ("▲", "Passage précédent", lambda: self._go_to_found(self._at - 1)),
+                ("▼", "Passage suivant", lambda: self._go_to_found(self._at + 1))):
+            button = QToolButton()
+            button.setText(text)
+            button.setToolTip(tip)
+            button.setAutoRaise(True)
+            button.clicked.connect(lambda _=False, a=action: a())
+            row.addWidget(button)
+            if action == self._search:
+                row.addStretch(1)
+                row.addWidget(self.found_label)
+        bar.hide()
+        return bar
+
+    def focus_search(self) -> None:
+        self.search_field.setFocus()
+        self.search_field.selectAll()
+
+    def search(self, query: str) -> None:
+        self.search_field.setText(query)
+        self._search()
+
+    def _search(self) -> None:
+        """Les résultats de ce qui est écrit dans le champ (vide : l'accueil)."""
+        from grapher.recherche import results_html   # import tardif : il importe ce module
+
+        self._search_timer.stop()
+        query = self.search_field.text()
+        if not query.strip():
+            self.show_index()
+            return
+        if query != getattr(self, "_searched", None):
+            self._searched, self._expanded = query, frozenset()
+        self.current = None
+        self.found_bar.hide()
+        self.browser.setHtml(results_html(query, self._expanded))
+        self.pages.setCurrentWidget(self.browser)
+
+    def _open_found(self, target: str) -> None:
+        """« second-degre/3/12/40 » : la fiche, sur ce passage, tous les mots trouvés surlignés."""
+        from grapher.recherche import search
+
+        fiche_id, *numbers = target.split("/")
+        part, block, start = map(int, numbers)
+        found = next((r for r in search(self.search_field.text()) if r.fiche.id == fiche_id), None)
+        self.show_fiche(fiche_id)
+        if found is None:
+            return
+        self._places = found.places
+        self.live.highlight(self._places)
+        self.found_bar.show()
+        self._go_to_found(next((i for i, p in enumerate(self._places)
+                                if (p.part, p.block, p.start) == (part, block, start)), 0))
+
+    def _go_to_found(self, number: int) -> None:
+        if self._places and self.live is not None:
+            self._at = number % len(self._places)
+            self.found_label.setText(f"{self._at + 1} / {len(self._places)}")
+            self.live.go_to(self._places[self._at])
+
     def show_index(self) -> None:
+        self.found_bar.hide()
         self.current = None
         self.browser.setHtml(index_html())
         self.pages.setCurrentWidget(self.browser)
@@ -405,6 +499,9 @@ class CoursWindow(QWidget):
     def show_fiche(self, fiche_id: str) -> None:
         fiche = load_fiches()[fiche_id]
         self.current = fiche
+        self._search_timer.stop()
+        self._places = []
+        self.found_bar.hide()
         from grapher.cahier import LivePage   # import tardif : cahier importe l'éditeur
 
         if self.live is not None:
@@ -437,5 +534,14 @@ class CoursWindow(QWidget):
         scheme, _, target = link.partition(":")
         if scheme == "fiche" and target in load_fiches():
             self.show_fiche(target)
+        elif scheme == "passage":
+            self._open_found(target)
+        elif scheme == "plus":
+            self._expanded |= {target}
+            at = self.browser.verticalScrollBar().value()
+            self._search()
+            self.browser.verticalScrollBar().setValue(at)
+        elif scheme == "chercher":
+            self.search(QUrl.fromPercentEncoding(target.encode()))
         elif scheme == "essayer" and self.current is not None:
             self.open_example(self.current.examples[int(target)])

@@ -798,6 +798,8 @@ affiche(format(exp(i π/4) {décimales: 2}))   # ⟶ 0,71 + 0,71i
 ''')}
 <p><b>Le plan complexe</b> : <code>a + bi</code> est le point (a, b).</p>
 <ul>
+<li><code>place(z)</code> marque le <b>point</b> et écrit son nom (voir
+<a href="#trace">trace, place et segment</a>).</li>
 <li><code>trace(z)</code> dessine le nombre <code>z</code> en <b>flèche</b> depuis l'origine
 (<code>couleur</code>, <code>épaisseur</code>, <code>style</code>, <code>légende</code>). Un
 vecteur <code>[a; b]</code> se trace de la même façon. <code>départ: u</code> fait partir la
@@ -991,6 +993,29 @@ fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent
 par fonction reste lisible quand les propriétés sont nombreuses.</li>
 </ul>
 
+<h3>Placer des points et des segments : place et segment</h3>
+<p><code>place(…)</code> marque des <b>points</b> et écrit leur nom à côté ;
+<code>segment(A, B)</code> relie deux points. Un point est un nombre complexe
+<code>a + bi</code> ou des coordonnées <code>[x; y]</code>. (<code>trace(z)</code> dessine, lui,
+une flèche depuis l'origine.)</p>
+{code_html('''z_K = 1 + i
+z_L = 1 - i
+A = [-1; 2]                              # par ses coordonnées
+place(z_K {nom: "K"}, z_L {nom: "L", couleur: bleu}, A)
+place(2 - i {nom: "M", marque: croix})   # une formule convient aussi
+segment(z_K, z_L)
+segment(z_L, A {couleur: vert, style: tirets})
+''')}
+<ul>
+<li>Pour un point : <code>nom</code> (sinon, le nom de la variable ; <code>nom: ""</code> n'écrit
+rien), <code>marque</code> (<code>rond</code> ou <code>croix</code>), <code>couleur</code>,
+<code>légende</code>.</li>
+<li>Pour un segment : <code>couleur</code>, <code>épaisseur</code>, <code>style</code>,
+<code>légende</code>, après le deuxième point.</li>
+<li>Le repère est orthonormé, sauf si une courbe <code>y = f(x)</code> est tracée dans le même
+dessin. Un point de cette courbe s'écrit <code>[2; f(2)]</code>.</li>
+</ul>
+
 <h2 id="proprietes"><a name="proprietes"></a>Propriétés de rendu</h2>
 <p>Entre accolades après le nom, dans <code>trace</code> :
 <code>trace(f {{couleur: rouge, épaisseur: 2}})</code>. Chaque propriété s'écrit
@@ -1053,6 +1078,11 @@ en cours.</li>
 <li>Le fichier <code>.graph</code> est du Markdown, les cellules dans des blocs
 <code>```grapher</code> ; un document d'une seule cellule, sans texte, reste du code seul
 (comme les anciens fichiers).</li>
+<li><b>Comprendre › Chercher dans les fiches</b> (Ctrl+Maj+K, ou le champ en haut des fiches)
+trouve une notion : <code>discriminant</code> montre les extraits qui en parlent, fiche par fiche.
+Un clic sur un extrait ouvre la fiche à cet endroit, les mots surlignés ; ▲ ▼ passent au passage
+précédent ou suivant, <b>← Résultats</b> revient à la liste. Majuscules, accents et pluriel ne
+comptent pas.</li>
 <li>Dans une fiche, <b>Ajouter à mon cahier</b> met l'exemple dans une cellule à la fin du
 document ; <b>Copier dans un nouveau cahier</b> fait de la fiche entière un nouveau document,
 pour l'annoter et la garder.</li>

@@ -33,6 +33,7 @@ from grapher.document import (
     PROPERTY,
     HEADER,
     LETTERS,
+    PLACE,
     TRACE,
     VARDEF,
     WRITE,
@@ -66,7 +67,7 @@ STYLES: dict[str, tuple[str, bool, bool]] = {
     "user": ("#00897b", True, False),        # vos fonctions : f dans f(x) = … et h(x) = f(x)
     "uservar": ("#6a3fb5", False, False),    # vos variables : a dans a = 2 et f(x) = a x
     "property": ("#067d17", False, False),   # couleur:, épaisseur:…
-    "keyword": ("#c2185b", True, False),     # trace
+    "keyword": ("#c2185b", True, False),     # trace, place
     "string": ("#8b4513", False, False),     # texte libre : légende: "compteur de vitesse"
     "unit": ("#00796b", False, True),        # km, mL… dans convertir(3.5, km, m)
     "comment": ("#8c8c8c", False, True),
@@ -158,7 +159,7 @@ def classify_line(
             spans.append((letters.start(2) + name.start(), len(name.group()), "uservar"))
         return spans
 
-    if trace := TRACE.match(text):
+    if trace := TRACE.match(text) or PLACE.match(text):
         spans.append((trace.start(1), len(trace.group(1)), "keyword"))
         tokens(trace.group(2), trace.start(2))
         brace_properties(trace.group(2), trace.start(2))

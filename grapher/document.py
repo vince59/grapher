@@ -91,6 +91,9 @@ VARDEF = re.compile(r"^\s*([^\W\d]\w*)\s*=(?!=)(.*)$")                   # a = �
 ODE_LINE = re.compile(r"^\s*([^\W\d]\w*)('+)\s*(?:\(\s*x\s*\))?\s*=(?!=)(.*)$")
 CONDITION = re.compile(r"^\s*([^\W\d]\w*)('*)\s*\(([^()]*)\)\s*=(?!=)(.*)$")
 TRACE = re.compile(r"^\s*(trace)\s*\((.*)\)\s*$")
+# place(z_K {nom: "K"}) : des points ; segment(A, B). Ce ne sont pas des noms réservés :
+# « place(x) = 2x » définit toujours une fonction.
+PLACE = re.compile(r"^(?!\s*\w+\s*\([\w\s,]*\)\s*=(?!=))\s*(place|segment)\s*\((.*)\)\s*$")
 DISPLAY = re.compile(r"^\s*(affiche|print)\s*\((.*)\)\s*$")   # affiche("a = ", a)
 FORMAT_LINE = re.compile(r"^\s*(format)\s*\{(.*)\}\s*$")        # format {décimales: 2}
 ANIMATION_LINE = re.compile(r"^\s*(animation)\s*\{(.*)\}\s*$")  # animation {durée: 60}
@@ -167,6 +170,11 @@ class Style:
     stems: bool = False
     cut: bool = False   # nuage ψ(r, θ, φ) : seulement une tranche fine passant par le centre
     sphere_scale: float = 1.0   # surface sphérique : agrandissement appliqué au dessin   # style: bâtons : un trait vertical par nombre, sans les relier
+    # place(A) : un point, son nom écrit à côté ("" : aucun) et sa marque (rond, croix).
+    point: bool = False
+    name: str = ""
+    mark: str = "rond"
+    segment: bool = False   # segment(A, B)
     # … et son point de départ (départ: u) : pour mettre deux flèches bout à bout.
     origin: tuple[float, float] = (0.0, 0.0)
     # Courbes y = f(x) : aire coloriée sous la courbe, de area[0] à area[1], et son
@@ -219,6 +227,11 @@ class FunctionDef:
     expression: Expression
     line: int                    # numéro de ligne (à partir de 1)
     style: Style = field(default_factory=Style)
+
+    @property
+    def is_figure(self) -> bool:
+        """Un point ou un segment, posé sur le dessin par place(…) ou segment(…)."""
+        return self.style.point or self.style.segment
 
     @property
     def display_label(self) -> str:
@@ -350,6 +363,7 @@ class TraceItem:
 
 
 _TRACE_ITEM = re.compile(r"\s*([^\W\d]\w*'*)\s*(?:\{(.*)\})?\s*", re.S)   # f {…}
+_PLACE_ITEM = re.compile(r"\s*(.*?)\s*(?:\{(.*)\})?\s*", re.S)        # 1 + i {…}
 _PROP_ITEM = re.compile(r"\s*([^\W\d]\w*)\s*:\s*(.*?)\s*", re.S)         # clé: valeur
 
 
@@ -389,32 +403,7 @@ def _parse_trace(trace: re.Match, number: int, doc: Document) -> list[TraceItem]
     """Lit « trace(f {couleur: rouge, épaisseur: 2}, g) » ; signale chaque erreur
     à sa place et garde tout ce qui est lisible."""
     content, base = trace.group(2), trace.start(2)
-
-    # Guillemets fermés et accolades équilibrées ? (le texte entre guillemets ne compte pas)
-    depth, closing, quote_at = 0, None, 0
-    for i, char in enumerate(content):
-        if closing:
-            if char == closing:
-                closing = None
-        elif char in QUOTES:
-            closing, quote_at = QUOTES[char], i
-        elif char == "{":
-            depth += 1
-            opened = i
-        elif char == "}":
-            depth -= 1
-            if depth < 0:
-                _report(doc, number, ExpressionError(
-                    "accolade « } » sans « { » correspondante", (base + i, base + i + 1)))
-                return []
-    if closing:
-        _report(doc, number, ExpressionError(
-            f"guillemet {content[quote_at]} jamais fermé (il manque {closing})",
-            (base + quote_at, base + quote_at + 1)))
-        return []
-    if depth > 0:
-        _report(doc, number, ExpressionError(
-            "accolade « { » jamais fermée", (base + opened, base + opened + 1)))
+    if not _balanced(content, base, number, doc):
         return []
 
     items = []
@@ -435,6 +424,57 @@ def _parse_trace(trace: re.Match, number: int, doc: Document) -> list[TraceItem]
             item.props = _parse_props(match.group(2), at + match.start(2), number, doc)
         items.append(item)
     return items
+
+
+def _parse_place(place: re.Match, number: int, doc: Document) -> list[TraceItem]:
+    """Lit « place(z_K {nom: "K"}, [1; 2]) » ou « segment(A, B {couleur: rouge}) » : comme
+    trace, mais chaque point peut être une formule."""
+    content, base = place.group(2), place.start(2)
+    if not _balanced(content, base, number, doc):
+        return []
+    items = []
+    for piece, start in split_top_level(content):
+        match = _PLACE_ITEM.fullmatch(piece)
+        if not match or not match.group(1):
+            continue
+        at = base + start
+        item = TraceItem(number, match.group(1), (at + match.start(1), at + match.end(1)))
+        if match.group(2) is not None:
+            item.props = _parse_props(match.group(2), at + match.start(2), number, doc,
+                                      'nom: "K"' if place.group(1) == "place" else "couleur: rouge")
+        items.append(item)
+    return items
+
+
+def _balanced(content: str, base: int, number: int, doc: Document) -> bool:
+    """Guillemets fermés et accolades équilibrées ? Sinon, signale l'erreur."""
+    # Le texte entre guillemets ne compte pas.
+    depth, closing, quote_at = 0, None, 0
+    for i, char in enumerate(content):
+        if closing:
+            if char == closing:
+                closing = None
+        elif char in QUOTES:
+            closing, quote_at = QUOTES[char], i
+        elif char == "{":
+            depth += 1
+            opened = i
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                _report(doc, number, ExpressionError(
+                    "accolade « } » sans « { » correspondante", (base + i, base + i + 1)))
+                return False
+    if closing:
+        _report(doc, number, ExpressionError(
+            f"guillemet {content[quote_at]} jamais fermé (il manque {closing})",
+            (base + quote_at, base + quote_at + 1)))
+        return False
+    if depth > 0:
+        _report(doc, number, ExpressionError(
+            "accolade « { » jamais fermée", (base + opened, base + opened + 1)))
+        return False
+    return True
 
 
 def _parse_props(content: str, inner: int, number: int, doc: Document,
@@ -492,7 +532,7 @@ def _open_brackets(line: str) -> int:
 
 def _is_statement(line: str) -> bool:
     """Ligne qui commence une nouvelle instruction (et ne prolonge donc pas une matrice)."""
-    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, DISPLAY, WRITE, FORMAT_LINE,
+    return any(pattern.match(line) for pattern in (HEADER, VARDEF, TRACE, PLACE, DISPLAY, WRITE, FORMAT_LINE,
                                                     LETTERS,
                                                     ANIMATION_LINE, ODE_LINE))
 
@@ -554,6 +594,7 @@ def parse_document(text: str, redefine: bool = False) -> Document:
     constants: dict[str, sp.Expr] = {}     # variables utilisables par la suite
     failed: dict[str, int] = {}            # fonctions et variables en erreur -> ligne
     traces: list[TraceItem] = []           # chaque fonction citée par trace(...)
+    figures: list[tuple[re.Match, int, list[TraceItem]]] = []   # place(…) et segment(…)
     # Chaque affiche(...), évalué à la fin, avec le format par défaut en vigueur à sa ligne.
     # Le dernier élément : les définitions qui dépendent alors de lettres sans valeur.
     displays: list[tuple[int, re.Match, NumberFormat | None, tuple[dict, dict]]] = []
@@ -628,6 +669,18 @@ def parse_document(text: str, redefine: bool = False) -> Document:
                     raise ExpressionError("trace : indiquez au moins une fonction, ex. trace(f, g)",
                                           (trace.start(1), len(line)))
                 traces.extend(_parse_trace(trace, number, doc))
+                continue
+
+            if place := PLACE.match(line):
+                items = _parse_place(place, number, doc)
+                if not items and not place.group(2).strip():
+                    raise ExpressionError(
+                        "place : indiquez au moins un point, ex. place(A) ou place(1 + 2i)"
+                        if place.group(1) == "place" else
+                        "segment : indiquez ses deux extrémités, ex. segment(A, B)",
+                        (place.start(1), len(line)))
+                if items:
+                    figures.append((place, number, items))
                 continue
 
             if number in start_lines:
@@ -750,6 +803,9 @@ def parse_document(text: str, redefine: bool = False) -> Document:
     doc.constants = constants
     if traces:
         doc.traced = _resolve_traces(traces, doc, failed)
+    if figures:   # après les courbes, les points au-dessus des segments
+        drawn = _resolve_figures(figures, doc, failed)
+        doc.traced = (doc.traced or []) + sorted(drawn, key=lambda f: f.style.point)
     for number, props in animation:
         _set_animation(props, number, doc)
     for number, display, number_format, (own_functions, own_constants) in displays:
@@ -1299,6 +1355,122 @@ def _resolve_traces(traces: list[TraceItem], doc: Document, failed) -> list[Func
             func.style.start, func.style.end = Style.start, Style.end
         traced.append(func)
     return traced
+
+
+POINT_COLOR = "#d62728"
+SEGMENT_COLOR = "#1f2328"
+MARKS = ("rond", "croix")
+_PLACE_PROPERTIES = ("couleur", "color", "legende", "legend")
+_SEGMENT_PROPERTIES = (*_PLACE_PROPERTIES, "epaisseur", "width", "style")
+
+
+def _resolve_figures(figures, doc: Document, failed) -> list[FunctionDef]:
+    """Les points de place(…) et les segments de segment(…), prêts à dessiner."""
+    drawn = []
+    for place, number, items in figures:
+        word = place.group(1)
+        try:
+            if word == "segment" and len(items) != 2:
+                raise ExpressionError(
+                    "segment : deux extrémités, ex. segment(A, B) ; une ligne par segment",
+                    _content_span(place, 2))
+            points = []
+            for item in items:
+                try:
+                    points.append(_figure_point(word, item, doc, failed))
+                except ExpressionError as exc:
+                    if word == "segment":
+                        raise
+                    points.append(None)   # les autres points sont placés quand même
+                    _report(doc, number, exc)
+        except ExpressionError as exc:
+            _report(doc, number, exc)
+            continue
+        if word == "segment":
+            (a, b), names = points, [item.name for item in items]
+            func = _figure(f"segment({', '.join(names)})", a + (b - a) * T, number,
+                           Style(color=SEGMENT_COLOR, end=1.0, segment=True))
+            _figure_properties(func, [p for item in items for p in item.props], doc)
+            drawn.append(func)
+            continue
+        for item, point in zip(items, points):
+            if point is None:
+                continue
+            # Le nom d'une variable s'écrit à côté du point ; une formule, non.
+            name = item.name if _WORD.fullmatch(item.name) else ""
+            func = _figure(item.name, point, number,
+                           Style(color=POINT_COLOR, end=1.0, point=True, name=name))
+            _figure_properties(func, item.props, doc)
+            func.name = func.style.name or func.name
+            func.label = f"point {func.name}"
+            drawn.append(func)
+    return drawn
+
+
+def _figure(name: str, expr: sp.Expr, number: int, style: Style) -> FunctionDef:
+    expression = Expression(text=name, expr=expr, variables=(T,), _func=lambdify_numpy(T, expr))
+    return FunctionDef(name=name, label=name, expression=expression, line=number, style=style)
+
+
+def _figure_point(word: str, item: TraceItem, doc: Document, failed) -> sp.Expr:
+    """Le point de « A », « 1 + 2i » ou « [1; 2] », en nombre complexe x + iy."""
+    for used in _NAME_USE.finditer(item.name):
+        if (name := used.group(1)) in failed:
+            raise ExpressionError(f"{word} : « {name} » est en erreur (ligne {failed[name]})",
+                                  item.span)
+    if item.name in doc.lambdas:
+        raise ExpressionError(
+            f"{word} : « {item.name} » est une fonction ; un point de sa courbe s'écrit par "
+            f"exemple [2; {item.name}(2)]", item.span)
+    try:
+        value = parse_constant(item.name, word, doc.lambdas, doc.constants)
+    except ExpressionError as exc:
+        raise exc.shifted(item.span[0]) if exc.span else ExpressionError(str(exc), item.span)
+    if free := letters_in(value):
+        raise ExpressionError(f"{word} : {_without_value(item.name, free)}", item.span)
+    usage = (f"{word} : « {item.name} » n'est pas un point : attendu un nombre complexe a + bi "
+             "ou des coordonnées [x; y]")
+    if is_matrix(value):
+        if len(value) != 2 or any(complex_parts(e) for e in value):
+            raise ExpressionError(usage, item.span)
+        value = value[0] + sp.I * value[1]
+    try:
+        z = complex(sp.N(value))
+    except TypeError as exc:
+        raise ExpressionError(usage, item.span) from exc
+    if not (math.isfinite(z.real) and math.isfinite(z.imag)):
+        raise ExpressionError(usage, item.span)
+    return value
+
+
+def _figure_properties(func: FunctionDef, props, doc: Document) -> None:
+    for key, value, key_cols, value_cols in props:
+        try:
+            _set_figure_property(func, normalize(key), key, value.strip(), doc)
+        except ExpressionError as exc:
+            exc.span = key_cols if exc.span == "key" or not value.strip() else value_cols
+            _report(doc, func.line, exc)   # propriété ignorée, le dessin reste
+
+
+def _set_figure_property(func: FunctionDef, key: str, typed: str, value: str,
+                         doc: Document) -> None:
+    if func.style.point and key == "nom":
+        text = unquote(value)
+        if value[:1] in QUOTES and text == value:
+            raise ExpressionError("nom : guillemet fermant manquant")
+        if not value:
+            raise ExpressionError('nom : le texte à écrire près du point, ex. nom: "K"')
+        func.style.name = text
+    elif func.style.point and key == "marque":
+        if normalize(value) not in MARKS:
+            raise ExpressionError(f"marque : {' ou '.join(MARKS)}")
+        func.style.mark = normalize(value)
+    elif key in (_PLACE_PROPERTIES if func.style.point else _SEGMENT_PROPERTIES):
+        _set_property(func, key, value, doc)
+    else:
+        what = ("un point : nom, marque, couleur, légende" if func.style.point
+                else "un segment : couleur, épaisseur, style, légende")
+        raise ExpressionError(f"« {typed} » ne s'applique pas à {what}", "key")
 
 
 def _is_long_vector(value) -> bool:

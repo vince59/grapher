@@ -4,7 +4,7 @@ theme: Nombres complexes
 mots:
 resume: le sinus et le cosinus viennent d'une exponentielle qui tourne ; d'où sin(i) = i sinh(1), les oscillations qui s'éteignent et les formules de trigonométrie
 voir: complexes, trigonometrie, exponentielle, hyperbolique, equations-differentielles, ondes
-ordre: 44
+ordre: 45
 ---
 
 # Le sinus et l'exponentielle

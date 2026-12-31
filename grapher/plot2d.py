@@ -4,6 +4,8 @@ paramétrées c(t) = [x, y], avec leur point mobile et ses ombres sur les axes."
 from __future__ import annotations
 
 import math
+import re
+from html import escape
 
 import numpy as np
 import pyqtgraph as pg
@@ -30,6 +32,15 @@ def format_coord(value: float, pixel: float) -> str:
     decimals = max(0, math.ceil(-math.log10(pixel))) if pixel > 0 else 3
     text = f"{value:.{min(decimals, 10)}f}"
     return "0" if text.lstrip("-").strip("0.") == "" else text
+
+
+def point_label(name: str) -> str:
+    """Le nom d'un point, en HTML : z_K -> z avec K en indice."""
+    match = re.fullmatch(r"([^\W\d_]+)_(\w+)('*)", name)
+    if not match:
+        return escape(name)
+    head, index, primes = match.groups()
+    return f"{escape(head)}{primes}<sub>{escape(index)}</sub>"
 
 
 def arrow_points(x0: float, y0: float, x1: float, y1: float,
@@ -175,18 +186,26 @@ class Plot2D(pg.PlotWidget):
             return
         ends: list[float] = []
         ys: list[np.ndarray] = []
+        placed: list[float] = []   # abscisses des points et des segments
         for func, item in self._curves:
             if func.expression.is_parametric:
                 xs, yp = item.getData()
                 if xs is not None:
-                    ends += [float(v) for v in xs[np.isfinite(xs)]]
+                    (placed if func.is_figure else ends).extend(
+                        float(v) for v in xs[np.isfinite(xs)])
                     ys.append(np.asarray(yp, dtype=float))
             else:
                 ends += [*(func.style.domain or ()), *(func.style.area or ())]
+        if placed and (ends or all(f.is_figure for f, _ in self._curves)):
+            ends += placed
+            if len(ends) == len(placed):   # rien que des points : l'origine reste en vue
+                ends.append(0.0)
+                ys.append(np.zeros(1))
         if ends:
             left, right = min(ends), max(ends)
-        else:
+        else:   # une courbe sans bornes : la largeur actuelle, points compris
             left, right = self.getViewBox().viewRange()[0]
+            left, right = min([left, *placed]), max([right, *placed])
         if right - left < 1e-9:
             left, right = left - 1, right + 1
         curve_ys = []
@@ -245,7 +264,9 @@ class Plot2D(pg.PlotWidget):
             parts = expand(func, color)
             for part in parts:
                 pen = pg.mkPen(color, width=part.style.width, style=PEN_STYLES[part.style.line])
-                item = self.plot(pen=pen, name=part.display_label, connect="finite")
+                item = self.plot(pen=pen, connect="finite",
+                                 name=None if part.style.point else part.style.legend
+                                 if part.style.segment else part.display_label)
                 self._curves.append((part, item))
                 if part.expression.is_parametric:
                     self._add_parametric(part, item, color)
@@ -302,6 +323,12 @@ class Plot2D(pg.PlotWidget):
 
     def _add_parametric(self, func: FunctionDef, item: pg.PlotDataItem, color: str) -> None:
         """La courbe entière (t de début à fin), puis son point mobile et ses ombres."""
+        if func.is_figure:
+            ends = np.array([1.0]) if func.style.point else np.array([0.0, 1.0])
+            item.setData(*func.expression.evaluate_xy(ends))
+            if func.style.point:
+                self._add_point(func, item, color)
+            return
         if func.style.vector:   # trace(z) : une flèche de son départ (l'origine) à départ + z
             xs, ys = func.expression.evaluate_xy(np.array([1.0]))
             x, y = float(xs[0]), float(ys[0])
@@ -332,6 +359,40 @@ class Plot2D(pg.PlotWidget):
             arrow.setZValue(45)
             self.addItem(arrow)
         self._mobiles.append((func, point, shadows, arrow))
+
+    def _add_point(self, func: FunctionDef, item: pg.PlotDataItem, color: str) -> None:
+        """place(A) : la marque du point, et son nom à côté : en haut à droite, ou à
+        l'opposé des segments qui partent de ce point."""
+        xs, ys = item.getData()
+        cross = func.style.mark == "croix"
+        mark = pg.ScatterPlotItem(xs, ys, size=11 if cross else 9, symbol="x" if cross else "o",
+                                  pen=pg.mkPen(color if cross else "w", width=1),
+                                  brush=pg.mkBrush(color), name=func.style.legend)
+        mark.setZValue(30)
+        self.addItem(mark, ignoreBounds=True)
+        self._areas.append(mark)
+        if func.style.name:
+            label = pg.TextItem(html=f'<span style="color:{color}; font-size:12pt">'
+                                     f'{point_label(func.style.name)}</span>',
+                                anchor=self._label_anchor(float(xs[0]), float(ys[0])))
+            label.setPos(float(xs[0]), float(ys[0]))
+            label.setZValue(31)
+            self.addItem(label, ignoreBounds=True)
+            self._areas.append(label)
+
+    def _label_anchor(self, x: float, y: float) -> tuple[int, int]:
+        """Le coin du nom posé sur le point (0, 1 : le nom est en haut à droite)."""
+        dx = dy = 0.0   # direction moyenne des segments qui partent du point
+        for func, item in self._curves:   # les segments sont dessinés avant les points
+            if not func.style.segment:
+                continue
+            xs, ys = item.getData()
+            for here, there in ((0, 1), (1, 0)):
+                length = math.hypot(xs[1] - xs[0], ys[1] - ys[0])
+                if length and math.hypot(xs[here] - x, ys[here] - y) < 1e-9 * (1 + length):
+                    dx += (xs[there] - x) / length
+                    dy += (ys[there] - y) / length
+        return (1 if dx > 1e-9 else 0), (0 if dy > 1e-9 else 1)
 
     def mobile_position(self, func: FunctionDef) -> tuple[float, float, float]:
         """(t, x, y) du point mobile à l'instant de l'animation : il parcourt t de début
@@ -374,7 +435,10 @@ class Plot2D(pg.PlotWidget):
     def _frame_parametric(self) -> None:
         """Repère orthonormé (un cercle reste rond) dès qu'une courbe paramétrée est
         tracée ; la vue est cadrée sur elles quand elles apparaissent."""
-        parametric = [(f, item) for f, item in self._curves if f.expression.is_parametric]
+        # Des points posés sur une courbe y = f(x) ne changent ni son repère ni son cadrage.
+        alone = all(f.expression.is_parametric for f, _ in self._curves)
+        parametric = [(f, item) for f, item in self._curves
+                      if f.expression.is_parametric and (alone or not f.is_figure)]
         names = tuple(sorted(f.name for f, _ in parametric))
         self.getViewBox().setAspectLocked(bool(parametric), ratio=1)
         if names and names != self._parametric_names:

@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 
 from grapher.document import (
     HEADER,
+    PLACE,
     TRACE,
     VARDEF,
     Document,
@@ -279,6 +280,8 @@ class MainWindow(QMainWindow):
         cours_menu = self.menuBar().addMenu("&Comprendre")
         cours = cours_menu.addAction("&Toutes les fiches…", QKeySequence("Ctrl+K"),
                                      self.show_cours)
+        cours_menu.addAction("&Chercher dans les fiches…", QKeySequence("Ctrl+Shift+K"),
+                             self.search_cours)
         cours_menu.addSeparator()
         for fiche in ordered_fiches():
             cours_menu.addAction(f"{fiche.theme} › {fiche.title}",
@@ -402,6 +405,10 @@ class MainWindow(QMainWindow):
             self._cours.show_fiche(fiche_id)
         self.side.show()
         self.side.setCurrentWidget(self._cours)
+
+    def search_cours(self) -> None:
+        self.show_cours()
+        self._cours.focus_search()
 
     def show_help(self) -> None:
         self.side.show()
@@ -721,7 +728,7 @@ class MainWindow(QMainWindow):
         else:
             if definition := HEADER.match(line) or VARDEF.match(line):
                 words = [definition.group(1)]
-            elif trace := TRACE.match(line):
+            elif trace := TRACE.match(line) or PLACE.match(line):
                 # « f {couleur: rouge} » -> « f » : on ne garde que le nom de chaque argument.
                 words = [p.split("{")[0].strip() for p, _ in split_top_level(trace.group(2))]
             else:
