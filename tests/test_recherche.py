@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from grapher.cahier import Cell
 from grapher.cours import CoursWindow, load_fiches
-from grapher.recherche import index, plain, results_html, search, suggestion
+from grapher.recherche import aide, fiches, plain, results_html, search, suggestion
 
 
 @pytest.fixture(scope="module")
@@ -25,7 +25,7 @@ def window(qapp):
 
 
 def _ids(query):
-    return [r.fiche.id for r in search(query)]
+    return [r.source.id for r in search(query)]
 
 
 @pytest.mark.parametrize("query, first", [
@@ -65,13 +65,13 @@ def _text_at(live, place):
 
 def test_chaque_passage_garde_sa_place(qapp, window):
     """Dans toutes les fiches, la place trouvée est bien celle du mot dans la page ouverte."""
-    results = {r.fiche.id: r for r in search("point")}
+    results = {r.source.id: r for r in search("point")}
     assert len(results) > 5
     for fiche_id, result in list(results.items())[:6]:
         window.show_fiche(fiche_id)
         for place in result.places:
             assert plain(_text_at(window.live, place)).startswith("point"), (fiche_id, place)
-    assert index().keys() == load_fiches().keys()
+    assert {s.id for s in fiches()} == load_fiches().keys()
 
 
 def _wait(qapp, seconds):
@@ -88,32 +88,32 @@ def _visible_y(live, place):
 
 
 def test_ouvre_la_fiche_sur_le_mot(qapp, window):
-    window.search("discriminant")
+    window.search.search("discriminant")
     result = search("discriminant")[0]
     last = result.places[-1]
-    window._on_link(QUrl(f"passage:{result.fiche.id}/{last.part}/{last.block}/{last.start}"))
+    window._on_link(QUrl(f"passage:{result.source.id}/{last.part}/{last.block}/{last.start}"))
     _wait(qapp, 2.5)   # les exemples au-dessus se calculent et grandissent : le mot reste là
     live = window.live
-    assert window.current.id == "second-degre" and not window.found_bar.isHidden()
-    assert window.found_label.text() == f"{len(result.places)} / {len(result.places)}"
+    assert window.current.id == "second-degre" and not window.search.found.isHidden()
+    assert window.search.label.text() == f"{len(result.places)} / {len(result.places)}"
     assert 0 <= _visible_y(live, last) < live.viewport().height()
     assert live.widgets[last.part].extraSelections()
 
-    window._go_to_found(window._at + 1)   # après le dernier : le premier
-    assert window.found_label.text().startswith("1 /")
+    window.search.go(window.search.at + 1)   # après le dernier : le premier
+    assert window.search.label.text().startswith("1 /")
     assert 0 <= _visible_y(live, result.places[0]) < live.viewport().height()
 
     live.verticalScrollBar().setValue(live.verticalScrollBar().maximum())
     assert live._target is None   # on fait défiler : la page ne revient pas en arrière
 
-    window._search()              # ← Résultats
-    assert window.pages.currentWidget() is window.browser and window.found_bar.isHidden()
+    window.search.ask()              # ← Résultats
+    assert window.pages.currentWidget() is window.browser and window.search.found.isHidden()
     assert "discriminant" in window.browser.toPlainText()
 
 
 def test_passage_dans_un_exemple(qapp, window):
-    window.search("z_B")
-    result = next(r for r in search("z_B") if r.fiche.id == "plan-complexe")
+    window.search.search("z_B")
+    result = next(r for r in search("z_B") if r.source.id == "plan-complexe")
     window.show_fiche("plan-complexe")
     place = next(p for p in result.places if isinstance(window.live.widgets[p.part], Cell))
     window._on_link(QUrl(f"passage:plan-complexe/{place.part}/{place.block}/{place.start}"))
@@ -122,14 +122,67 @@ def test_passage_dans_un_exemple(qapp, window):
 
 
 def test_frappe_puis_champ_vide(qapp, window):
-    window.search_field.setFocus()
-    window.search_field.setText("affixe")
-    window._search()
+    window.search.field.setFocus()
+    window.search.field.setText("affixe")
+    window.search.ask()
     assert "affixe" in window.browser.toPlainText()
-    window.search_field.clear()
+    window.search.field.clear()
     _wait(qapp, 0.4)
     assert "Comprendre" in window.browser.toPlainText()
     window._on_link(QUrl("chercher:d%C3%A9riv%C3%A9e"))
-    assert window.search_field.text() == "dérivée" and "« dérivée »" in window.browser.toPlainText()
+    assert window.search.field.text() == "dérivée" and "« dérivée »" in window.browser.toPlainText()
     window.show_fiche("derivee")   # ouverte par la liste : pas de barre de recherche
-    assert window.found_bar.isHidden()
+    assert window.search.found.isHidden()
+
+
+# --- dans l'aide ---------------------------------------------------------------------------
+
+@pytest.fixture
+def help_window(qapp):
+    from grapher.help import HelpWindow
+    window = HelpWindow()
+    window.show()
+    yield window
+    window.close()
+
+
+@pytest.mark.parametrize("query", ["tracer un point", "placer des points", "point", "segment"])
+def test_aide_comment_tracer_un_point(qapp, query):
+    first = search(query, aide)[0]
+    assert "place" in first.source.title
+    assert "Placer ou tracer un point" in results_html(query, corpus=aide)
+
+
+def test_aide_places_justes(qapp, help_window):
+    count = 0
+    for result in search("couleur", aide):
+        for place in result.places:
+            assert plain(help_window._cursor(place).selectedText()).startswith("couleur")
+            count += 1
+    assert count > 10
+
+
+def test_aide_ouvre_au_bon_endroit(qapp, help_window):
+    window = help_window
+    window.search.search("segment")
+    assert window.pages.currentWidget() is window.results
+    result = search("segment", aide)[0]
+    last = result.places[-1]
+    window._on_link(QUrl(f"passage:{result.source.id}/{last.part}/{last.block}/{last.start}"))
+    _wait(qapp, 0.3)
+    assert window.pages.currentWidget() is window.browser and not window.search.found.isHidden()
+    y = window.browser.cursorRect(window._cursor(last)).top()
+    assert 0 <= y < window.browser.viewport().height()
+    assert len(window.browser.extraSelections()) == len(result.places)
+    window.search.ask()          # ← Résultats
+    assert window.pages.currentWidget() is window.results
+    window.search.search("")     # champ vidé : l'aide, sans surlignage
+    assert window.pages.currentWidget() is window.browser
+    assert window.browser.extraSelections() == []
+
+
+def test_aide_faute_de_frappe(qapp, help_window):
+    help_window.search.search("integrlae")
+    assert "Aucune rubrique de l'aide" in help_window.results.toPlainText()
+    help_window._on_link(QUrl("chercher:int%C3%A9grale"))
+    assert "rubriques de l'aide" in help_window.results.toPlainText()

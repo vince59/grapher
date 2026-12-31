@@ -67,6 +67,8 @@ EDIT_DELAY_MS = 400   # recalcul après la dernière frappe
 PRELOAD = 300         # une cellule est calculée quand elle arrive à moins de 300 px de l'écran
 CELL_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #d8dee4; border-radius: 6px; }")
 CURRENT_STYLE = ("#cell { background: #f6f8fa; border: 1px solid #6e9fd0; border-radius: 6px; }")
+# Cahier, hors écriture : ni cadre ni fond (le bord garde sa place : rien ne bouge au clic).
+QUIET_STYLE = "#cell { background: transparent; border: 1px solid transparent; }"
 BUTTON_STYLE = "QPushButton { padding: 2px 10px; }"
 TOOL_STYLE = ("QToolButton { border: none; color: #8c959f; padding: 1px 4px; }"
               "QToolButton:hover { color: #1f3b57; background: #e6ebf0; border-radius: 3px; }")
@@ -350,8 +352,7 @@ class RenderedCode(QWidget):
         self.rows: list[tuple[QWidget, int]] = []
         self.setObjectName("rendered")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet("#rendered { background: white; border: 1px solid #d8dee4;"
-                           " border-radius: 4px; }")
+        self.setStyleSheet("#rendered { background: white; border: none; }")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Cliquer pour modifier le code")
         self.lines = QVBoxLayout(self)
@@ -598,8 +599,14 @@ class Cell(QWidget):
         self.editor.setPlainText(self.original.rstrip("\n"))
         self.evaluate()
 
-    def set_current(self, current: bool) -> None:
-        self.setStyleSheet(CURRENT_STYLE if current else CELL_STYLE)
+    def frame_only_when_editing(self) -> None:
+        """Cahier : le cadre n'apparaît que pendant qu'on écrit dans la cellule."""
+        self.editor.setFrameShape(QFrame.Shape.NoFrame)
+        self.editor.setPlaceholderText("Cellule vide : cliquer pour écrire")
+        self.editor._fit()   # la hauteur dépend du cadre
+        self.editor.focused.connect(lambda: self.setStyleSheet(CURRENT_STYLE))
+        self.editor.left.connect(lambda: self.setStyleSheet(QUIET_STYLE))
+        self.setStyleSheet(QUIET_STYLE)
 
     def _on_edit(self) -> None:
         self.reset_button.setVisible(self.resettable
@@ -1439,6 +1446,7 @@ class Notebook(QWidget):
                           context=self._previous_codes)
             widget.math = self.math
             widget.render_math = True
+            widget.frame_only_when_editing()
             widget.editor.describe = lambda word, c=widget: self.describe(c.doc, word)
             widget.editor.open_word = lambda word: self.open_word(word)
             widget.editor.focused.connect(lambda c=widget: self._set_current(c))
@@ -1522,10 +1530,7 @@ class Notebook(QWidget):
     def _set_current(self, cell: Cell) -> None:
         if cell is self.current:
             return
-        if self.current is not None:
-            self.current.set_current(False)
         self.current = cell
-        cell.set_current(True)
         self.cursor_moved.emit()
 
     def current_cell(self) -> Cell | None:

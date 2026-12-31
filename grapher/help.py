@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from html import escape
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QShortcut
-from PySide6.QtWidgets import QLabel, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QShortcut, QTextCursor
+from PySide6.QtWidgets import (QLabel, QStackedWidget, QTextBrowser, QTextEdit, QVBoxLayout,
+                               QWidget)
 
+from grapher.barre_recherche import SearchBar
 from grapher.document import COLORS, LINE_STYLES, PALETTES, parse_document
 from grapher.editor import BACKGROUNDS, STYLES, classify_line
 from grapher.expression import FUNCTIONS
@@ -378,7 +380,7 @@ def help_html() -> str:
 <a href="#parametrees">Courbes paramétrées</a> ·
 <a href="#angles">Polaires et sphériques</a> ·
 <a href="#animation">Animation</a> ·
-<a href="#trace">trace</a> ·
+<a href="#trace">trace</a> · <a href="#place">Placer des points</a> ·
 <a href="#proprietes">Propriétés</a> ·
 <a href="#commentaires">Commentaires</a> · <a href="#exemples">Exemples</a> ·
 <a href="#fichiers">Fichiers</a> · <a href="#cahiers">Cahiers</a> · <a href="#assistant">Assistant</a> ·
@@ -799,7 +801,7 @@ affiche(format(exp(i π/4) {décimales: 2}))   # ⟶ 0,71 + 0,71i
 <p><b>Le plan complexe</b> : <code>a + bi</code> est le point (a, b).</p>
 <ul>
 <li><code>place(z)</code> marque le <b>point</b> et écrit son nom (voir
-<a href="#trace">trace, place et segment</a>).</li>
+<a href="#place">Placer des points</a>).</li>
 <li><code>trace(z)</code> dessine le nombre <code>z</code> en <b>flèche</b> depuis l'origine
 (<code>couleur</code>, <code>épaisseur</code>, <code>style</code>, <code>légende</code>). Un
 vecteur <code>[a; b]</code> se trace de la même façon. <code>départ: u</code> fait partir la
@@ -993,7 +995,7 @@ fonctions définies plus bas. Plusieurs lignes <code>trace</code> s'additionnent
 par fonction reste lisible quand les propriétés sont nombreuses.</li>
 </ul>
 
-<h3>Placer des points et des segments : place et segment</h3>
+<h2 id="place"><a name="place"></a>Placer ou tracer un point, un segment : place et segment</h2>
 <p><code>place(…)</code> marque des <b>points</b> et écrit leur nom à côté ;
 <code>segment(A, B)</code> relie deux points. Un point est un nombre complexe
 <code>a + bi</code> ou des coordonnées <code>[x; y]</code>. (<code>trace(z)</code> dessine, lui,
@@ -1082,7 +1084,7 @@ en cours.</li>
 trouve une notion : <code>discriminant</code> montre les extraits qui en parlent, fiche par fiche.
 Un clic sur un extrait ouvre la fiche à cet endroit, les mots surlignés ; ▲ ▼ passent au passage
 précédent ou suivant, <b>← Résultats</b> revient à la liste. Majuscules, accents et pluriel ne
-comptent pas.</li>
+comptent pas. <b>Aide › Chercher dans l'aide</b> (Ctrl+Maj+H) fait de même ici.</li>
 <li>Dans une fiche, <b>Ajouter à mon cahier</b> met l'exemple dans une cellule à la fin du
 document ; <b>Copier dans un nouveau cahier</b> fait de la fiche entière un nouveau document,
 pour l'annoter et la garder.</li>
@@ -1131,13 +1133,24 @@ class HelpWindow(QWidget):
         self.browser.setOpenLinks(False)
         self.browser.anchorClicked.connect(self._on_link)
         self.browser.setHtml(help_html())
+        self.results = QTextBrowser()   # les résultats d'une recherche, à la place de l'aide
+        self.results.setOpenLinks(False)
+        self.results.anchorClicked.connect(self._on_link)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.browser)
+        self.pages.addWidget(self.results)
+        self.search = SearchBar(self, "Chercher dans l'aide : point, couleur, intégrale…")
+        self.search.asked.connect(self._show_results)
+        self.search.moved.connect(self._go_to)
 
         self.status = QLabel()
         self.status.setStyleSheet("color: #067d17; padding: 2px 6px;")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.browser, stretch=1)
+        layout.setSpacing(4)
+        layout.addWidget(self.search)
+        layout.addWidget(self.pages, stretch=1)
         layout.addWidget(self.status)
 
         if window:
@@ -1148,5 +1161,57 @@ class HelpWindow(QWidget):
             title, text = EXAMPLES[int(url.path())]
             QGuiApplication.clipboard().setText(text)
             self.status.setText(f"Exemple « {title} » copié : collez-le dans l'éditeur (Ctrl+V).")
+        elif url.scheme() == "passage":
+            self._open_found(url.toString().partition(":")[2])
+        elif url.scheme() == "plus":
+            at = self.results.verticalScrollBar().value()
+            self.search.expand(url.toString().partition(":")[2])
+            self.results.verticalScrollBar().setValue(at)
+        elif url.scheme() == "chercher":
+            self.search.search(QUrl.fromPercentEncoding(
+                url.toString().partition(":")[2].encode()))
         elif url.hasFragment():
             self.browser.scrollToAnchor(url.fragment())
+
+    # --- recherche ----------------------------------------------------------------
+
+    def _show_results(self, query: str) -> None:
+        from grapher.recherche import aide, results_html   # import tardif : il importe ce module
+
+        self.browser.setExtraSelections([])
+        if query:
+            self.results.setHtml(results_html(query, self.search.expanded, aide))
+        self.pages.setCurrentWidget(self.results if query else self.browser)
+
+    def _open_found(self, target: str) -> None:
+        from grapher.recherche import aide, find_target
+
+        _, first, places = find_target(self.search.query, target, aide)
+        self.pages.setCurrentWidget(self.browser)
+        self.search.open(places, first)
+
+    def _cursor(self, place) -> QTextCursor:
+        document = self.browser.document()
+        cursor = QTextCursor(document)
+        start = document.findBlockByNumber(place.block).position()
+        cursor.setPosition(start + place.start)
+        cursor.setPosition(start + place.end, QTextCursor.MoveMode.KeepAnchor)
+        return cursor
+
+    def _go_to(self, place) -> None:
+        """L'aide sur ce passage ; tous les mots trouvés de la rubrique sont surlignés."""
+        selections = []
+        for other in self.search.places:
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = self._cursor(other)
+            selection.format.setBackground(QColor("#ffb74d" if other == place else "#ffe58a"))
+            selections.append(selection)
+        self.browser.setExtraSelections(selections)
+
+        def scroll() -> None:
+            bar = self.browser.verticalScrollBar()
+            y = self.browser.cursorRect(self._cursor(place)).top() + bar.value()
+            bar.setValue(y - self.browser.viewport().height() // 3)
+
+        scroll()
+        QTimer.singleShot(0, self, scroll)   # la page vient de reprendre sa largeur

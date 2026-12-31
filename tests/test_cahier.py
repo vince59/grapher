@@ -215,3 +215,20 @@ def test_cellule_en_notation_mathematique_hors_ecriture(qapp, tmp_path):
     cell.evaluate()
     assert not cell.editor.isHidden() and cell.rendered.isHidden()
     window.toggle_math(True)
+
+
+def test_cadre_seulement_pendant_l_ecriture(qapp):
+    from grapher.cahier import CURRENT_STYLE, QUIET_STYLE, Notebook
+
+    notebook = Notebook(lambda url: None)
+    notebook.load([("code", "a = 1"), ("code", "b = 2")])
+    first, second = notebook.cells()
+    assert first.styleSheet() == second.styleSheet() == QUIET_STYLE
+    first.editor.focused.emit()
+    assert (first.styleSheet(), second.styleSheet()) == (CURRENT_STYLE, QUIET_STYLE)
+    first.editor.left.emit()
+    second.editor.focused.emit()
+    assert (first.styleSheet(), second.styleSheet()) == (QUIET_STYLE, CURRENT_STYLE)
+    second.editor.left.emit()
+    assert second.styleSheet() == QUIET_STYLE
+    assert notebook.current_cell() is second   # « ajouter en dessous » sait encore où

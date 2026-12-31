@@ -51,7 +51,8 @@ cellule du document ; la molette fait défiler la fiche, Ctrl+molette zoome dans
 Markdown dans `grapher/cours/`.
 
 **Comprendre › Chercher dans les fiches** (Ctrl+Maj+K) montre les extraits qui parlent d'une notion ;
-un clic ouvre la fiche à cet endroit, les mots surlignés.
+un clic ouvre la fiche à cet endroit, les mots surlignés. **Aide › Chercher dans l'aide**
+(Ctrl+Maj+H) fait de même dans l'aide du langage.
 
 En haut de chaque fiche, **Copier dans un nouveau cahier** en fait un document à soi, pour
 l'annoter.

@@ -302,6 +302,8 @@ class MainWindow(QMainWindow):
         help_menu = self.menuBar().addMenu("&Aide")
         help_ = help_menu.addAction("&Aide du langage (F1 : fiche du mot sous le curseur)",
                                     QKeySequence.StandardKey.HelpContents, self.contextual_help)
+        help_menu.addAction("&Chercher dans l'aide…", QKeySequence("Ctrl+Shift+H"),
+                            self.search_help)
 
         self._build_toolbar([
             ("nouveau", "Nouveau cahier", new),
@@ -408,7 +410,11 @@ class MainWindow(QMainWindow):
 
     def search_cours(self) -> None:
         self.show_cours()
-        self._cours.focus_search()
+        self._cours.search.focus()
+
+    def search_help(self) -> None:
+        self.show_help()
+        self._help.search.focus()
 
     def show_help(self) -> None:
         self.side.show()
